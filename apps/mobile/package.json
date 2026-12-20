@@ -56,7 +56,7 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "eas-build-post-install": "npm run data --prefix ../.."
+    "eas-build-post-install": "node ../../tools/data/fetch-app-data.ts || npm run data --prefix ../.."
   },
   "private": true
 }
