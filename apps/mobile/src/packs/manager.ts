@@ -12,6 +12,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { FlightRow } from '@/db/flights';
 import { deleteFlight, getFlight } from '@/db/flights';
 import { corridorPackId, deletePackRow, getPack, listPacks, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
+import { ensureAirportPlan } from './airport-plan';
 import { fetchManifest, fileUrl, gzip, remoteArchive } from './remote';
 
 export const WORLD_PACK_NAME = 'world-z6.pmtiles';
@@ -56,8 +57,10 @@ function corridorSources(manifest: DataManifest): CorridorSource[] {
 export interface PackStatus {
   world: PackRow | null;
   corridor: PackRow | null;
-  /** "Prêt pour le vol": both packs on the device. */
+  /** "Prêt pour le vol": both map packs on the device (airport plans are a bonus). */
   ready: boolean;
+  /** Airport plans that could not be fetched during the last preparation. */
+  warnings?: string[];
 }
 
 export async function flightPackStatus(flightId: string): Promise<PackStatus> {
@@ -76,7 +79,7 @@ export async function estimateFlight(flight: FlightRow): Promise<{ plan: PackPla
   return { plan, worldBytes: status.world?.data_tag === manifest.tag || !world ? 0 : world.bytes };
 }
 
-export type Progress = (phase: 'world' | 'corridor', done: number, total: number) => void;
+export type Progress = (phase: 'world' | 'corridor' | 'airports', done: number, total: number) => void;
 
 async function ensureWorldPack(manifest: DataManifest, onProgress: Progress): Promise<void> {
   const current = await getPack(WORLD_PACK_ID);
@@ -123,7 +126,22 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
     await file.write(concat(built.parts, built.byteLength));
     await upsertPack({ id, flight_id: flight.id, kind: 'corridor', file: name, bytes: built.byteLength, level: plan.level.label, data_tag: manifest.tag });
   }
-  return flightPackStatus(flight.id);
+
+  // Airport plans come from OpenStreetMap directly: optional, a failure is only a warning.
+  const warnings: string[] = [];
+  const airports = [
+    { ident: flight.dep_ident, code: flight.dep_code, lat: flight.dep_lat, lon: flight.dep_lon },
+    { ident: flight.arr_ident, code: flight.arr_code, lat: flight.arr_lat, lon: flight.arr_lon },
+  ];
+  for (const [i, a] of airports.entries()) {
+    onProgress('airports', i, airports.length);
+    try {
+      await ensureAirportPlan(a);
+    } catch (e) {
+      warnings.push(`${a.code}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { ...(await flightPackStatus(flight.id)), warnings };
 }
 
 /** Delete a flight and its corridor pack file (the world pack is shared). */

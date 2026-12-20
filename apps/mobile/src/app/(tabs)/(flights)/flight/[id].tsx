@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-na
 import { formatFlightDate, formatKm, formatMegabytes } from '@/components/format';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getFlight, type FlightRow } from '@/db/flights';
+import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
 import { deleteFlightAndPacks, estimateFlight, flightPackStatus, prepareFlight, routeOf, type PackStatus } from '@/packs/manager';
@@ -19,10 +20,10 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Start (or join) the download for a flight; progress lives in the packs store. */
 async function runPrepare(flight: FlightRow, onDone: (s: PackStatus) => void): Promise<void> {
   if (prepareStateOf(flight.id).phase === 'running') return;
-  setPrepare(flight.id, { phase: 'running', step: null, done: 0, total: 0, error: null });
+  setPrepare(flight.id, { phase: 'running', step: null, done: 0, total: 0, error: null, warnings: [] });
   try {
     const status = await prepareFlight(flight, (step, done, total) => setPrepare(flight.id, { step, done, total }));
-    setPrepare(flight.id, { phase: 'idle', step: null });
+    setPrepare(flight.id, { phase: 'idle', step: null, warnings: status.warnings ?? [] });
     onDone(status);
   } catch (e) {
     setPrepare(flight.id, { phase: 'error', error: message(e) });
@@ -34,6 +35,7 @@ function RouteMap({ flight }: { flight: FlightRow }) {
   const { style } = useBasemap();
   const path = useMemo(() => routeOf(flight), [flight]);
   const bounds = useMemo(() => pathBounds(path), [path]);
+  const plans = useAirportPlans([flight.dep_ident, flight.arr_ident]);
   if (!style) {
     return (
       <View style={[styles.map, styles.center, { backgroundColor: colors.surfaceMuted }]}>
@@ -45,6 +47,7 @@ function RouteMap({ flight }: { flight: FlightRow }) {
     <View style={styles.map} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
         <Camera initialViewState={{ bounds, padding: { top: 40, right: 40, bottom: 40, left: 40 } }} />
+        <AirportPlanLayers plans={plans} />
         <GeoJSONSource id="route" data={routeGeoJSON(path)}>
           <Layer id="route-line" type="line" layout={{ 'line-cap': 'round' }} paint={{ 'line-color': colors.accent, 'line-width': 3, 'line-dasharray': [2, 1.5] }} />
         </GeoJSONSource>
@@ -117,6 +120,11 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
           <AppText variant="callout" muted>
             {t('flights.corridorPack')} · {mb(status.corridor!.bytes)} · {levelLabel(status.corridor!.level)}
           </AppText>
+          {prep.warnings.length ? (
+            <AppText variant="caption" style={{ color: colors.warning }}>
+              {t('flights.airportWarning', { list: prep.warnings.join(', ') })}
+            </AppText>
+          ) : null}
         </>
       ) : (
         <>
@@ -129,7 +137,9 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                   ? t('flights.preparingWorld', { percent })
                   : prep.step === 'corridor'
                     ? t('flights.preparingCorridor', { percent })
-                    : t('flights.estimating')}
+                    : prep.step === 'airports'
+                      ? t('flights.preparingAirports')
+                      : t('flights.estimating')}
               </AppText>
             </View>
           ) : (

@@ -11,6 +11,7 @@ import { Readout } from '@/components/readout';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlight, nextFlight, type FlightRow } from '@/db/flights';
+import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, routeGeoJSON } from '@/map/route';
 import { runwaysToGeoJSON } from '@/map/runways';
 import { useBasemap } from '@/map/use-basemap';
@@ -70,6 +71,7 @@ export default function InFlightScreen() {
   const { flight, packs } = useFollowedFlight();
   const { style, error: mapError } = useBasemap(packs);
   const runways = useRunways();
+  const plans = useAirportPlans(flight ? [flight.dep_ident, flight.arr_ident] : []);
   const { speedUnit, altitudeUnit } = useSettings();
   const { status, mode, speedup, error, points, last, pressureHpa } = useTracking();
 
@@ -141,6 +143,7 @@ export default function InFlightScreen() {
           <GeoJSONSource id="runways" data={runways}>
             <Layer id="runways-fill" type="fill" minzoom={8} paint={{ 'fill-color': colors.textMuted, 'fill-opacity': 0.85 }} />
           </GeoJSONSource>
+          <AirportPlanLayers plans={plans} />
           <GeoJSONSource id="route" data={route ? routeGeoJSON(route) : EMPTY}>
             <Layer
               id="route-line"
