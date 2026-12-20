@@ -7,3 +7,4 @@ export * from './osm.ts';
 export * from './export.ts';
 export * from './adsbdb.ts';
 export * from './bcbp.ts';
+export * from './gpx-import.ts';
