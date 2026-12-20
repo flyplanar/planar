@@ -5,8 +5,10 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } fro
 import { formatMegabytes } from '@/components/format';
 import { AppText, Card } from '@/components/ui';
 import { syncBackgroundPrepare } from '@/packs/background';
-import { deletePack, getManifest, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
-import { dataBaseUrl } from '@/packs/remote';
+import { syncReminders } from '@/notifications/reminders';
+import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
+import { dataBaseUrl, fetchManifest } from '@/packs/remote';
+import { DEFAULT_DATA_BASE_URL } from '@planar/shared';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -37,13 +39,14 @@ export default function PacksScreen() {
   const confirmDelete = (p: PackListItem) =>
     Alert.alert(t('settings.deletePackConfirm'), undefined, [
       { text: t('settings.cancel'), style: 'cancel' },
-      { text: t('settings.deletePack'), style: 'destructive', onPress: () => void deletePack(p).then(reload) },
+      { text: t('settings.deletePack'), style: 'destructive', onPress: () => void deletePack(p).then(() => (reload(), syncReminders())) },
     ]);
 
+  // Checks the address typed in the field, saved or not.
   const checkSource = async () => {
-    resetManifest();
+    setCheck(null);
     try {
-      const m = await getManifest();
+      const m = await fetchManifest(url.trim() || DEFAULT_DATA_BASE_URL);
       setCheck({ ok: true, text: t('settings.dataSourceOk', { tag: m.tag, count: m.files.length }) });
     } catch (e) {
       setCheck({ ok: false, text: t('settings.dataSourceError', { message: e instanceof Error ? e.message : String(e) }) });

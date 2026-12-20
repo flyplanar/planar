@@ -36,7 +36,13 @@ export const useSettings = create<SettingsState>()(
     {
       name: 'planar.settings',
       version: 1,
-      storage: createJSONStorage(() => Storage),
+      // Synchronous storage: the settings are hydrated as soon as the store is created, so the
+      // background tasks (headless launch) and the first render never see the defaults.
+      storage: createJSONStorage(() => ({
+        getItem: (key) => Storage.getItemSync(key),
+        setItem: (key, value) => Storage.setItemSync(key, value),
+        removeItem: (key) => void Storage.removeItemSync(key),
+      })),
       partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, autoPrepare, wifiOnly }) => ({
         speedUnit,
         altitudeUnit,

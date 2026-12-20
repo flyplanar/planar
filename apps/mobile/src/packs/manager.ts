@@ -81,6 +81,26 @@ export async function estimateFlight(flight: FlightRow): Promise<{ plan: PackPla
 
 export type Progress = (phase: 'world' | 'corridor' | 'airports', done: number, total: number) => void;
 
+/** One world download per process, shared by every flight being prepared (progress to all). */
+let worldJob: { tag: string; promise: Promise<void>; listeners: Set<Progress> } | null = null;
+
+function ensureWorldPackShared(manifest: DataManifest, onProgress: Progress): Promise<void> {
+  if (!worldJob || worldJob.tag !== manifest.tag) {
+    const listeners = new Set<Progress>();
+    const job = {
+      tag: manifest.tag,
+      listeners,
+      promise: ensureWorldPack(manifest, (...a) => listeners.forEach((l) => l(...a))).finally(() => {
+        if (worldJob === job) worldJob = null;
+      }),
+    };
+    worldJob = job;
+  }
+  const job = worldJob;
+  job.listeners.add(onProgress);
+  return job.promise.finally(() => job.listeners.delete(onProgress));
+}
+
 async function ensureWorldPack(manifest: DataManifest, onProgress: Progress): Promise<void> {
   const current = await getPack(WORLD_PACK_ID);
   if (isPresent(current) && current.data_tag === manifest.tag) return;
@@ -88,12 +108,18 @@ async function ensureWorldPack(manifest: DataManifest, onProgress: Progress): Pr
   if (!meta) throw new Error(`${WORLD_PACK_NAME} missing from data release ${manifest.tag}`);
 
   const name = `world-${manifest.tag}.pmtiles`;
-  const tmp = new File(packsDir(), `${name}.download`);
+  // Tag-independent temporary name: a partial download of an older release is never orphaned.
+  const tmp = new File(packsDir(), 'world.pmtiles.download');
   if (tmp.exists) tmp.delete();
   const task = File.createDownloadTask(fileUrl(manifest, meta), tmp, {
     onProgress: ({ bytesWritten }) => onProgress('world', bytesWritten, meta.bytes),
   });
-  await task.downloadAsync();
+  try {
+    await task.downloadAsync();
+  } catch (e) {
+    if (tmp.exists) tmp.delete();
+    throw e;
+  }
   if (tmp.size !== meta.bytes) {
     tmp.delete();
     throw new Error(`${WORLD_PACK_NAME}: ${tmp.size} B downloaded, ${meta.bytes} B expected`);
@@ -105,10 +131,17 @@ async function ensureWorldPack(manifest: DataManifest, onProgress: Progress): Pr
   if (current && current.file !== name && packFile(current).exists) packFile(current).delete();
 }
 
+export class FlightDeletedError extends Error {
+  override name = 'FlightDeletedError';
+  constructor() {
+    super('flight deleted during preparation');
+  }
+}
+
 /** Download what this flight still lacks. Idempotent: a ready flight returns at once. */
 export async function prepareFlight(flight: FlightRow, onProgress: Progress): Promise<PackStatus> {
   const manifest = await getManifest();
-  await ensureWorldPack(manifest, onProgress);
+  await ensureWorldPackShared(manifest, onProgress);
 
   const id = corridorPackId(flight.id);
   const current = await getPack(id);
@@ -120,11 +153,19 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
       metadata: { attribution: manifest.attribution, source: manifest.source },
       onProgress: (done, total) => onProgress('corridor', done, total),
     });
+    // The flight may have been deleted while the corridor was being extracted.
+    if (!(await getFlight(flight.id))) throw new FlightDeletedError();
     const name = `corridor-${flight.id}.pmtiles`;
     const file = new File(packsDir(), name);
     if (file.exists) file.delete();
     await file.write(concat(built.parts, built.byteLength));
-    await upsertPack({ id, flight_id: flight.id, kind: 'corridor', file: name, bytes: built.byteLength, level: plan.level.label, data_tag: manifest.tag });
+    try {
+      await upsertPack({ id, flight_id: flight.id, kind: 'corridor', file: name, bytes: built.byteLength, level: plan.level.label, data_tag: manifest.tag });
+    } catch (e) {
+      // Foreign key failure if the flight was deleted meanwhile: do not leave an untracked file.
+      if (file.exists) file.delete();
+      throw e;
+    }
   }
 
   // Airport plans come from OpenStreetMap directly: optional, a failure is only a warning.
