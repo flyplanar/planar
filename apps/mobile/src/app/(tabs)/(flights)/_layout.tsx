@@ -8,6 +8,7 @@ export default function Layout() {
       <Stack.Screen name="index" options={{ title: t('flights.title'), headerLargeTitle: true }} />
       <Stack.Screen name="add" options={{ title: t('flights.addTitle'), presentation: 'modal' }} />
       <Stack.Screen name="flight/[id]" options={{ title: '' }} />
+      <Stack.Screen name="scan" options={{ title: t('scan.title'), presentation: 'modal' }} />
     </Stack>
   );
 }

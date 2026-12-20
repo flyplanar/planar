@@ -101,6 +101,17 @@ export async function getAirportByCode(code: string): Promise<AirportRow | null>
   );
 }
 
+/** Airport by IATA code, preferring the busiest when a code is shared (closed or heliports). */
+export async function getAirportByIata(iata: string): Promise<AirportRow | null> {
+  const db = await getAirportsDb();
+  return db.getFirstAsync<AirportRow>(
+    `SELECT ${AIRPORT_COLUMNS} FROM airports a WHERE a.iata = ?
+      ORDER BY a.scheduled DESC, CASE a.type WHEN 'large_airport' THEN 0 WHEN 'medium_airport' THEN 1 ELSE 2 END
+      LIMIT 1`,
+    [iata.trim().toUpperCase()],
+  );
+}
+
 export async function getAirportStats(): Promise<{ airports: number; runways: number }> {
   const db = await getAirportsDb();
   const row = await db.getFirstAsync<{ airports: number; runways: number }>(

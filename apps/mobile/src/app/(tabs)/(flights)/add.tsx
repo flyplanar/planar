@@ -1,12 +1,14 @@
-import { isDateString, localDateString, parseFlightNumber } from '@planar/shared';
+import { BcbpError, isDateString, localDateString, parseBoardingPass, parseFlightNumber, type BoardingPassLeg } from '@planar/shared';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { AirportPicker } from '@/components/airport-picker';
 import { AppText, PrimaryButton } from '@/components/ui';
-import type { AirportRow } from '@/db/airports';
+import { importFromImage, importFromWalletPass, type ImportResult } from '@/boarding/import';
+import { clearScannedPass, useScannedPass } from '@/boarding/store';
+import { getAirportByIata, type AirportRow } from '@/db/airports';
 import { createFlight, getFlight } from '@/db/flights';
 import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
@@ -51,6 +53,58 @@ export default function AddFlightScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<{ busy: boolean; note: string | null }>({ busy: false, note: null });
+
+  const [passNote, setPassNote] = useState<string | null>(null);
+
+  const applyLeg = async (leg: BoardingPassLeg) => {
+    setNumber(`${leg.carrier} ${leg.flightNumber}`);
+    setDate(leg.date);
+    setSeat(leg.seat ?? '');
+    const [dep, arr] = await Promise.all([getAirportByIata(leg.from), getAirportByIata(leg.to)]);
+    if (dep) setDeparture(dep);
+    if (arr) setArrival(arr);
+    setPassNote(
+      dep && arr
+        ? t('scan.applied', { from: leg.from, to: leg.to })
+        : t('scan.appliedMissing', { codes: [!dep && leg.from, !arr && leg.to].filter(Boolean).join(', ') }),
+    );
+  };
+
+  const applyPass = (text: string) => {
+    try {
+      const pass = parseBoardingPass(text);
+      if (pass.legs.length === 1) return void applyLeg(pass.legs[0]!);
+      Alert.alert(t('scan.chooseLeg'), undefined, [
+        ...pass.legs.map((leg) => ({ text: `${leg.from} → ${leg.to} · ${leg.carrier} ${leg.flightNumber}`, onPress: () => void applyLeg(leg) })),
+        { text: t('scan.cancel'), style: 'cancel' as const },
+      ]);
+    } catch (e) {
+      setPassNote(e instanceof BcbpError ? t('scan.unreadable') : String(e));
+    }
+  };
+
+  const runImport = async (source: () => Promise<ImportResult>) => {
+    try {
+      const r = await source();
+      if (r.kind === 'ok') applyPass(r.text);
+      else if (r.kind === 'none') setPassNote(Platform.OS === 'ios' ? t('scan.noneIos') : t('scan.none'));
+    } catch (e) {
+      setPassNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  // A pass scanned with the camera screen arrives through the hand-off store.
+  const onScanned = useEffectEvent((text: string) => applyPass(text));
+  useEffect(
+    () =>
+      useScannedPass.subscribe((s) => {
+        if (!s.text) return;
+        const text = s.text;
+        clearScannedPass();
+        onScanned(text);
+      }),
+    [],
+  );
 
   const parsedNumber = number.trim() ? parseFlightNumber(number) : null;
   const numberError = number.trim() && !parsedNumber ? t('flights.invalidFlightNumber') : null;
@@ -105,6 +159,21 @@ export default function AddFlightScreen() {
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.block}>
+          <AppText variant="caption" muted>
+            {t('scan.fromPass')}
+          </AppText>
+          <View style={styles.sources}>
+            <SourceButton label={t('scan.camera')} onPress={() => router.push('/scan')} />
+            <SourceButton label={t('scan.image')} onPress={() => void runImport(importFromImage)} />
+            {Platform.OS === 'ios' ? <SourceButton label={t('scan.wallet')} onPress={() => void runImport(importFromWalletPass)} /> : null}
+          </View>
+          {passNote ? (
+            <AppText variant="caption" muted accessibilityLiveRegion="polite">
+              {passNote}
+            </AppText>
+          ) : null}
+        </View>
         <Field
           label={t('flights.flightNumber')}
           value={number}
@@ -124,17 +193,46 @@ export default function AddFlightScreen() {
                 {lookup.note}
               </AppText>
             ) : null}
+          </View>
+        ) : null}
         <AirportPicker label={t('flights.departure')} value={departure} onChange={setDeparture} />
         <AirportPicker label={t('flights.arrival')} value={arrival} onChange={setArrival} />
         {sameAirport ? <AppText style={{ color: colors.danger }}>{sameAirport}</AppText> : null}
-        <Field label={t('flights.date')} value={date} onChangeText={setDate} placeholder={t('flights.datePlaceholder')} keyboardType="numbers-and-punctuation" error={dateError} />
-          </View>
-        ) : null}
-        <Field label={t('flights.seat')} value={seat} onChangeText={setSeat} placeholder={t('flights.seatPlaceholder')} autoCapitalize="characters" autoCorrect={false} />
+        <Field
+          label={t('flights.date')}
+          value={date}
+          onChangeText={setDate}
+          placeholder={t('flights.datePlaceholder')}
+          keyboardType="numbers-and-punctuation"
+          error={dateError}
+        />
+        <Field
+          label={t('flights.seat')}
+          value={seat}
+          onChangeText={setSeat}
+          placeholder={t('flights.seatPlaceholder')}
+          autoCapitalize="characters"
+          autoCorrect={false}
+        />
         {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
         <PrimaryButton label={t('flights.save')} disabled={!canSave} onPress={() => void save()} />
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+function SourceButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.source, { backgroundColor: colors.surfaceMuted, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <AppText style={{ color: colors.accent }} numberOfLines={1}>
+        {label}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -143,5 +241,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.lg },
   block: { gap: spacing.sm },
   lookup: { gap: spacing.xs, marginTop: -spacing.sm },
+  sources: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  source: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   input: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 17 },
 });
