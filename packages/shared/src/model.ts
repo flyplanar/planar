@@ -123,7 +123,7 @@ export interface TrackPoint {
   verticalSpeedMps: number | null;
   pressureHpa: number | null; // cabin pressure
   horizontalAccuracyM: number | null;
-  source: 'gnss' | 'estimated' | 'simulated';
+  source: 'gnss' | 'estimated' | 'simulated' | 'imported';
   phase: FlightPhase;
 }
 
