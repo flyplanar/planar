@@ -37,7 +37,8 @@
 | D6 | Matériel | Mac + Xcode, iPhone physique, Android physique, compte EAS : dev builds locaux et EAS |
 | D7 | Carte d'embarquement | **Caméra + import d'image dès J3** (module natif Vision sur iOS, car `scanFromURLAsync` d'Expo ne lit que les QR) |
 | D8 | Widgets / Live Activity | **iOS d'abord** (Live Activity, Dynamic Island, widget) ; Android = notification du service de suivi + widget simple |
-| D9 | Licence du dépôt | **À confirmer.** Le `LICENSE` actuel est celui du gabarit Expo (MIT © 650 Industries) et doit être remplacé. Proposition : **MIT** à ton nom. Ne pas copier de code AirTrail (GPL-3) ; on ne réutilise que l'approche et des données ODbL |
+| D9 | Licence du dépôt | **MIT © 2026 hugofnm** (validé). Ne pas copier de code AirTrail (GPL-3) ; on ne réutilise que l'approche et des données ODbL |
+| D10 | Taille des cartes | **64 Mo maximum par pack téléchargé sur le téléphone** (monde, corridor d'un vol, plan d'aéroport, relief, POI : chacun ≤ 64 Mo). Les archives sources sur GitHub Releases peuvent être bien plus grosses : l'app n'en lit que les octets utiles par Range. La taille d'un pack est calculée **avant** téléchargement, à partir des répertoires PMTiles qui donnent la longueur exacte de chaque tuile ; si le budget est dépassé, l'extracteur réduit dans cet ordre : z10 seulement près du départ et de l'arrivée, corridor plus étroit, puis maxzoom 9 (décision du 2026-12-20) |
 
 > ForeFlight Passenger a été **retiré de l'App Store en octobre 2025** et sa carte n'est pas documentée. La référence exploitable est **AirTrail** : code lu, voir §5.2.
 
@@ -112,10 +113,10 @@ docs/                    Cadrage, notes de conception
 | **Monde** | Protomaps **z0–6** (sur-zoomé au-delà) | **45 Mo** | GitHub Release, régénéré chaque mois par la CI (`pmtiles extract --maxzoom=6`) | Au 1er lancement (Wi-Fi) |
 | **Pistes** | Rectangles seuil→seuil→largeur, **OurAirports** `runways.csv` (domaine public ; seuils connus pour 96 % des grands aéroports, 89 % des moyens) | < 5 Mo | Embarqué (avec ~4 300 aéroports à vols réguliers) | Toujours |
 | **Plan d'aéroport** (façon AirTrail) | OSM `aeroway` : runway, taxiway, taxilane, apron, terminal, gate, parking_position. Couche **à schéma maison**, superposée au fond | **0,2–3 Mo par aéroport** | La CI génère une couche monde (~180 Mo, z9–14, ODbL) ; l'app en extrait la bbox de chaque aéroport par Range | À l'ajout du vol |
-| **Corridor** | Protomaps **z7–10**, ±100 km autour de la route | **≈ 50–55 Mo** (Paris–Nice 52, Paris–NYC 54) | Extraction **côté client par Range** (≈ 50 requêtes) depuis les assets « monde z0–9 » (1,6 Go) et « z10 » (2 × ~1,1 Go), ou depuis l'instance | À l'ajout du vol, Wi-Fi |
+| **Corridor** | Protomaps **z7–10**, ±100 km autour de la route, **plafonné à 64 Mo** (D10) | **≈ 50–55 Mo** (Paris–Nice 52, Paris–NYC 54) ; au-delà de 64 Mo, réduit automatiquement | Extraction **côté client par Range** (≈ 50 requêtes) depuis les assets « monde z0–9 » (1,6 Go) et « z10 » (2 × ~1,1 Go), ou depuis l'instance | À l'ajout du vol, Wi-Fi |
 | **Relief (AGL)** | AWS Terrain Tiles terrarium z8 (open data, sans clé), décodage PNG en JS | ≈ 4–25 Mo par vol | `s3.amazonaws.com/elevation-tiles-prod` | Idem |
 | **POI** | Natural Earth (DP) + GeoNames cities15000 (CC BY) embarqués ; sommets OSM/GeoNames et résumés Wikipedia par corridor | ~3 Mo embarqués + < 1 Mo par vol | Embarqué / CI / API Wikipedia (User-Agent dédié) | Idem |
-| **Total** | | **≈ 65–75 Mo par vol** + 45 Mo une seule fois | | |
+| **Total** | | **≈ 65–75 Mo par vol** (en plusieurs packs, chacun ≤ 64 Mo) + 45 Mo une seule fois | | |
 
 Pourquoi ces choix :
 - **Une couche aéroports séparée** : Protomaps n'a les portes qu'à z15 et pas de polygones d'aires de stationnement. OpenFreeMap est plus riche, mais il faudrait gérer un deuxième schéma. Une couche dédiée comme celle d'AirTrail (osmium/Overpass → tippecanoe → PMTiles) s'affiche quel que soit le fond.
