@@ -147,3 +147,15 @@ test('extractPack writes a readable archive with exactly the planned tiles', asy
     assert.deepEqual(await pack.getTileBytes(t.tileId), payload(t.tileId));
   }
 });
+
+test('extractPack progress reaches 100 % with deduplicated tiles', async () => {
+  const { reader } = memorySource(sourceArchive());
+  const sources: CorridorSource[] = [{ id: 'eu', source: reader, minZoom: 7, maxZoom: 10 }];
+  const plan = await planCorridorPack(route, sources, { budgetBytes: 64 * 2 ** 20 });
+  // Make every tile share the first one's content, as ocean tiles do in real archives.
+  const [first] = plan.tiles;
+  const dedup = { ...plan, tiles: plan.tiles.map((t) => ({ ...t, offset: first!.offset, length: first!.length })) };
+  let last: [number, number] = [0, 0];
+  await extractPack(dedup, sources, { codec: gzip, onProgress: (done, total) => (last = [done, total]) });
+  assert.deepEqual(last, [first!.length, first!.length]);
+});
