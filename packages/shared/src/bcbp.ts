@@ -61,6 +61,9 @@ class Cursor {
     this.pos += v.length;
     return v;
   }
+  peekHex(): boolean {
+    return /^[0-9A-Fa-f]{2}$/.test(this.s.slice(this.pos, this.pos + 2));
+  }
   hex(what: string): number {
     const raw = this.take(2, what);
     if (!/^[0-9A-Fa-f]{2}$/.test(raw)) throw new BcbpError(`invalid size ${JSON.stringify(raw)} for ${what}`);
@@ -92,30 +95,51 @@ function dateOfDay(year: number, day: number): string | null {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
+const DAY_MS = 86_400_000;
+/** A pass may be issued (and scanned) a little before the flight, never long before. */
+const MAX_DAYS_AHEAD = 30;
+
+const utc = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return Date.UTC(y, m - 1, d);
+};
+
+/** Date of issue of the pass (BCBP v2+, unique items): last digit of the year and day of year. */
+export interface IssueDate {
+  yearDigit: number;
+  day: number;
+}
+
 /**
- * The barcode has no year: choose the one putting the flight closest to the reference date
- * (normally today; boarding passes are issued at most a few days ahead, and scanned past ones
- * are recent), within the previous, current and next year.
+ * The barcode has no year. With the date of issue, the flight is the first such day on or after
+ * the issue. Otherwise, passes being issued at most days before the flight and logged later, take
+ * the latest year that does not put the flight more than a month after the reference (today).
  */
-export function resolveJulianDay(day: number, reference: Date): string {
+export function resolveJulianDay(day: number, reference: Date, issue?: IssueDate | null): string {
   const y = reference.getFullYear();
-  const refDay = Date.UTC(y, reference.getMonth(), reference.getDate());
-  let best: { date: string; dist: number } | null = null;
-  for (const year of [y - 1, y, y + 1]) {
-    const date = dateOfDay(year, day);
-    if (!date) continue;
-    const [yy, mm, dd] = date.split('-').map(Number) as [number, number, number];
-    const dist = Math.abs(Date.UTC(yy, mm - 1, dd) - refDay);
-    if (!best || dist < best.dist) best = { date, dist };
+  const limit = Date.UTC(y, reference.getMonth(), reference.getDate()) + MAX_DAYS_AHEAD * DAY_MS;
+  if (issue) {
+    for (let year = y + 1; year >= y - 10; year--) {
+      if (year % 10 !== issue.yearDigit) continue;
+      const issued = dateOfDay(year, issue.day);
+      if (!issued || utc(issued) > limit) continue;
+      const same = dateOfDay(year, day);
+      const date = same && utc(same) >= utc(issued) ? same : dateOfDay(year + 1, day);
+      if (date) return date;
+    }
   }
-  if (!best) throw new BcbpError(`invalid day of year ${day}`);
-  return best.date;
+  for (const year of [y + 1, y, y - 1, y - 2, y - 3, y - 4]) {
+    const date = dateOfDay(year, day);
+    if (date && utc(date) <= limit) return date;
+  }
+  throw new BcbpError(`invalid day of year ${day}`);
 }
 
 /** Leg's repeated conditional items (the part after the version/unique block). */
 function parseRepeated(c: Cursor, end: number) {
   const out = { marketingCarrier: null as string | null, frequentFlyer: null as { airline: string; number: string } | null };
-  if (end - c.pos < 2) return out;
+  // Optional data: airline-private text without the expected size is ignored, not an error.
+  if (end - c.pos < 2 || !c.peekHex()) return out;
   const size = c.hex('repeated conditional size');
   const stop = Math.min(end, c.pos + size);
   const take = (n: number) => c.takeUpTo(Math.min(n, stop - c.pos));
@@ -141,6 +165,7 @@ export function parseBoardingPass(raw: string, reference = new Date()): Boarding
   const passengerName = c.take(20, 'passenger name').trim();
   const eTicket = c.take(1, 'electronic ticket indicator') === 'E';
   let version: number | null = null;
+  let issue: IssueDate | null = null;
   const legs: BoardingPassLeg[] = [];
 
   for (let i = 0; i < legCount; i++) {
@@ -155,8 +180,8 @@ export function parseBoardingPass(raw: string, reference = new Date()): Boarding
     const sequence = blank(c.take(5, 'check-in sequence'));
     c.take(1, 'passenger status');
     const size = c.hex('conditional size');
-    const end = c.pos + size;
-    if (end > text.length) throw new BcbpError('truncated conditional data');
+    // Scanners and wallet apps may trim trailing blanks of the last leg: clamp, do not fail.
+    const end = Math.min(c.pos + size, text.length);
     if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) throw new BcbpError('invalid airport codes');
     const julianDay = Number(dayRaw);
     if (!Number.isInteger(julianDay) || julianDay < 1 || julianDay > 366) throw new BcbpError(`invalid date ${JSON.stringify(dayRaw)}`);
@@ -166,9 +191,16 @@ export function parseBoardingPass(raw: string, reference = new Date()): Boarding
       if (i === 0 && text[c.pos] === '>') {
         c.pos++;
         version = Number(c.takeUpTo(1)) || null;
-        if (end - c.pos >= 2) {
+        if (end - c.pos >= 2 && c.peekHex()) {
           const unique = c.hex('unique conditional size');
-          c.pos = Math.min(end, c.pos + unique);
+          const stop = Math.min(end, c.pos + unique);
+          // Passenger description, source of check-in, source of issuance, then the date of issue.
+          const issueRaw = text.slice(c.pos + 3, c.pos + 7);
+          if (stop - c.pos >= 7 && /^\d{4}$/.test(issueRaw)) {
+            const d = Number(issueRaw.slice(1));
+            if (d >= 1 && d <= 366) issue = { yearDigit: Number(issueRaw[0]), day: d };
+          }
+          c.pos = stop;
         }
       }
       if (c.pos < end) extra = parseRepeated(c, end);
@@ -181,7 +213,7 @@ export function parseBoardingPass(raw: string, reference = new Date()): Boarding
       carrier,
       flightNumber,
       julianDay,
-      date: resolveJulianDay(julianDay, reference),
+      date: resolveJulianDay(julianDay, reference, issue),
       compartment,
       seat,
       sequence,
