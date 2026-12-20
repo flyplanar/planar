@@ -10,6 +10,7 @@ import { importFromImage, importFromWalletPass, type ImportResult } from '@/boar
 import { clearScannedPass, useScannedPass } from '@/boarding/store';
 import { getAirportByIata, type AirportRow } from '@/db/airports';
 import { createFlight, getFlight } from '@/db/flights';
+import { syncNextFlightWidget } from '@/widgets/sync';
 import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { findRoute } from '@/providers/route-lookup';
@@ -171,7 +172,7 @@ export default function AddFlightScreen() {
       });
       router.dismiss();
       router.push({ pathname: '/flight/[id]', params: { id } });
-      void requestReminderPermission().then((ok) => (ok ? syncReminders() : undefined));
+      void requestReminderPermission().then((ok) => (ok ? syncReminders() : syncNextFlightWidget()));
       void getFlight(id).then((f) => (f ? autoPrepare(f) : undefined));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

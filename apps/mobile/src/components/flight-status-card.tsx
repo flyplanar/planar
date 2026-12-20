@@ -1,17 +1,14 @@
 import { AERODATABOX_URL, ProviderError, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
-import { Link } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { FlightRow } from '@/db/flights';
 import { getFlightStatus } from '@/db/flight-status';
-import { getStatusKey, NoKeyError, refreshFlightStatus } from '@/providers/flight-status';
+import { getStatusKey, mayAutoRefresh, NoKeyError, refreshFlightStatus } from '@/providers/flight-status';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { AppText, Card } from './ui';
-
-/** Refresh on open when the stored status is older than this, for flights within ±1 day. */
-const AUTO_REFRESH_MS = 15 * 60_000;
 
 function daysFromToday(date: string): number {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -45,30 +42,40 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
     }
   }, [flight, t]);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const [stored, key] = await Promise.all([getFlightStatus(flight.id), getStatusKey().catch(() => null)]);
-      if (!active) return;
-      setReport(stored);
-      setHasKey(!!key);
-      const near = Math.abs(daysFromToday(flight.departure_date)) <= 1;
-      if (key && hasNumber && near && (!stored || Date.now() - stored.fetchedAt > AUTO_REFRESH_MS)) void refresh();
-    })();
-    return () => {
-      active = false;
-    };
-  }, [flight.id, flight.departure_date, hasNumber, refresh]);
+  // Re-read on focus: the key may have been added, changed or removed in Settings meanwhile.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void (async () => {
+        const [stored, key] = await Promise.all([getFlightStatus(flight.id), getStatusKey().catch(() => null)]);
+        if (!active) return;
+        setReport(stored);
+        setHasKey(!!key);
+        if (!key) setNote(null);
+        const near = Math.abs(daysFromToday(flight.departure_date)) <= 1;
+        if (key && hasNumber && near && mayAutoRefresh(flight.id, stored?.fetchedAt ?? null)) void refresh();
+      })();
+      return () => {
+        active = false;
+      };
+    }, [flight.id, flight.departure_date, hasNumber, refresh]),
+  );
 
   if (!hasNumber || hasKey === null || report === undefined) return null;
 
-  const updated = report ? new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(report.fetchedAt) : null;
+  const fetchedToday = report ? new Date(report.fetchedAt).toDateString() === new Date().toDateString() : false;
+  const updated = report
+    ? new Intl.DateTimeFormat(i18n.language, fetchedToday ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(
+        report.fetchedAt,
+      )
+    : null;
   const tone =
     report?.status === 'cancelled' || report?.status === 'diverted'
       ? colors.danger
-      : report?.status === 'delayed' || (report?.delayMinutes ?? 0) >= 15
+      : report?.mayBeCancelled || report?.status === 'delayed' || (report?.delayMinutes ?? 0) >= 15
         ? colors.warning
         : colors.success;
+  const chip = report ? (report.mayBeCancelled ? t('status.mayBeCancelled') : t(`status.values.${report.status}`)) : null;
 
   return (
     <Card style={styles.card}>
@@ -79,7 +86,7 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
         {report ? (
           <View style={[styles.chip, { backgroundColor: tone }]}>
             <AppText variant="caption" style={{ color: colors.accentText }}>
-              {t(`status.values.${report.status}`)}
+              {chip}
             </AppText>
           </View>
         ) : null}
@@ -101,7 +108,7 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
       {report ? (
         <>
           <Movement label={t('status.departure')} m={report.departure} delay={report.delayMinutes} />
-          <Movement label={t('status.arrival')} m={report.arrival} />
+          <Movement label={t('status.arrival')} m={report.arrival} delay={report.arrivalDelayMinutes} />
           {report.aircraft ? (
             <AppText variant="callout" muted>
               {[report.aircraft.modelName, report.aircraft.registration].filter(Boolean).join(' · ')}

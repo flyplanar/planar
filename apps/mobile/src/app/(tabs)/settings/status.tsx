@@ -38,10 +38,12 @@ export default function StatusSettingsScreen() {
     if (!value) return;
     setBusy(true);
     setResult(null);
-    const outcome = await testStatusKey(value, gateway);
-    if (outcome === 'auth') {
-      setResult({ ok: false, text: t('settings.statusAuth') });
-    } else {
+    try {
+      const outcome = await testStatusKey(value, gateway);
+      if (outcome === 'auth') {
+        setResult({ ok: false, text: t('settings.statusAuth') });
+        return;
+      }
       await setStatusKey(value);
       setStatusGateway(gateway);
       setSaved(value);
@@ -50,14 +52,29 @@ export default function StatusSettingsScreen() {
         ok: outcome === 'ok',
         text: t(outcome === 'ok' ? 'settings.statusOk' : outcome === 'quota' ? 'settings.statusQuota' : 'settings.statusUnchecked'),
       });
+    } catch (e) {
+      setResult({ ok: false, text: t('settings.statusSaveError', { message: e instanceof Error ? e.message : String(e) }) });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const remove = async () => {
-    await clearStatusKey();
-    setSaved(null);
+    try {
+      await clearStatusKey();
+      setSaved(null);
+      setResult(null);
+    } catch (e) {
+      setResult({ ok: false, text: t('settings.statusSaveError', { message: e instanceof Error ? e.message : String(e) }) });
+    }
+  };
+
+  // With a key already saved, a gateway change applies to it at once (it may have been the
+  // wrong one); otherwise it is saved together with the next key.
+  const chooseGateway = (g: AeroDataBoxGateway) => {
+    setGateway(g);
     setResult(null);
+    if (saved) setStatusGateway(g);
   };
 
   return (
@@ -78,7 +95,7 @@ export default function StatusSettingsScreen() {
                 key={g}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
-                onPress={() => setGateway(g)}
+                onPress={() => chooseGateway(g)}
                 style={[styles.chip, { backgroundColor: on ? colors.accent : colors.surfaceMuted }]}
               >
                 <AppText variant="callout" style={{ color: on ? colors.accentText : colors.text }}>

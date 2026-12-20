@@ -11,8 +11,8 @@
 | **J1d** En vol | ✅ | Carte à 3 sources (monde, corridor, plans d'aéroport), route, distance restante, ETA, alerte hors route |
 | **J1e** Simulation | ✅ | Vol simulé le long de la route (×1, ×10, ×60) dans le vrai pipeline. *Reste : enregistreur brut et traces de test réelles* |
 | **J2** Moteur | 🟡 | Filtre GPS qui se recale tout seul, détection des phases (roulage, décollage, montée, croisière, descente, approche, atterrissage, parking ; y compris trace démarrée en vol et arrivée en altitude), vitesse verticale, estime avec cercle d'incertitude, reprise de l'état après redémarrage. *Reste : EKF baro + GNSS, module natif `planar-sensors` (baromètre écran éteint sur Android), échantillonnage adaptatif* |
-| **J3** Vols à venir | 🟡 | Trajet habituel depuis le numéro de vol (adsbdb, gratuit sans clé), scan de carte d'embarquement (caméra, image, pass Wallet `.pkpass`, format IATA BCBP), préparation automatique des cartes à l'ajout et en arrière-plan (option Wi-Fi uniquement). *Reste : fournisseurs BYOK (horaires et statut du jour), instance Docker* |
-| **J4** Notifications | 🟡 | Rappels locaux la veille (19 h) et le matin du vol (7 h), qui disent si les cartes sont prêtes ; un appui ouvre le vol. *Reste : Live Activity, widgets, push de changements (porte, retard)* |
+| **J3** Vols à venir | 🟡 | Trajet habituel depuis le numéro de vol (adsbdb, gratuit sans clé), scan de carte d'embarquement (caméra, image, pass Wallet `.pkpass`, format IATA BCBP), préparation automatique des cartes à l'ajout et en arrière-plan (option Wi-Fi uniquement), statut du jour avec ta propre clé AeroDataBox (RapidAPI, API.Market ou directe ; clé dans le trousseau, cache 7 jours max) : heure prévue, retard, terminal, porte, tapis, avion. *Reste : autres fournisseurs BYOK, instance Docker* |
+| **J4** Notifications | 🟡 | Rappels locaux la veille (19 h) et le matin du vol (7 h), qui disent si les cartes sont prêtes ; un appui ouvre le vol. Widget iOS « Prochain vol » (petit, moyen, écran verrouillé) dont la frise passe seule de « Demain » à « Aujourd'hui » puis au vol suivant ; Live Activity du vol suivi (écran verrouillé, Dynamic Island : phase, progression, ETA, distance restante). *Reste : widgets Android, push de changements (porte, retard)* |
 | **J5** Carnet | 🟡 | Carnet des traces, stats classiques et ludiques (tour de la Terre, Lune, dilatation du temps), export GPX/CSV, 15 badges datés avec progression, récap annuel (vols, distance, temps en l'air, aéroports, trajet favori, vol le plus long). *Reste : imports (GPX, autres apps), carte de toutes les traces* |
 | **J6** Finitions | ⏳ | — |
 
@@ -27,7 +27,7 @@ Deux revues multi-agents avec vérification adverse de chaque point (décembre 2
 
 ## Modules natifs ajoutés depuis le dernier build de développement
 
-`expo-sharing`, `expo-notifications`, `expo-background-task`, `expo-network`, `expo-camera`, `expo-image-picker` : il faut un nouveau build (`eas build --profile development`).
+`expo-sharing`, `expo-notifications`, `expo-background-task`, `expo-network`, `expo-camera`, `expo-image-picker`, `expo-secure-store`, `expo-widgets` (nouvelle extension iOS et App Group `group.fr.metrixmedia.planar` à créer dans le compte Apple) : il faut un nouveau build (`eas build --profile development`).
 
 ## À vérifier sur appareil
 

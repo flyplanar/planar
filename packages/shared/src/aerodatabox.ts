@@ -41,6 +41,10 @@ export interface FlightStatusReport {
   aircraft: { registration: string | null; modelName: string | null } | null;
   /** Departure delay from the best estimate (minutes, negative = early), or null. */
   delayMinutes: number | null;
+  /** Arrival delay from the best estimate (minutes, negative = early), or null. */
+  arrivalDelayMinutes: number | null;
+  /** The provider says the flight may be cancelled, without confirming it. */
+  mayBeCancelled: boolean;
   /** When the provider last updated this flight (ISO), and when we fetched it (ms). */
   updatedAt: string;
   fetchedAt: number;
@@ -81,7 +85,8 @@ const STATUS: Record<string, FlightStatus> = {
   Delayed: 'delayed',
   Arrived: 'arrived',
   Canceled: 'cancelled',
-  CanceledUncertain: 'cancelled',
+  // "Uncertain, may be cancelled": not a firm cancellation (see mayBeCancelled).
+  CanceledUncertain: 'unknown',
   Diverted: 'diverted',
 };
 
@@ -162,8 +167,8 @@ export function parseAeroDataBox(body: unknown, match: { from?: string | null; t
   const status = STATUS[f.status ?? 'Unknown'] ?? 'unknown';
   const departure = endpoint(f.departure, DEPARTED.has(status));
   const arrival = endpoint(f.arrival, status === 'arrived');
-  const sched = departure.gateTime.scheduled;
-  const est = departure.gateTime.estimated;
+  const delay = (e: ProviderEndpoint) =>
+    e.gateTime.scheduled && e.gateTime.estimated ? Math.round((Date.parse(e.gateTime.estimated) - Date.parse(e.gateTime.scheduled)) / 60_000) : null;
   return {
     provider: 'aerodatabox',
     number: (f.number ?? '').replace(/\s+/g, ' ').trim(),
@@ -175,7 +180,9 @@ export function parseAeroDataBox(body: unknown, match: { from?: string | null; t
     departure,
     arrival,
     aircraft: f.aircraft && (f.aircraft.reg || f.aircraft.model) ? { registration: blank(f.aircraft.reg), modelName: blank(f.aircraft.model) } : null,
-    delayMinutes: sched && est ? Math.round((Date.parse(est) - Date.parse(sched)) / 60_000) : null,
+    delayMinutes: delay(departure),
+    arrivalDelayMinutes: delay(arrival),
+    mayBeCancelled: f.status === 'CanceledUncertain',
     updatedAt: normaliseTime(f.lastUpdatedUtc) ?? new Date(fetchedAt).toISOString(),
     fetchedAt,
   };

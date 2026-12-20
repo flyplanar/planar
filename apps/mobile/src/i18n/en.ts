@@ -194,7 +194,18 @@ export const en = {
     cancel: 'Cancel',
     notFound: 'Track not found',
   },
+  widgets: {
+    source: 'AeroDataBox',
+    today: 'Today',
+    tomorrow: 'Tomorrow',
+    inDays_one: 'In {{count}} day',
+    inDays_other: 'In {{count}} days',
+    emptyTitle: 'No upcoming flight',
+    emptyHint: 'Add one in Planar',
+    waiting: 'Waiting for GPS',
+  },
   status: {
+    mayBeCancelled: 'May be cancelled',
     title: 'Today’s status',
     noKey: 'Add your (free) AeroDataBox key to see this flight’s expected time, gate and baggage belt.',
     configure: 'Set up flight status',
@@ -230,7 +241,8 @@ export const en = {
   settings: {
     status: 'Flight status',
     statusTitle: 'Flight status',
-    statusIntro: 'Planar has no server: for today’s status (delay, gate, belt) it uses your own AeroDataBox key. It stays in the phone’s keychain and is only sent to AeroDataBox.',
+    statusIntro: 'Planar has no server: for today’s status (delay, gate, belt) it uses your own AeroDataBox key. It stays in the phone’s keychain and is only sent, with the flight numbers you look up, to the service chosen below (RapidAPI, API.Market or AeroDataBox).',
+    statusSaveError: 'Could not save the key: {{message}}',
     statusGateway: 'Where you got your key',
     statusGateways: { rapidapi: 'RapidAPI', apimarket: 'API.Market', direct: 'AeroDataBox' },
     statusSignup: 'Get a free key',
