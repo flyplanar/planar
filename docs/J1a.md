@@ -68,5 +68,5 @@ Sur simulateur iOS : *Features → Location → Freeway Drive* (ou un GPX) simul
 - **Baromètre Android écran éteint** : `expo-sensors` coupe ses écouteurs en arrière-plan. La pression n'est donc enregistrée qu'écran allumé sur Android. Le module natif dans le service de premier plan est prévu en J2.
 - **Pas encore de fusion de capteurs, d'estime, de phases ni d'échantillonnage adaptatif** : tout cela est en J2. Le GPS tourne à 1 Hz en continu.
 - **Force-quit** : si l'utilisateur ferme l'app de force, le suivi s'arrête (limite OS). La trace est close à la relance suivante.
-- **`npm run data` en CI/EAS** : la publication des données sur GitHub Releases et leur téléchargement au build arrivent en J1b.
+- **`npm run data` en CI/EAS** : remplacé en J1b par la release de données mensuelle (voir `docs/J1b.md`).
 - **Non vérifié sur appareil réel** : rendu PMTiles et glyphes `file://` de MapLibre, suivi en arrière-plan prolongé, consommation batterie. À tester sur tes iPhone et Android.
