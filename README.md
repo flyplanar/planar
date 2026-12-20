@@ -13,6 +13,9 @@ capteurs du téléphone, et carnet de vols avec statistiques.
 | `apps/backend`     | Proxy des fournisseurs de vol + service de surveillance push (J3–J4)  |
 | `packages/shared`  | Modèle de données (`Flight`, `TrackPoint`…) et géodésie, TS pur       |
 | `packages/stats`   | Statistiques (classiques et ludiques), fonctions pures testées        |
+| `packages/tiles`   | Lecture/écriture PMTiles v3 (carte hors ligne), TS pur                |
+| `packages/flight-engine` | Moteur de position (atmosphère standard, filtrage), TS pur      |
+| `tools/data`       | Génération des données embarquées (aéroports, carte monde, polices)   |
 | `docs/`            | Cadrage (`J0-cadrage.md`) et notes de conception                      |
 
 Les paquets `packages/*` sont du TypeScript « effaçable » (pas d'`enum`) : Metro les compile pour
@@ -22,6 +25,7 @@ l'app, et Node ≥ 22.18 les exécute directement pour les tests (`node --test`)
 
 ```bash
 npm install          # installe tous les workspaces
+npm run data         # génère les données hors ligne (aéroports, carte, polices)
 npm run mobile       # expo start dans apps/mobile
 npm test             # tests unitaires de tous les paquets
 npm run typecheck    # tsc sur tous les workspaces
