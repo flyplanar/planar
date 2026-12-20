@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
 import { t } from '@/i18n';
 import { acquireBarometer } from './barometer';
+import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { LOCATION_TASK } from './task';
 
@@ -22,7 +23,7 @@ function dropBarometer(): void {
  * foreground, and Android forbids starting a location foreground service from the background.
  * Never rejects: failures end up in the store's `error`.
  */
-export async function startTracking(): Promise<void> {
+export async function startTracking(flightId: string | null = null): Promise<void> {
   const { status } = useTracking.getState();
   if (status === 'tracking' || status === 'starting') return;
   useTracking.setState({ status: 'starting', error: null });
@@ -35,8 +36,16 @@ export async function startTracking(): Promise<void> {
     }
     await closeStaleTracks(null);
     createdId = Crypto.randomUUID();
-    await createTrack(createdId, Date.now());
-    useTracking.setState({ trackId: createdId, points: [], last: null, rejected: 0, gate: initialGate() });
+    await createTrack(createdId, Date.now(), flightId);
+    useTracking.setState({
+      trackId: createdId,
+      mode: 'gnss',
+      flightId,
+      points: [],
+      last: null,
+      rejected: 0,
+      gate: initialGate(),
+    });
     releaseBarometer ??= await acquireBarometer();
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
       accuracy: Location.Accuracy.BestForNavigation,
@@ -55,7 +64,7 @@ export async function startTracking(): Promise<void> {
   } catch (e) {
     dropBarometer();
     if (createdId) await deleteTrack(createdId).catch(() => undefined);
-    useTracking.setState({ status: 'error', error: message(e), trackId: null });
+    useTracking.setState({ status: 'error', error: message(e), trackId: null, mode: null });
   }
 }
 
@@ -64,7 +73,8 @@ export async function startTracking(): Promise<void> {
  * failure the track stays open and the user can retry. Never rejects.
  */
 export async function stopTracking(): Promise<void> {
-  const { trackId } = useTracking.getState();
+  const { trackId, mode } = useTracking.getState();
+  if (mode === 'simulation') return stopSimulation();
   try {
     if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
       await Location.stopLocationUpdatesAsync(LOCATION_TASK);
@@ -74,7 +84,7 @@ export async function stopTracking(): Promise<void> {
     return;
   }
   dropBarometer();
-  useTracking.setState({ status: 'idle', trackId: null, gate: initialGate() });
+  useTracking.setState({ status: 'idle', mode: null, trackId: null, gate: initialGate() });
   if (trackId) await endTrack(trackId, Date.now()).catch((e: unknown) => useTracking.setState({ error: message(e) }));
 }
 
@@ -88,6 +98,8 @@ export async function restoreTracking(): Promise<void> {
       const last = points[points.length - 1] ?? null;
       useTracking.setState({
         status: 'tracking',
+        mode: 'gnss',
+        flightId: open.flight_id,
         trackId: open.id,
         points: points.slice(-MAX_POINTS_IN_MEMORY),
         last,

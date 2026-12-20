@@ -9,6 +9,12 @@ export const MAX_POINTS_IN_MEMORY = 20_000;
 
 interface TrackingState {
   status: TrackingStatus;
+  /** What feeds the track: the phone's GNSS, or the simulator (J1e). */
+  mode: 'gnss' | 'simulation' | null;
+  /** Flight the track belongs to, if any. */
+  flightId: string | null;
+  /** Simulation speed-up (×1 = real time). */
+  speedup: number;
   error: string | null;
   trackId: string | null;
   points: TrackPoint[];
@@ -23,6 +29,9 @@ interface TrackingState {
 
 export const useTracking = create<TrackingState>()(() => ({
   status: 'idle',
+  mode: null,
+  flightId: null,
+  speedup: 1,
   error: null,
   trackId: null,
   points: [],
