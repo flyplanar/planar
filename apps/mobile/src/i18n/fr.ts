@@ -73,6 +73,7 @@ export const fr: Translations = {
     noFix: 'En attente du GNSS…',
     gnss: 'GNSS',
     estimated: 'Estimé',
+    estimatedFor: 'Estimée · {{min}} min · ±{{km}} km',
     windowTip: 'Astuce : le GNSS fonctionne mieux côté hublot.',
     cabinNote: 'La cabine est pressurisée : le baromètre donne l’altitude cabine, pas celle de l’avion.',
     disclaimer: 'Outil de divertissement et d’information, pas un instrument de navigation. Respectez les consignes de l’équipage.',

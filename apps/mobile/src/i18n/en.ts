@@ -71,6 +71,7 @@ export const en = {
     noFix: 'Waiting for GNSS…',
     gnss: 'GNSS',
     estimated: 'Estimated',
+    estimatedFor: 'Estimated · {{min}} min · ±{{km}} km',
     windowTip: 'Tip: GNSS works best in a window seat.',
     cabinNote: 'The cabin is pressurised: the barometer gives the cabin altitude, not the plane’s.',
     disclaimer: 'Entertainment and information only — not a navigation instrument. Follow crew instructions.',

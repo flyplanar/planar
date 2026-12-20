@@ -1,5 +1,5 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { estimateArrival, M_PER_FT, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
+import { circleRing, deadReckon, estimateArrival, M_PER_FT, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
 import { compassPoint, convertAltitude, convertSpeed, localDateString } from '@planar/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -93,6 +93,16 @@ export default function InFlightScreen() {
   const timeFmt = useMemo(() => new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }), [i18n.language]);
   const dash = '—';
 
+  // Clock for dead reckoning: re-evaluated every 5 s while tracking.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (status !== 'tracking') return;
+    const id = setInterval(() => setNow(Date.now()), 5_000);
+    return () => clearInterval(id);
+  }, [status]);
+  const estimate = status === 'tracking' && mode === 'gnss' ? deadReckon(last, now) : null;
+  const here = estimate ?? last;
+
   const route = useMemo(() => (flight ? routeOf(flight) : null), [flight]);
   const trackLine = useMemo<GeoJSON.FeatureCollection>(
     () =>
@@ -108,20 +118,30 @@ export default function InFlightScreen() {
   );
   const position = useMemo<GeoJSON.FeatureCollection>(
     () =>
-      last
+      here
         ? {
             type: 'FeatureCollection',
-            features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [last.lon, last.lat] } }],
+            features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [here.lon, here.lat] } }],
           }
         : EMPTY,
-    [last],
+    [here],
+  );
+  const uncertainty = useMemo<GeoJSON.FeatureCollection>(
+    () =>
+      estimate
+        ? {
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circleRing(estimate, estimate.uncertaintyM)] } }],
+          }
+        : EMPTY,
+    [estimate],
   );
 
   const progress =
-    flight && last
-      ? routeProgress({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, last)
+    flight && here
+      ? routeProgress({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, here)
       : null;
-  const eta = progress && last ? estimateArrival(last.t, progress.toGoM, last.groundSpeedMps) : null;
+  const eta = progress && last ? estimateArrival(estimate ? now : last.t, progress.toGoM, last.groundSpeedMps) : null;
   const cabinAltM = pressureHpa && mode !== 'simulation' ? pressureAltitudeM(pressureHpa) : null;
   const tracking = status === 'tracking';
   const simulating = tracking && mode === 'simulation';
@@ -138,7 +158,7 @@ export default function InFlightScreen() {
         <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
           <Camera
             initialViewState={initialView}
-            {...(tracking && last ? { center: [last.lon, last.lat] as [number, number], duration: 800 } : {})}
+            {...(tracking && here ? { center: [here.lon, here.lat] as [number, number], duration: 800 } : {})}
           />
           <GeoJSONSource id="runways" data={runways}>
             <Layer id="runways-fill" type="fill" minzoom={8} paint={{ 'fill-color': colors.textMuted, 'fill-opacity': 0.85 }} />
@@ -178,13 +198,17 @@ export default function InFlightScreen() {
               paint={{ 'line-color': simulating ? colors.estimated : colors.accent, 'line-width': 3 }}
             />
           </GeoJSONSource>
+          <GeoJSONSource id="uncertainty" data={uncertainty}>
+            <Layer id="uncertainty-fill" type="fill" paint={{ 'fill-color': colors.estimated, 'fill-opacity': 0.15 }} />
+            <Layer id="uncertainty-line" type="line" paint={{ 'line-color': colors.estimated, 'line-width': 1 }} />
+          </GeoJSONSource>
           <GeoJSONSource id="position" data={position}>
             <Layer
               id="position-dot"
               type="circle"
               paint={{
                 'circle-radius': 7,
-                'circle-color': simulating ? colors.estimated : colors.accent,
+                'circle-color': simulating || estimate ? colors.estimated : colors.accent,
                 'circle-stroke-color': colors.surface,
                 'circle-stroke-width': 2,
               }}
@@ -208,9 +232,20 @@ export default function InFlightScreen() {
         <Card style={styles.panel}>
           <ScrollView contentContainerStyle={styles.panelContent}>
             <View style={styles.statusRow}>
-              <View style={[styles.chip, { backgroundColor: simulating ? colors.estimated : last ? colors.success : colors.surfaceMuted }]}>
+              <View
+                style={[
+                  styles.chip,
+                  { backgroundColor: simulating || estimate ? colors.estimated : last ? colors.success : colors.surfaceMuted },
+                ]}
+              >
                 <AppText variant="caption" style={{ color: last || simulating ? colors.accentText : colors.textMuted }}>
-                  {simulating ? t('inflight.simulation') : last ? t('inflight.gnss') : t('inflight.noFix')}
+                  {simulating
+                    ? t('inflight.simulation')
+                    : estimate
+                      ? t('inflight.estimatedFor', { min: nf.format(estimate.ageS / 60), km: nf.format(estimate.uncertaintyM / 1000) })
+                      : last
+                        ? t('inflight.gnss')
+                        : t('inflight.noFix')}
                 </AppText>
               </View>
               {simulating ? (
