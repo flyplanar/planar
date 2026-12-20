@@ -320,7 +320,12 @@ export async function extractPack(
     }
   }
 
-  const total = plan.tiles.reduce((sum, t) => sum + t.length, 0);
+  // Deduplicated tiles (oceans, empty land) share one source offset: count their bytes once,
+  // like the reads below and sizeOf do.
+  const unique = new Map<string, number>();
+  for (const t of plan.tiles) unique.set(`${t.sourceId}:${t.offset}`, t.length);
+  let total = 0;
+  for (const length of unique.values()) total += length;
   let done = 0;
   const data = new Map<string, Uint8Array>();
   for (const [id, src] of byId) {
