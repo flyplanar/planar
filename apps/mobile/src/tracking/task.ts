@@ -3,7 +3,7 @@
  * route modules load lazily and never in a headless relaunch, so defining the task in a layout
  * would leave the OS's queued locations with no handler.
  */
-import { gateFixes, initialGate, toTrackPoint } from '@planar/flight-engine';
+import { gateFixes, initialGate, toTrackPoint, type RawLocation } from '@planar/flight-engine';
 import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { appendPoints, findOpenTrack, lastPoint } from '@/db/tracks';
@@ -26,16 +26,22 @@ async function currentTrackId(): Promise<string | null> {
   return open?.id ?? null;
 }
 
-async function processBatch(locations: readonly LocationObject[]): Promise<void> {
+async function processBatch(locations: readonly RawLocation[], simulated: boolean): Promise<void> {
   const trackId = await currentTrackId();
   if (!trackId) return;
   const state = useTracking.getState();
+  // The real barometer says nothing about a simulated flight.
   const pressure =
-    state.pressureHpa !== null && state.pressureAt !== null && Date.now() - state.pressureAt < PRESSURE_MAX_AGE_MS
+    !simulated && state.pressureHpa !== null && state.pressureAt !== null && Date.now() - state.pressureAt < PRESSURE_MAX_AGE_MS
       ? state.pressureHpa
       : null;
 
-  const fixes = [...locations].sort((a, b) => a.timestamp - b.timestamp).map((loc) => toTrackPoint(loc, pressure));
+  const fixes = [...locations]
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .map((loc) => {
+      const point = toTrackPoint(loc, pressure);
+      return simulated ? { ...point, source: 'simulated' as const } : point;
+    });
   const { state: gate, accepted, rejected } = gateFixes(state.gate, fixes);
   useTracking.setState((s) => ({ gate, rejected: s.rejected + rejected }));
   pushPoints(accepted);
@@ -47,8 +53,8 @@ async function processBatch(locations: readonly LocationObject[]): Promise<void>
  * gated and written, and both would otherwise read the same gate state.
  */
 let queue: Promise<void> = Promise.resolve();
-export function handleLocations(locations: readonly LocationObject[]): Promise<void> {
-  const run = queue.then(() => processBatch(locations));
+export function handleLocations(locations: readonly RawLocation[], options: { simulated?: boolean } = {}): Promise<void> {
+  const run = queue.then(() => processBatch(locations, options.simulated ?? false));
   queue = run.catch(() => undefined);
   return run;
 }

@@ -14,10 +14,10 @@ function serialWrite<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export function createTrack(id: string, startedAt: number): Promise<void> {
+export function createTrack(id: string, startedAt: number, flightId: string | null = null): Promise<void> {
   return serialWrite(async () => {
     const db = await getAppDb();
-    await db.runAsync('INSERT INTO tracks (id, started_at) VALUES (?, ?)', [id, startedAt]);
+    await db.runAsync('INSERT INTO tracks (id, flight_id, started_at) VALUES (?, ?, ?)', [id, flightId, startedAt]);
   });
 }
 
@@ -63,13 +63,10 @@ export async function lastPoint(trackId: string): Promise<TrackPoint | null> {
 }
 
 /** Most recent track that was never closed (e.g. the app was killed mid-flight). */
-export async function findOpenTrack(): Promise<{
-  id: string;
-  started_at: number;
-} | null> {
+export async function findOpenTrack(): Promise<{ id: string; started_at: number; flight_id: string | null } | null> {
   const db = await getAppDb();
-  return db.getFirstAsync<{ id: string; started_at: number }>(
-    'SELECT id, started_at FROM tracks WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1',
+  return db.getFirstAsync<{ id: string; started_at: number; flight_id: string | null }>(
+    'SELECT id, started_at, flight_id FROM tracks WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1',
   );
 }
 
