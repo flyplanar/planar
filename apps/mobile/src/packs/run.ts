@@ -7,7 +7,7 @@ import * as Network from 'expo-network';
 import { type FlightRow } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
 import { useSettings } from '@/settings/store';
-import { prepareFlight, type PackStatus } from './manager';
+import { FlightDeletedError, prepareFlight, type PackStatus } from './manager';
 import { setPrepare } from './store';
 
 const running = new Map<string, Promise<PackStatus>>();
@@ -24,7 +24,7 @@ export function runPrepare(flight: FlightRow): Promise<PackStatus> {
       void syncReminders();
       return status;
     } catch (e) {
-      setPrepare(flight.id, { phase: 'error', error: message(e) });
+      setPrepare(flight.id, e instanceof FlightDeletedError ? { phase: 'idle', step: null } : { phase: 'error', error: message(e) });
       throw e;
     } finally {
       running.delete(flight.id);

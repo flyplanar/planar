@@ -45,7 +45,10 @@ export async function ensureAirportPlan(airport: AirportRef): Promise<PackRow> {
   } finally {
     clearTimeout(timer);
   }
-  const plan = overpassToAirportPlan((JSON.parse(text) as { elements?: [] }).elements ?? []);
+  const body = JSON.parse(text) as { elements?: []; remark?: string };
+  // Overpass reports timeouts and memory limits with HTTP 200 and a partial (or empty) result.
+  if (body.remark && /error/i.test(body.remark)) throw new Error(`Overpass: ${body.remark}`);
+  const plan = overpassToAirportPlan(body.elements ?? []);
   const json = JSON.stringify(plan);
   const name = `airport-${airport.ident.replace(/[^A-Za-z0-9-]/g, '_')}.geojson`;
   const file = new File(dir(), name);

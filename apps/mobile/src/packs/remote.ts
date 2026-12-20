@@ -33,8 +33,8 @@ export class HttpError extends Error {
   }
 }
 
-export async function fetchManifest(): Promise<DataManifest> {
-  const url = manifestUrl(dataBaseUrl());
+export async function fetchManifest(base = dataBaseUrl()): Promise<DataManifest> {
+  const url = manifestUrl(base);
   const res = await fetch(url);
   if (!res.ok) throw new HttpError(url, res.status);
   return parseDataManifest(await res.text());
