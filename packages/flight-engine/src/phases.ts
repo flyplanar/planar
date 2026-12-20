@@ -48,6 +48,8 @@ export interface PhaseState {
   airborne: boolean;
   /** Consecutive airborne fixes slower than rollMps (touchdown detection). */
   slowFixes: number;
+  /** Consecutive ground fixes faster than flyingMps (speed-only liftoff, against Doppler spikes). */
+  fastFixes: number;
   samples: Sample[];
 }
 
@@ -58,6 +60,7 @@ export const initialPhaseState = (): PhaseState => ({
   groundAltM: null,
   airborne: false,
   slowFixes: 0,
+  fastFixes: 0,
   samples: [],
 });
 
@@ -115,12 +118,15 @@ export function stepPhase(prev: PhaseState, p: TrackPoint): PhaseStep {
 
   let airborne = prev.airborne;
   let slowFixes = 0;
+  let fastFixes = 0;
   if (!airborne) {
+    fastFixes = v >= PHASE.flyingMps ? prev.fastFixes + 1 : 0;
     if (
-      v >= PHASE.flyingMps ||
-      (v >= PHASE.airborneMps && ((vs !== null && vs > PHASE.verticalMps) || (height !== null && height > PHASE.liftoffHeightM)))
+      fastFixes >= PHASE.groundedAfterFixes ||
+      (v >= PHASE.airborneMps && ((vs !== null && vs > PHASE.verticalMps) || (heightish !== null && heightish > PHASE.liftoffHeightM)))
     ) {
       airborne = true;
+      fastFixes = 0;
     }
   } else if (v < PHASE.rollMps) {
     // Ground speed alone: an airliner cannot fly this slowly, whatever the height above the
@@ -162,6 +168,7 @@ export function stepPhase(prev: PhaseState, p: TrackPoint): PhaseStep {
     groundAltM,
     airborne,
     slowFixes,
+    fastFixes,
     samples,
   };
   return { state, phase, verticalSpeedMps: vs };

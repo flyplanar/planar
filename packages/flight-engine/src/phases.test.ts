@@ -90,3 +90,18 @@ test('phaseStateAfter rebuilds the detector from stored points', () => {
   const rest = annotatePhases(restored, fixes.slice(3000)).points.map((p) => p.phase);
   assert.deepEqual(rest, whole.points.slice(3000).map((p) => p.phase));
 });
+
+test('a track started on the approach is flying, and one speed spike on the ground is not', () => {
+  const LHR = { lat: 51.47, lon: -0.4543 };
+  const sim = simulateFlight(CDG, LHR);
+  const end = Math.floor(sim.durationS);
+  const late = Array.from({ length: 700 }, (_, i) => toTrackPoint(sim.at(end - 700 + i, 0)));
+  const seq = sequence(phasesOf(late), 5);
+  assert.ok(!seq.includes('takeoff'), seq.join(' → '));
+  assert.deepEqual(seq.slice(-2), ['landing', 'taxi'], seq.join(' → '));
+
+  const taxi = Array.from({ length: 60 }, (_, i) => toTrackPoint(sim.at(i, 0)));
+  taxi[30] = { ...taxi[30]!, groundSpeedMps: 120 };
+  const ground = new Set(['taxi', 'takeoff', 'parked']);
+  assert.ok(phasesOf(taxi).every((p) => ground.has(p)), phasesOf(taxi).join(','));
+});
