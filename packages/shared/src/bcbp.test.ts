@@ -51,6 +51,7 @@ test('version block, frequent flyer and a second leg', () => {
     '^164GIWVC5EH7JNT684FVNJ91W2QA4DVN5J8K4F0L0GEQ3DF5TGBN8709HKT5D3DW3GBHFCVHMY7J5T6HFR41W2QA4DVN5J8K4F0L0GE';
   const bp = parseBoardingPass(raw, new Date(2026, 11, 20));
   assert.equal(bp.version, 6);
+  // Issued on day 354 of a year ending in 6: 2026.
   assert.equal(bp.legs.length, 2);
   assert.equal(bp.legs[0]!.date, '2026-12-21');
   assert.equal(bp.legs[0]!.seat, '23C');
@@ -62,12 +63,18 @@ test('version block, frequent flyer and a second leg', () => {
   assert.equal(bp.legs[1]!.frequentFlyer, null);
 });
 
-test('year resolution picks the nearest year', () => {
+test('year resolution prefers the past, within a month ahead', () => {
   assert.equal(resolveJulianDay(2, new Date(2026, 11, 30)), '2027-01-02');
   assert.equal(resolveJulianDay(364, new Date(2027, 0, 3)), '2026-12-30');
   assert.equal(resolveJulianDay(60, new Date(2028, 1, 1)), '2028-02-29');
-  assert.equal(resolveJulianDay(366, new Date(2028, 5, 1)), '2028-12-31');
-  assert.throws(() => resolveJulianDay(366, new Date(2026, 5, 1)), BcbpError, 'no leap year nearby');
+  // An old pass logged in December is from April of this year, not next year.
+  assert.equal(resolveJulianDay(100, new Date(2026, 11, 20)), '2026-04-10');
+  // With the date of issue (2024, day 350), a flight on day 5 is in January 2025.
+  assert.equal(resolveJulianDay(5, new Date(2026, 11, 20), { yearDigit: 4, day: 350 }), '2025-01-05');
+  // Day 366 only exists in leap years: the latest one not in the future.
+  assert.equal(resolveJulianDay(366, new Date(2028, 5, 1)), '2024-12-31');
+  assert.equal(resolveJulianDay(366, new Date(2029, 0, 1)), '2028-12-31');
+  assert.throws(() => resolveJulianDay(400, new Date(2026, 5, 1)), BcbpError);
 });
 
 test('rejects malformed data', () => {
@@ -91,4 +98,12 @@ test('boardingPassTextFromPassJson reads barcodes and the legacy barcode field',
   assert.equal(boardingPassTextFromPassJson({ barcode: { message: raw } }), raw);
   assert.equal(boardingPassTextFromPassJson({ barcodes: [] }), null);
   assert.equal(boardingPassTextFromPassJson(null), null);
+});
+
+test('optional data that does not follow the layout is ignored', () => {
+  const trimmed = header(1, 'A/B') + leg({ pnr: 'X', from: 'LHR', to: 'DUB', carrier: 'EI', flight: '155', day: '010', cls: 'Y', seat: '1A', seq: '' }, '0AXYZ').slice(0, -0 || undefined);
+  // Conditional size says 0x0A but only private, non-hex text follows (and it is cut short).
+  const bp = parseBoardingPass(trimmed.replace(/0A0AXYZ$/, '0AXYZ123'), new Date(2026, 0, 1));
+  assert.equal(bp.legs[0]!.to, 'DUB');
+  assert.equal(bp.legs[0]!.marketingCarrier, null);
 });
