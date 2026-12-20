@@ -26,6 +26,16 @@ const num = (s: string | undefined): number | null => {
 };
 const str = (s: string | undefined): string | null => (s && s.trim() ? s.trim() : null);
 
+/**
+ * OurAirports surfaces are free text ("ASP", "asphalt", "CON", "PEM", "grass", "GVL"…).
+ * Unknown surfaces count as paved so that no runway of a large airport disappears.
+ */
+export function isPaved(surface: string | undefined): boolean {
+  const s = (surface ?? '').trim().toLowerCase();
+  if (!s || s === 'unk') return true;
+  return /^(asp|bit|con|pem|per|pav|com|mac|tar|tarmac|cement|bitum)/.test(s);
+}
+
 const [airports, runways] = await Promise.all([fetchCsv('airports.csv'), fetchCsv('runways.csv')]);
 
 const kept = airports.filter(
@@ -69,6 +79,7 @@ db.exec(`
     length_ft INTEGER,
     width_ft INTEGER,
     surface TEXT,
+    paved INTEGER NOT NULL,
     lighted INTEGER NOT NULL,
     le_lat REAL NOT NULL,
     le_lon REAL NOT NULL,
@@ -86,8 +97,8 @@ const insA = db.prepare(
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 );
 const insR = db.prepare(
-  `INSERT INTO runways (id, airport_id, le_ident, he_ident, length_ft, width_ft, surface, lighted, le_lat, le_lon, he_lat, he_lon)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  `INSERT INTO runways (id, airport_id, le_ident, he_ident, length_ft, width_ft, surface, paved, lighted, le_lat, le_lon, he_lat, he_lon)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 );
 
 db.exec('BEGIN');
@@ -121,6 +132,7 @@ for (const r of runways) {
     num(r.length_ft),
     num(r.width_ft),
     str(r.surface),
+    isPaved(r.surface) ? 1 : 0,
     r.lighted === '1' ? 1 : 0,
     ...(coords as number[]),
   );

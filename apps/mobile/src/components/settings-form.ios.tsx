@@ -1,0 +1,65 @@
+import { Form, Host, LabeledContent, Picker, Section, Text } from '@expo/ui/swift-ui';
+import { font, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
+import Constants from 'expo-constants';
+import { useTranslation } from 'react-i18next';
+import { ALTITUDE_UNITS, SPEED_UNITS, type AltitudeUnit, type SpeedUnit } from '@planar/shared';
+import { useSettings } from '@/settings/store';
+import type { SettingsFormProps } from './settings-form.types';
+
+export type { DataStatus } from './settings-form.types';
+
+export function SettingsForm({ status }: SettingsFormProps) {
+  const { t, i18n } = useTranslation();
+  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit } = useSettings();
+  const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
+
+  return (
+    <Host style={{ flex: 1 }}>
+      <Form>
+        <Section title={t('settings.units')}>
+          <Picker<SpeedUnit>
+            label={t('settings.speed')}
+            selection={speedUnit}
+            onSelectionChange={setSpeedUnit}
+            modifiers={[pickerStyle('segmented')]}
+          >
+            {SPEED_UNITS.map((u) => (
+              <Text key={u} modifiers={[tag(u)]}>
+                {t(`units.${u}`)}
+              </Text>
+            ))}
+          </Picker>
+          <Picker<AltitudeUnit>
+            label={t('settings.altitude')}
+            selection={altitudeUnit}
+            onSelectionChange={setAltitudeUnit}
+            modifiers={[pickerStyle('segmented')]}
+          >
+            {ALTITUDE_UNITS.map((u) => (
+              <Text key={u} modifiers={[tag(u)]}>
+                {t(`units.${u}`)}
+              </Text>
+            ))}
+          </Picker>
+        </Section>
+        <Section title={t('settings.data')}>
+          <LabeledContent label={t('settings.airports')}>
+            <Text>{n(status.airports)}</Text>
+          </LabeledContent>
+          <LabeledContent label={t('settings.runways')}>
+            <Text>{n(status.runways)}</Text>
+          </LabeledContent>
+          <LabeledContent label={t('settings.map')}>
+            <Text>{status.mapReady ? t('settings.mapReady') : t('settings.mapPending')}</Text>
+          </LabeledContent>
+        </Section>
+        <Section title={t('settings.about')} footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.credits')}</Text>}>
+          <LabeledContent label={t('settings.version')}>
+            <Text>{Constants.expoConfig?.version ?? '—'}</Text>
+          </LabeledContent>
+          <Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.disclaimer')}</Text>
+        </Section>
+      </Form>
+    </Host>
+  );
+}

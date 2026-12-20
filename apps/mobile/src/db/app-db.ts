@@ -1,0 +1,64 @@
+/**
+ * The app's own database (flights, tracks…). Migrations are forward-only and keyed on
+ * PRAGMA user_version. Accessed through a module-level promise so the background location
+ * task can use it outside React.
+ */
+import * as SQLite from 'expo-sqlite';
+
+const DB_NAME = 'planar.db';
+
+/** Each entry migrates from version i to i + 1. Never edit a shipped migration: append. */
+export const MIGRATIONS: readonly string[] = [
+  `CREATE TABLE tracks (
+     id TEXT PRIMARY KEY NOT NULL,
+     flight_id TEXT,
+     started_at INTEGER NOT NULL,
+     ended_at INTEGER
+   );
+   CREATE TABLE track_points (
+     track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+     t INTEGER NOT NULL,
+     lat REAL NOT NULL,
+     lon REAL NOT NULL,
+     alt_gnss_m REAL,
+     ground_speed_mps REAL,
+     track_deg REAL,
+     vertical_speed_mps REAL,
+     pressure_hpa REAL,
+     h_accuracy_m REAL,
+     source TEXT NOT NULL,
+     phase TEXT NOT NULL,
+     PRIMARY KEY (track_id, t)
+   ) WITHOUT ROWID;`,
+];
+
+async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  let version = row?.user_version ?? 0;
+  if (version > MIGRATIONS.length) {
+    throw new Error(`database version ${version} is newer than this app (${MIGRATIONS.length})`);
+  }
+  while (version < MIGRATIONS.length) {
+    const sql = MIGRATIONS[version]!;
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(sql);
+      await db.execAsync(`PRAGMA user_version = ${version + 1}`);
+    });
+    version++;
+  }
+}
+
+let dbPromise: Promise<SQLite.SQLiteDatabase> | undefined;
+
+export function getAppDb(): Promise<SQLite.SQLiteDatabase> {
+  dbPromise ??= (async () => {
+    const db = await SQLite.openDatabaseAsync(DB_NAME);
+    await migrate(db);
+    return db;
+  })().catch((e: unknown) => {
+    dbPromise = undefined;
+    throw e;
+  });
+  return dbPromise;
+}
