@@ -40,6 +40,20 @@ cd apps/mobile && npx expo run:android --device
 
 Expo Go ne suffit pas : MapLibre et la localisation en arrière-plan exigent un development build. Si `pod install` échoue avec `Unicode Normalization not appropriate for ASCII-8BIT`, exporte `LANG=en_US.UTF-8` avant de relancer.
 
+### Installer sur iPhone sans le Mac (EAS, distribution interne)
+
+Il faut un compte Apple Developer payant. Le profil `preview` produit une app autonome, sans serveur Metro. Les données hors ligne sont régénérées pendant le build par le hook `eas-build-post-install`.
+
+```bash
+cd apps/mobile
+npx eas-cli@latest login
+npx eas-cli@latest init                 # lie le projet à ton compte Expo (ajoute projectId à app.json)
+npx eas-cli@latest device:create        # QR code à ouvrir sur l'iPhone : enregistre son UDID
+npx eas-cli@latest build --profile preview --platform ios
+```
+
+À la fin, EAS donne un lien et un QR code : ouvre-le sur l'iPhone pour installer l'app. iOS demande le Mode développeur pour les apps en distribution interne.
+
 ### Tester le suivi
 1. Onglet **En vol** → « Démarrer le suivi », puis accepter la localisation.
 2. Verrouiller l'écran quelques minutes. Les points continuent d'arriver : indicateur bleu sur iOS, notification sur Android.
