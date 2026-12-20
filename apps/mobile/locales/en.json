@@ -1,0 +1,6 @@
+{
+  "CFBundleDisplayName": "Planar",
+  "NSLocationWhenInUseUsageDescription": "Planar uses your location to show your plane on the map during the flight, even in airplane mode and with the screen locked. Your position never leaves your phone.",
+  "NSLocationAlwaysAndWhenInUseUsageDescription": "Planar only tracks your position during a flight you started. Your position never leaves your phone.",
+  "NSMotionUsageDescription": "Planar reads the barometer and motion sensors to detect take-off, climb, descent and turbulence. Nothing leaves your phone."
+}
