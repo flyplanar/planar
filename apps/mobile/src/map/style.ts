@@ -5,6 +5,7 @@ import { FONT_STACK_BY_NAME } from './fonts';
 import type { OfflineMap } from './offline-assets';
 
 export const BASEMAP_SOURCE = 'protomaps';
+export const CORRIDOR_SOURCE = 'corridor';
 const ATTRIBUTION = '© OpenStreetMap contributors · Protomaps';
 
 /**
@@ -21,31 +22,57 @@ export function remapFonts(value: unknown): unknown {
   return value;
 }
 
-/**
- * Offline basemap style. No sprite is bundled yet, so icon layers (POIs, shields) are dropped;
- * text-only labels are kept.
- */
-export function buildBasemapStyle(map: OfflineMap, scheme: Scheme, lang: string): StyleSpecification {
-  const base = layers(BASEMAP_SOURCE, namedFlavor(scheme === 'dark' ? 'dark' : 'light'), { lang });
+export interface StylePacks {
+  /** pmtiles:// URL of the downloaded world pack (z0–6), replacing the bundled z0–5 map. */
+  world?: string | null;
+  /** pmtiles:// URL of a flight's corridor pack (z7–10). */
+  corridor?: string | null;
+}
+
+/** Corridor tiles only exist from this zoom: below it the world map is enough. */
+export const CORRIDOR_MIN_ZOOM = 7;
+
+function basemapLayers(source: string, scheme: Scheme, lang: string): LayerSpecification[] {
   const kept: LayerSpecification[] = [];
-  for (const layer of base) {
+  for (const layer of layers(source, namedFlavor(scheme === 'dark' ? 'dark' : 'light'), { lang })) {
     if (layer.type === 'symbol') {
       const layout = { ...(layer.layout ?? {}) } as Record<string, unknown>;
+      // No sprite is bundled yet: icon-only layers go, text keeps its label.
       if (layout['icon-image'] !== undefined) {
         if (layout['text-field'] === undefined) continue;
         delete layout['icon-image'];
       }
       kept.push({ ...layer, layout: remapFonts(layout) } as LayerSpecification);
     } else {
-      kept.push(layer);
+      kept.push(layer as LayerSpecification);
     }
   }
-  return {
-    version: 8,
-    glyphs: map.glyphsUrl,
-    sources: {
-      [BASEMAP_SOURCE]: { type: 'vector', url: map.worldUrl, attribution: ATTRIBUTION },
-    },
-    layers: kept,
+  return kept;
+}
+
+/**
+ * Offline style with up to three Protomaps sources: the world (bundled z0–5, or the downloaded
+ * z0–6 pack, overzoomed beyond) and a flight corridor (z7–10) drawn over it. Outside the corridor
+ * the world map stays visible; symbol collisions hide labels duplicated by both sources.
+ */
+export function buildBasemapStyle(map: OfflineMap, scheme: Scheme, lang: string, packs: StylePacks = {}): StyleSpecification {
+  const world = basemapLayers(BASEMAP_SOURCE, scheme, lang);
+  const isSymbol = (l: LayerSpecification) => l.type === 'symbol';
+  const sources: StyleSpecification['sources'] = {
+    [BASEMAP_SOURCE]: { type: 'vector', url: packs.world ?? map.worldUrl, attribution: ATTRIBUTION },
   };
+  let ordered = world;
+  if (packs.corridor) {
+    sources[CORRIDOR_SOURCE] = { type: 'vector', url: packs.corridor, attribution: ATTRIBUTION };
+    const corridor = basemapLayers(CORRIDOR_SOURCE, scheme, lang)
+      .filter((l) => l.type !== 'background')
+      .map((l) => ({ ...l, id: `${CORRIDOR_SOURCE}-${l.id}`, minzoom: Math.max(l.minzoom ?? 0, CORRIDOR_MIN_ZOOM) }) as LayerSpecification);
+    ordered = [
+      ...world.filter((l) => !isSymbol(l)),
+      ...corridor.filter((l) => !isSymbol(l)),
+      ...world.filter(isSymbol),
+      ...corridor.filter(isSymbol),
+    ];
+  }
+  return { version: 8, glyphs: map.glyphsUrl, sources, layers: ordered };
 }

@@ -30,6 +30,40 @@ export const MIGRATIONS: readonly string[] = [
      phase TEXT NOT NULL,
      PRIMARY KEY (track_id, t)
    ) WITHOUT ROWID;`,
+  // v2 (J1c): manually added flights and their offline map packs. Airport coordinates are
+  // copied into the flight so its route stays drawable whatever the airport database becomes.
+  `CREATE TABLE flights (
+     id TEXT PRIMARY KEY NOT NULL,
+     carrier TEXT,
+     number TEXT,
+     departure_date TEXT NOT NULL,
+     dep_ident TEXT NOT NULL,
+     dep_code TEXT NOT NULL,
+     dep_name TEXT NOT NULL,
+     dep_lat REAL NOT NULL,
+     dep_lon REAL NOT NULL,
+     arr_ident TEXT NOT NULL,
+     arr_code TEXT NOT NULL,
+     arr_name TEXT NOT NULL,
+     arr_lat REAL NOT NULL,
+     arr_lon REAL NOT NULL,
+     seat TEXT,
+     source TEXT NOT NULL DEFAULT 'manual',
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX flights_by_date ON flights (departure_date);
+   CREATE TABLE packs (
+     id TEXT PRIMARY KEY NOT NULL,
+     flight_id TEXT REFERENCES flights(id) ON DELETE CASCADE,
+     kind TEXT NOT NULL,
+     file TEXT NOT NULL,
+     bytes INTEGER NOT NULL,
+     level TEXT,
+     data_tag TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX packs_by_flight ON packs (flight_id);`,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {

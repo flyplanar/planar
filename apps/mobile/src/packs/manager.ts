@@ -1,0 +1,135 @@
+/**
+ * Offline packs for a flight (J1c), each ≤ 64 MiB (decision D10):
+ *   - the world pack (z0–6), shared by all flights, downloaded whole;
+ *   - the corridor pack (z7–10 along the route), extracted on the phone by Range requests
+ *     from the large "source" archives, under the size budget.
+ * Files live in Documents/packs: the user asked for them to be available offline, so they must
+ * not be purged like caches.
+ */
+import { greatCirclePath, PACK_LIMIT_BYTES, type DataManifest } from '@planar/shared';
+import { concat, extractPack, planCorridorPack, type CorridorSource, type PackPlan } from '@planar/tiles';
+import { Directory, File, Paths } from 'expo-file-system';
+import type { FlightRow } from '@/db/flights';
+import { deleteFlight } from '@/db/flights';
+import { corridorPackId, deletePackRow, getPack, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
+import { fetchManifest, fileUrl, gzip, remoteArchive } from './remote';
+
+export const WORLD_PACK_NAME = 'world-z6.pmtiles';
+
+const packsDir = () => {
+  const dir = new Directory(Paths.document, 'packs');
+  dir.create({ intermediates: true, idempotent: true });
+  return dir;
+};
+
+export const packFile = (row: Pick<PackRow, 'file'>) => new File(packsDir(), row.file);
+export const packTileUrl = (row: Pick<PackRow, 'file'>) => `pmtiles://${packFile(row).uri}`;
+
+const isPresent = (row: PackRow | null): row is PackRow => !!row && packFile(row).exists;
+
+export function routeOf(flight: FlightRow) {
+  return greatCirclePath({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, 128);
+}
+
+let manifestPromise: Promise<DataManifest> | undefined;
+/** The manifest is fetched once per session (retried after a failure). */
+export function getManifest(): Promise<DataManifest> {
+  manifestPromise ??= fetchManifest().catch((e: unknown) => {
+    manifestPromise = undefined;
+    throw e;
+  });
+  return manifestPromise;
+}
+
+function corridorSources(manifest: DataManifest): CorridorSource[] {
+  return manifest.files
+    .filter((f) => f.role === 'source' && f.pmtiles)
+    .map((f) => ({
+      id: f.name,
+      source: remoteArchive(manifest, f),
+      minZoom: f.pmtiles!.minZoom,
+      maxZoom: f.pmtiles!.maxZoom,
+      bounds: f.pmtiles!.bounds,
+    }));
+}
+
+export interface PackStatus {
+  world: PackRow | null;
+  corridor: PackRow | null;
+  /** "Prêt pour le vol": both packs on the device. */
+  ready: boolean;
+}
+
+export async function flightPackStatus(flightId: string): Promise<PackStatus> {
+  const [world, corridor] = await Promise.all([getPack(WORLD_PACK_ID), getPack(corridorPackId(flightId))]);
+  const w = isPresent(world) ? world : null;
+  const c = isPresent(corridor) ? corridor : null;
+  return { world: w, corridor: c, ready: !!w && !!c };
+}
+
+/** Size estimate of everything still to download for this flight (no tile is fetched). */
+export async function estimateFlight(flight: FlightRow): Promise<{ plan: PackPlan; worldBytes: number }> {
+  const manifest = await getManifest();
+  const status = await flightPackStatus(flight.id);
+  const world = manifest.files.find((f) => f.name === WORLD_PACK_NAME);
+  const plan = await planCorridorPack(routeOf(flight), corridorSources(manifest), { budgetBytes: PACK_LIMIT_BYTES });
+  return { plan, worldBytes: status.world?.data_tag === manifest.tag || !world ? 0 : world.bytes };
+}
+
+export type Progress = (phase: 'world' | 'corridor', done: number, total: number) => void;
+
+async function ensureWorldPack(manifest: DataManifest, onProgress: Progress): Promise<void> {
+  const current = await getPack(WORLD_PACK_ID);
+  if (isPresent(current) && current.data_tag === manifest.tag) return;
+  const meta = manifest.files.find((f) => f.name === WORLD_PACK_NAME && f.role === 'pack');
+  if (!meta) throw new Error(`${WORLD_PACK_NAME} missing from data release ${manifest.tag}`);
+
+  const name = `world-${manifest.tag}.pmtiles`;
+  const tmp = new File(packsDir(), `${name}.download`);
+  if (tmp.exists) tmp.delete();
+  const task = File.createDownloadTask(fileUrl(manifest, meta), tmp, {
+    onProgress: ({ bytesWritten }) => onProgress('world', bytesWritten, meta.bytes),
+  });
+  await task.downloadAsync();
+  if (tmp.size !== meta.bytes) {
+    tmp.delete();
+    throw new Error(`${WORLD_PACK_NAME}: ${tmp.size} B downloaded, ${meta.bytes} B expected`);
+  }
+  const final = new File(packsDir(), name);
+  if (final.exists) final.delete();
+  await tmp.move(final);
+  await upsertPack({ id: WORLD_PACK_ID, flight_id: null, kind: 'world', file: name, bytes: meta.bytes, level: null, data_tag: manifest.tag });
+  if (current && current.file !== name && packFile(current).exists) packFile(current).delete();
+}
+
+/** Download what this flight still lacks. Idempotent: a ready flight returns at once. */
+export async function prepareFlight(flight: FlightRow, onProgress: Progress): Promise<PackStatus> {
+  const manifest = await getManifest();
+  await ensureWorldPack(manifest, onProgress);
+
+  const id = corridorPackId(flight.id);
+  const current = await getPack(id);
+  if (!isPresent(current)) {
+    const sources = corridorSources(manifest);
+    const plan = await planCorridorPack(routeOf(flight), sources, { budgetBytes: PACK_LIMIT_BYTES });
+    const built = await extractPack(plan, sources, {
+      codec: gzip,
+      metadata: { attribution: manifest.attribution, source: manifest.source },
+      onProgress: (done, total) => onProgress('corridor', done, total),
+    });
+    const name = `corridor-${flight.id}.pmtiles`;
+    const file = new File(packsDir(), name);
+    if (file.exists) file.delete();
+    await file.write(concat(built.parts, built.byteLength));
+    await upsertPack({ id, flight_id: flight.id, kind: 'corridor', file: name, bytes: built.byteLength, level: plan.level.label, data_tag: manifest.tag });
+  }
+  return flightPackStatus(flight.id);
+}
+
+/** Delete a flight and its corridor pack file (the world pack is shared). */
+export async function deleteFlightAndPacks(flightId: string): Promise<void> {
+  const pack = await getPack(corridorPackId(flightId));
+  if (pack && packFile(pack).exists) packFile(pack).delete();
+  if (pack) await deletePackRow(pack.id);
+  await deleteFlight(flightId);
+}

@@ -8,6 +8,9 @@ interface SettingsState {
   altitudeUnit: AltitudeUnit;
   setSpeedUnit: (u: SpeedUnit) => void;
   setAltitudeUnit: (u: AltitudeUnit) => void;
+  /** Offline data host (see @planar/shared data.ts); null = the project's default. */
+  dataBaseUrl: string | null;
+  setDataBaseUrl: (url: string | null) => void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -17,12 +20,14 @@ export const useSettings = create<SettingsState>()(
       altitudeUnit: 'm',
       setSpeedUnit: (speedUnit) => set({ speedUnit }),
       setAltitudeUnit: (altitudeUnit) => set({ altitudeUnit }),
+      dataBaseUrl: null,
+      setDataBaseUrl: (url) => set({ dataBaseUrl: url?.trim() ? url.trim() : null }),
     }),
     {
       name: 'planar.settings',
       version: 1,
       storage: createJSONStorage(() => Storage),
-      partialize: ({ speedUnit, altitudeUnit }) => ({ speedUnit, altitudeUnit }),
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl }) => ({ speedUnit, altitudeUnit, dataBaseUrl }),
     },
   ),
 );
