@@ -1,0 +1,36 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CSV_COLUMNS, trackToCsv, trackToGpx } from './export.ts';
+import type { TrackPoint } from './model.ts';
+
+const p = (t: number, alt: number | null): TrackPoint => ({
+  t,
+  lat: 49.0097,
+  lon: 2.5479,
+  altGnssM: alt,
+  groundSpeedMps: 240,
+  trackDeg: null,
+  verticalSpeedMps: null,
+  pressureHpa: 812.3,
+  horizontalAccuracyM: 5,
+  source: 'gnss',
+  phase: 'cruise',
+});
+
+test('trackToGpx: valid structure, escaped name, optional elevation', () => {
+  const gpx = trackToGpx([p(Date.UTC(2026, 11, 20, 10), 11_000), p(Date.UTC(2026, 11, 20, 10, 0, 1), null)], { name: 'CDG → JFK <AF 6>' });
+  assert.match(gpx, /^<\?xml version="1.0"/);
+  assert.match(gpx, /<name>CDG → JFK &lt;AF 6&gt;<\/name>/);
+  assert.equal((gpx.match(/<trkpt /g) ?? []).length, 2);
+  assert.equal((gpx.match(/<ele>/g) ?? []).length, 1);
+  assert.match(gpx, /<time>2026-12-20T10:00:00.000Z<\/time>/);
+  assert.match(gpx, /<speed>240.00<\/speed>/);
+});
+
+test('trackToCsv: header, one row per point, empty cells for nulls', () => {
+  const csv = trackToCsv([p(0, null)]);
+  const [header, row] = csv.trim().split('\n');
+  assert.equal(header, CSV_COLUMNS.join(','));
+  assert.equal(row!.split(',').length, CSV_COLUMNS.length);
+  assert.match(row!, /^1970-01-01T00:00:00.000Z,49.0097000,2.5479000,,240.00,,,812.30,5.0,gnss,cruise$/);
+});
