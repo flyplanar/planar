@@ -68,6 +68,12 @@ export const MIGRATIONS: readonly string[] = [
   // it came from the simulator.
   `ALTER TABLE tracks ADD COLUMN summary TEXT;
    ALTER TABLE tracks ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;`,
+  // v4 (J3): last flight status fetched from the user's provider (JSON of FlightStatusReport).
+  `CREATE TABLE flight_status (
+     flight_id TEXT PRIMARY KEY REFERENCES flights(id) ON DELETE CASCADE,
+     json TEXT NOT NULL,
+     fetched_at INTEGER NOT NULL
+   );`,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {

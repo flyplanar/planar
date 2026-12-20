@@ -3,6 +3,7 @@ import '@/i18n';
 import * as Notifications from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
+import { purgeOldFlightStatuses } from '@/db/flight-status';
 import { syncReminders } from '@/notifications/reminders';
 import { syncBackgroundPrepare } from '@/packs/background';
 import { useSettings } from '@/settings/store';
@@ -15,6 +16,7 @@ export default function RootLayout() {
   useEffect(() => {
     void restoreTracking();
     void syncReminders();
+    void purgeOldFlightStatuses().catch(() => {});
     void syncBackgroundPrepare(useSettings.getState().autoPrepare);
   }, []);
 

@@ -54,6 +54,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
             <Text>{status.mapReady ? t('settings.mapReady') : t('settings.mapPending')}</Text>
           </LabeledContent>
           <Button label={t('settings.packs')} onPress={() => router.push('/settings/packs')} />
+          <Button label={t('settings.status')} onPress={() => router.push('/settings/status')} />
         </Section>
         <Section title={t('settings.about')} footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.credits')}</Text>}>
           <LabeledContent label={t('settings.version')}>

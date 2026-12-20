@@ -1,4 +1,4 @@
-import type { AltitudeUnit, SpeedUnit } from '@planar/shared';
+import type { AeroDataBoxGateway, AltitudeUnit, SpeedUnit } from '@planar/shared';
 import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -17,6 +17,9 @@ interface SettingsState {
   /** Only download automatically on Wi-Fi (or another unmetered network). */
   wifiOnly: boolean;
   setWifiOnly: (on: boolean) => void;
+  /** Gateway of the user's AeroDataBox key (the key itself is in the secure store). */
+  statusGateway: AeroDataBoxGateway;
+  setStatusGateway: (g: AeroDataBoxGateway) => void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -32,6 +35,8 @@ export const useSettings = create<SettingsState>()(
       setAutoPrepare: (autoPrepare) => set({ autoPrepare }),
       wifiOnly: true,
       setWifiOnly: (wifiOnly) => set({ wifiOnly }),
+      statusGateway: 'rapidapi',
+      setStatusGateway: (statusGateway) => set({ statusGateway }),
     }),
     {
       name: 'planar.settings',
@@ -43,12 +48,13 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, autoPrepare, wifiOnly }) => ({
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, autoPrepare, wifiOnly, statusGateway }) => ({
         speedUnit,
         altitudeUnit,
         dataBaseUrl,
         autoPrepare,
         wifiOnly,
+        statusGateway,
       }),
     },
   ),
