@@ -1,0 +1,180 @@
+/**
+ * Badges and yearly recap of the logbook (J5). Pure functions of per-flight facts computed by
+ * the app (summaries + route), so they are deterministic and testable.
+ */
+import { EARTH_EQUATOR_CIRCUMFERENCE, EARTH_MOON_MEAN_DISTANCE } from './constants.ts';
+
+export interface LoggedFlight {
+  /** Start of the recording (ms since epoch); badges are dated with the flight that earned them. */
+  startedAt: number;
+  /** Local calendar year and hour of the start (from the device time zone). */
+  year: number;
+  localHour: number;
+  distanceM: number;
+  airborneS: number;
+  maxAltitudeM: number | null;
+  timeDilationS: number;
+  /** Departure and arrival airport codes when the flight is known. */
+  from: string | null;
+  to: string | null;
+}
+
+export type BadgeId =
+  | 'first-flight'
+  | 'flights-10'
+  | 'flights-25'
+  | 'flights-50'
+  | 'flights-100'
+  | 'long-haul'
+  | 'ultra-long-haul'
+  | 'marathon'
+  | 'high-flyer'
+  | 'night-owl'
+  | 'airports-10'
+  | 'airports-25'
+  | 'around-the-world'
+  | 'to-the-moon'
+  | 'time-traveller';
+
+export interface Badge {
+  id: BadgeId;
+  /** When it was earned (the start of the flight that crossed the threshold), or null. */
+  earnedAt: number | null;
+  /** 0–1 progress towards the threshold. */
+  progress: number;
+  /** Current value and target, in the badge's own unit (flights, m, s, ns, airports). */
+  value: number;
+  target: number;
+}
+
+interface Rule {
+  id: BadgeId;
+  target: number;
+  /** Running value after each flight (flights in chronological order). */
+  measure: (acc: Acc, f: LoggedFlight) => number;
+}
+
+interface Acc {
+  flights: number;
+  distanceM: number;
+  dilationS: number;
+  airports: Set<string>;
+  maxDistanceM: number;
+  maxAirborneS: number;
+  maxAltitudeM: number;
+  nightFlights: number;
+}
+
+export const LONG_HAUL_M = 5_500_000;
+export const ULTRA_LONG_HAUL_M = 12_000_000;
+
+const RULES: Rule[] = [
+  { id: 'first-flight', target: 1, measure: (a) => a.flights },
+  { id: 'flights-10', target: 10, measure: (a) => a.flights },
+  { id: 'flights-25', target: 25, measure: (a) => a.flights },
+  { id: 'flights-50', target: 50, measure: (a) => a.flights },
+  { id: 'flights-100', target: 100, measure: (a) => a.flights },
+  { id: 'long-haul', target: LONG_HAUL_M, measure: (a) => a.maxDistanceM },
+  { id: 'ultra-long-haul', target: ULTRA_LONG_HAUL_M, measure: (a) => a.maxDistanceM },
+  { id: 'marathon', target: 12 * 3600, measure: (a) => a.maxAirborneS },
+  { id: 'high-flyer', target: 12_000, measure: (a) => a.maxAltitudeM },
+  { id: 'night-owl', target: 1, measure: (a) => a.nightFlights },
+  { id: 'airports-10', target: 10, measure: (a) => a.airports.size },
+  { id: 'airports-25', target: 25, measure: (a) => a.airports.size },
+  { id: 'around-the-world', target: EARTH_EQUATOR_CIRCUMFERENCE.value, measure: (a) => a.distanceM },
+  { id: 'to-the-moon', target: EARTH_MOON_MEAN_DISTANCE.value, measure: (a) => a.distanceM },
+  { id: 'time-traveller', target: 1e-6, measure: (a) => a.dilationS },
+];
+
+/** Departure between midnight and 5 a.m., local time. */
+const isNight = (f: LoggedFlight) => f.localHour >= 0 && f.localHour < 5;
+
+export function computeBadges(flights: readonly LoggedFlight[]): Badge[] {
+  const ordered = [...flights].sort((a, b) => a.startedAt - b.startedAt);
+  const acc: Acc = {
+    flights: 0,
+    distanceM: 0,
+    dilationS: 0,
+    airports: new Set(),
+    maxDistanceM: 0,
+    maxAirborneS: 0,
+    maxAltitudeM: 0,
+    nightFlights: 0,
+  };
+  const earned = new Map<BadgeId, number>();
+  const values = new Map<BadgeId, number>();
+  for (const f of ordered) {
+    acc.flights++;
+    acc.distanceM += f.distanceM;
+    acc.dilationS += f.timeDilationS;
+    if (f.from) acc.airports.add(f.from);
+    if (f.to) acc.airports.add(f.to);
+    acc.maxDistanceM = Math.max(acc.maxDistanceM, f.distanceM);
+    acc.maxAirborneS = Math.max(acc.maxAirborneS, f.airborneS);
+    acc.maxAltitudeM = Math.max(acc.maxAltitudeM, f.maxAltitudeM ?? 0);
+    if (isNight(f)) acc.nightFlights++;
+    for (const r of RULES) {
+      const v = r.measure(acc, f);
+      values.set(r.id, v);
+      if (!earned.has(r.id) && v >= r.target) earned.set(r.id, f.startedAt);
+    }
+  }
+  return RULES.map((r) => {
+    const value = values.get(r.id) ?? 0;
+    return { id: r.id, earnedAt: earned.get(r.id) ?? null, value, target: r.target, progress: Math.min(1, Math.max(0, value / r.target)) };
+  });
+}
+
+export interface YearRecap {
+  year: number;
+  flights: number;
+  distanceM: number;
+  airborneS: number;
+  /** Distinct airports visited (departure or arrival). */
+  airports: number;
+  /** Most flown route ("CDG–JFK", direction ignored) and its count, if any route repeats or is known. */
+  topRoute: { route: string; count: number } | null;
+  longest: LoggedFlight | null;
+  earthLaps: number;
+  /** Badges first earned this year. */
+  badges: BadgeId[];
+}
+
+export function yearsWithFlights(flights: readonly LoggedFlight[]): number[] {
+  return [...new Set(flights.map((f) => f.year))].sort((a, b) => b - a);
+}
+
+export function yearRecap(flights: readonly LoggedFlight[], year: number): YearRecap {
+  const mine = flights.filter((f) => f.year === year);
+  const airports = new Set<string>();
+  const routes = new Map<string, number>();
+  let longest: LoggedFlight | null = null;
+  for (const f of mine) {
+    if (f.from) airports.add(f.from);
+    if (f.to) airports.add(f.to);
+    if (f.from && f.to) {
+      const key = [f.from, f.to].sort().join('–');
+      routes.set(key, (routes.get(key) ?? 0) + 1);
+    }
+    if (!longest || f.distanceM > longest.distanceM) longest = f;
+  }
+  let topRoute: YearRecap['topRoute'] = null;
+  for (const [route, count] of routes) if (!topRoute || count > topRoute.count || (count === topRoute.count && route < topRoute.route)) topRoute = { route, count };
+  const distanceM = mine.reduce((s, f) => s + f.distanceM, 0);
+  // Badges are earned across all years: keep those whose earning flight is in this year.
+  const inYear = new Set(mine.map((f) => f.startedAt));
+  const badges = computeBadges(flights)
+    .filter((b) => b.earnedAt !== null && inYear.has(b.earnedAt))
+    .map((b) => b.id);
+  return {
+    year,
+    flights: mine.length,
+    distanceM,
+    airborneS: mine.reduce((s, f) => s + f.airborneS, 0),
+    airports: airports.size,
+    topRoute,
+    longest,
+    earthLaps: distanceM / EARTH_EQUATOR_CIRCUMFERENCE.value,
+    badges,
+  };
+}
