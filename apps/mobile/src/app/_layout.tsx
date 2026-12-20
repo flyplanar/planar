@@ -1,14 +1,18 @@
 import '@/i18n';
 
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
+import { syncReminders } from '@/notifications/reminders';
 import { restoreTracking } from '@/tracking/controller';
 import { useTheme } from '@/theme/use-theme';
 
 export default function RootLayout() {
   const { scheme, colors } = useTheme();
+  useReminderLinks();
   useEffect(() => {
     void restoreTracking();
+    void syncReminders();
   }, []);
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
@@ -22,4 +26,15 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }} />
     </ThemeProvider>
   );
+}
+
+/** Open the flight when a reminder is tapped (also on cold start). */
+function useReminderLinks() {
+  const last = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const url = last?.notification.request.content.data?.url;
+    if (typeof url === 'string' && url.startsWith('/flight/')) {
+      router.push({ pathname: '/flight/[id]', params: { id: url.slice('/flight/'.length) } });
+    }
+  }, [last]);
 }

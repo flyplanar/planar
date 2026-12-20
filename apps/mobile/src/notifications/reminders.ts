@@ -1,0 +1,90 @@
+/**
+ * Local reminders for upcoming flights (J4, first step): the evening before (prepare the offline
+ * maps while on Wi-Fi) and the morning of the flight. Flights only have a date for now, so the
+ * times are fixed local hours. Everything is scheduled on the device: no push server.
+ */
+import { localDateString } from '@planar/shared';
+import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
+import { Platform } from 'react-native';
+import { listFlights, type FlightRow } from '@/db/flights';
+import { t } from '@/i18n';
+import { flightPackStatus } from '@/packs/manager';
+
+const PREFIX = 'flight-';
+const CHANNEL = 'flights';
+const EVE_HOUR = 19;
+const DAY_HOUR = 7;
+/** iOS keeps at most 64 pending local notifications per app. */
+const MAX_FLIGHTS = 25;
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+});
+
+async function ensureChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(CHANNEL, {
+    name: t('reminders.channel'),
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
+/** Ask for permission (call from a user action, e.g. after adding a flight). */
+export async function requestReminderPermission(): Promise<boolean> {
+  const current = await Notifications.getPermissionsAsync();
+  if (current.granted) return true;
+  if (!current.canAskAgain) return false;
+  return (await Notifications.requestPermissionsAsync()).granted;
+}
+
+function at(date: string, hour: number, dayOffset = 0): Date {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(y, m - 1, d + dayOffset, hour, 0, 0);
+}
+
+const routeLabel = (f: FlightRow) => {
+  const route = `${f.dep_code} → ${f.arr_code}`;
+  return f.carrier && f.number ? `${f.carrier} ${f.number} · ${route}` : route;
+};
+
+async function schedule(id: string, date: Date, title: string, body: string, flightId: string) {
+  if (date.getTime() <= Date.now() + 60_000) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: id,
+    content: { title, body, data: { url: `/flight/${flightId}` } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
+  });
+}
+
+/** Replace every flight reminder with the current list of upcoming flights. Never throws. */
+export async function syncReminders(): Promise<void> {
+  try {
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    await ensureChannel();
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      pending.filter((n) => n.identifier.startsWith(PREFIX)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+    );
+    const { upcoming } = await listFlights(localDateString(new Date()));
+    for (const f of upcoming.slice(0, MAX_FLIGHTS)) {
+      const ready = (await flightPackStatus(f.id)).ready;
+      await schedule(
+        `${PREFIX}${f.id}-eve`,
+        at(f.departure_date, EVE_HOUR, -1),
+        t('reminders.eveTitle', { route: routeLabel(f) }),
+        ready ? t('reminders.eveReady') : t('reminders.evePrepare'),
+        f.id,
+      );
+      await schedule(
+        `${PREFIX}${f.id}-day`,
+        at(f.departure_date, DAY_HOUR),
+        t('reminders.dayTitle', { route: routeLabel(f) }),
+        ready ? t('reminders.dayReady') : t('reminders.dayPrepare'),
+        f.id,
+      );
+    }
+  } catch (e) {
+    console.warn('syncReminders failed', e);
+  }
+}

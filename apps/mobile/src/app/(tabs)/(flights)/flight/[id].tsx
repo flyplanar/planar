@@ -10,6 +10,7 @@ import { getFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
+import { syncReminders } from '@/notifications/reminders';
 import { deleteFlightAndPacks, estimateFlight, flightPackStatus, prepareFlight, routeOf, type PackStatus } from '@/packs/manager';
 import { prepareStateOf, setPrepare, usePrepareState } from '@/packs/store';
 import { radius, spacing } from '@/theme/tokens';
@@ -25,6 +26,7 @@ async function runPrepare(flight: FlightRow, onDone: (s: PackStatus) => void): P
     const status = await prepareFlight(flight, (step, done, total) => setPrepare(flight.id, { step, done, total }));
     setPrepare(flight.id, { phase: 'idle', step: null, warnings: status.warnings ?? [] });
     onDone(status);
+    void syncReminders();
   } catch (e) {
     setPrepare(flight.id, { phase: 'error', error: message(e) });
   }
@@ -205,7 +207,7 @@ export default function FlightScreen() {
       {
         text: t('flights.delete'),
         style: 'destructive',
-        onPress: () => void deleteFlightAndPacks(flight.id).then(() => router.back()),
+        onPress: () => void deleteFlightAndPacks(flight.id).then(() => (router.back(), syncReminders())),
       },
     ]);
 

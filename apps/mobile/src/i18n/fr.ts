@@ -109,6 +109,15 @@ export const fr: Translations = {
     speedup: 'Vitesse ×{{n}}',
     offRoute: '{{km}} km hors route',
   },
+  reminders: {
+    channel: 'Rappels de vol',
+    eveTitle: 'Demain : {{route}}',
+    evePrepare: 'Prépare les cartes hors ligne ce soir, tant que tu es en Wi-Fi.',
+    eveReady: 'Cartes hors ligne prêtes ✅ Bon vol !',
+    dayTitle: 'Vol aujourd’hui : {{route}}',
+    dayPrepare: 'Les cartes hors ligne ne sont pas encore prêtes : ouvre le vol pour les préparer.',
+    dayReady: 'Tout est prêt pour suivre le vol sans réseau.',
+  },
   logbook: {
     title: 'Carnet',
     emptyTitle: 'Tes vols apparaîtront ici',
