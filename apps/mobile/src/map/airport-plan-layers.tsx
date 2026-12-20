@@ -5,7 +5,8 @@ import { loadAirportPlan } from '@/packs/airport-plan';
 import { useTheme } from '@/theme/use-theme';
 
 /** Stored OpenStreetMap plans of the given airports (missing ones are skipped). */
-export function useAirportPlans(idents: readonly string[]): { ident: string; plan: AirportPlan }[] {
+/** `version`: any value that changes when the plans may have been (re)downloaded. */
+export function useAirportPlans(idents: readonly string[], version?: unknown): { ident: string; plan: AirportPlan }[] {
   const [plans, setPlans] = useState<{ ident: string; plan: AirportPlan }[]>([]);
   const key = idents.join(',');
   useEffect(() => {
@@ -16,7 +17,7 @@ export function useAirportPlans(idents: readonly string[]): { ident: string; pla
     return () => {
       cancelled = true;
     };
-  }, [key]);
+  }, [key, version]);
   return plans;
 }
 

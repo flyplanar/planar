@@ -57,8 +57,18 @@ async function schedule(id: string, date: Date, title: string, body: string, fli
   });
 }
 
-/** Replace every flight reminder with the current list of upcoming flights. Never throws. */
-export async function syncReminders(): Promise<void> {
+let chain: Promise<void> = Promise.resolve();
+
+/**
+ * Replace every flight reminder with the current list of upcoming flights. Never throws. Runs
+ * one at a time, so an older run cannot reschedule a flight a newer one has removed.
+ */
+export function syncReminders(): Promise<void> {
+  chain = chain.then(doSync);
+  return chain;
+}
+
+async function doSync(): Promise<void> {
   try {
     if (!(await Notifications.getPermissionsAsync()).granted) return;
     await ensureChannel();
