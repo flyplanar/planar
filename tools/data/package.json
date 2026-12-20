@@ -3,15 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Scripts that build the offline data shipped with the app (airports, world map, fonts).",
+  "description": "Scripts that build and publish the offline data (airports, world map, fonts, map packs).",
   "scripts": {
     "airports": "node build-airports.ts",
     "world-map": "node build-world-map.ts",
     "build": "npm run airports && npm run world-map",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test csv.test.ts"
+    "test": "node --test csv.test.ts data.test.ts",
+    "fetch-app-data": "node fetch-app-data.ts"
   },
   "dependencies": {
+    "@planar/shared": "*",
     "@planar/tiles": "*"
   }
 }

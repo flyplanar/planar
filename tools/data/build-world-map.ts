@@ -7,44 +7,12 @@
  */
 import { mkdirSync, writeFileSync, statSync, createWriteStream } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
-import {
-  buildArchive,
-  coalesceRanges,
-  Compression,
-  PMTilesReader,
-  zoomBase,
-  type Codec,
-  type TileRun,
-} from '@planar/tiles';
+import { buildArchive, coalesceRanges, Compression, PMTilesReader, zoomBase, type TileRun } from '@planar/tiles';
 import { FONT_RANGES, FONT_STACKS } from './fonts.ts';
+import { findBuild, gzip, USER_AGENT as UA } from './protomaps.ts';
 
 const MAX_ZOOM = 5;
 const MAP_DIR = resolve(import.meta.dirname, '../../apps/mobile/assets/map');
-const UA = { 'User-Agent': 'planar-data-build (+https://github.com/hugofnm/planar)' };
-
-const gzip: Codec = {
-  compression: Compression.Gzip,
-  compress: (d) => new Uint8Array(gzipSync(d)),
-  decompress: (d) => new Uint8Array(gunzipSync(d)),
-};
-
-async function findBuild(explicit?: string): Promise<string> {
-  const candidates: string[] = [];
-  if (explicit) candidates.push(explicit);
-  else {
-    for (let back = 0; back < 8; back++) {
-      const d = new Date(Date.now() - back * 86_400_000);
-      candidates.push(d.toISOString().slice(0, 10).replaceAll('-', ''));
-    }
-  }
-  for (const date of candidates) {
-    const url = `https://build.protomaps.com/${date}.pmtiles`;
-    const res = await fetch(url, { method: 'HEAD', headers: UA });
-    if (res.ok) return url;
-  }
-  throw new Error(`no Protomaps build found for ${candidates.join(', ')}`);
-}
 
 function rangeReader(url: string) {
   return async (offset: number, length: number): Promise<Uint8Array> => {
