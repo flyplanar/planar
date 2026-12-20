@@ -17,6 +17,7 @@ import { usePrepareState } from '@/packs/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { useTabBarClearance } from '@/components/tab-clearance';
+import { FlightStatusCard } from '@/components/flight-status-card';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -234,6 +235,7 @@ export default function FlightScreen() {
             </View>
           </View>
         </Card>
+        <FlightStatusCard flight={flight} />
         <OfflineSection flight={flight} />
         <PrimaryButton label={t('flights.delete')} tone="danger" onPress={confirmDelete} style={styles.delete} />
       </ScrollView>

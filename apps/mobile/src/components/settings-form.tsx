@@ -73,6 +73,9 @@ export function SettingsForm({ status }: SettingsFormProps) {
         <Button onClick={() => router.push('/settings/packs')} modifiers={[padding(16, 8, 16, 8)]}>
           <Text>{t('settings.packs')}</Text>
         </Button>
+        <Button onClick={() => router.push('/settings/status')} modifiers={[padding(16, 8, 16, 8)]}>
+          <Text>{t('settings.status')}</Text>
+        </Button>
         <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
           {t('settings.about')}
         </Text>
