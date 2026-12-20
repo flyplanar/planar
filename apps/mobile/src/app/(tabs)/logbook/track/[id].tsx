@@ -16,8 +16,10 @@ import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import type { TrackSummary } from '@planar/stats';
+import { useTabBarClearance } from '@/components/tab-clearance';
 
 export default function TrackScreen() {
+  const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const { speedUnit, altitudeUnit } = useSettings();
@@ -59,7 +61,7 @@ export default function TrackScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
         {style && line && bounds ? (
           <View style={styles.map} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
@@ -96,7 +98,7 @@ export default function TrackScreen() {
             {t('logbook.dilation')}
           </AppText>
           <AppText variant="headline">
-            {t('logbook.dilationValue', { sign: stats.timeDilationS >= 0 ? '+' : '−', ns: nf.format(Math.abs(stats.timeDilationS) * 1e9) })}
+            {t('logbook.dilationValue', { sign: stats.timeDilationS >= 0 ? '+' : '−', nanoseconds: nf.format(Math.abs(stats.timeDilationS) * 1e9) })}
           </AppText>
           <AppText variant="callout" muted>
             {t('logbook.dilationHow')}

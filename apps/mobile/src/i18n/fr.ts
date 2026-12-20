@@ -179,7 +179,7 @@ export const fr: Translations = {
     earthLaps: 'Du tour de la Terre',
     moon: 'Du chemin vers la Lune',
     dilation: 'Dilatation du temps',
-    dilationValue: '{{sign}}{{ns}} ns',
+    dilationValue: '{{sign}}{{nanoseconds}} ns',
     dilationHow: 'Relativités restreinte et générale réunies : la vitesse ralentit ton horloge, l’altitude l’accélère. En croisière, l’altitude l’emporte : tu as vieilli un tout petit peu plus qu’au sol.',
     recap: 'Ton année {{year}}',
     recapFlights: 'Vols',

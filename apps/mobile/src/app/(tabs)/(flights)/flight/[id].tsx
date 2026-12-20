@@ -16,6 +16,7 @@ import { syncReminders } from '@/notifications/reminders';
 import { usePrepareState } from '@/packs/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { useTabBarClearance } from '@/components/tab-clearance';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -173,6 +174,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
 }
 
 export default function FlightScreen() {
+  const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [flight, setFlight] = useState<FlightRow | null | undefined>(undefined);
@@ -205,7 +207,7 @@ export default function FlightScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
         <RouteMap flight={flight} />
         <Card style={styles.section}>
           <AppText variant="title">{title}</AppText>
