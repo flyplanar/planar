@@ -35,12 +35,17 @@ export function deadReckon(last: TrackPoint | null, nowMs: number): DeadReckonin
   return { lat: p.lat, lon: p.lon, uncertaintyM, ageS };
 }
 
-/** Closed ring [lon, lat][] approximating a circle, for drawing the uncertainty. */
+/**
+ * Closed ring [lon, lat][] approximating a circle, for drawing the uncertainty. Longitudes are
+ * kept next to the centre's (possibly beyond ±180) so a circle on the antimeridian does not
+ * wrap around the world.
+ */
 export function circleRing(center: LatLon, radiusM: number, steps = 48): [number, number][] {
   const ring: [number, number][] = [];
   for (let i = 0; i <= steps; i++) {
     const p = destinationPoint(center, (360 * i) / steps, radiusM);
-    ring.push([p.lon, p.lat]);
+    const lon = center.lon + ((((p.lon - center.lon) % 360) + 540) % 360) - 180;
+    ring.push([lon, p.lat]);
   }
   return ring;
 }
