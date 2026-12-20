@@ -1,12 +1,13 @@
 import { convertAltitude, formatDuration } from '@planar/shared';
 import { computeBadges, earthLaps, moonProgress, totals, yearRecap, yearsWithFlights } from '@planar/stats';
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, EmptyState } from '@/components/ui';
+import { importGpx } from '@/logbook/import';
 import { loadLogbook, toLoggedFlight, type LogbookEntry } from '@/logbook/summaries';
 import { useSettings } from '@/settings/store';
 import { spacing } from '@/theme/tokens';
@@ -42,8 +43,23 @@ export default function LogbookScreen() {
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' });
 
+  const runImport = async () => {
+    const r = await importGpx();
+    if (r.kind === 'ok') router.push({ pathname: '/logbook/track/[id]', params: { id: r.trackId } });
+    else if (r.kind === 'error') Alert.alert(t('logbook.importError'), r.message);
+  };
+
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('logbook.importGpx')} onPress={() => void runImport()} hitSlop={10}>
+              <AppText style={{ color: colors.accent }}>{t('logbook.import')}</AppText>
+            </Pressable>
+          ),
+        }}
+      />
       {entries && !entries.length ? <EmptyState title={t('logbook.emptyTitle')} body={t('logbook.emptyBody')} /> : null}
       {real.length ? (
         <Card style={styles.card}>

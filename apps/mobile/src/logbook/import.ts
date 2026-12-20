@@ -1,0 +1,28 @@
+/**
+ * Import a GPX track into the logbook (J5): parsed in @planar/shared, annotated with phases and
+ * vertical speed by the flight engine, stored as an ended track without a flight.
+ */
+import { annotatePhases, initialPhaseState } from '@planar/flight-engine';
+import { GpxError, parseGpx } from '@planar/shared';
+import * as Crypto from 'expo-crypto';
+import { File } from 'expo-file-system';
+import { appendPoints, createTrack, endTrack } from '@/db/tracks';
+
+export type GpxImportResult = { kind: 'ok'; trackId: string; points: number } | { kind: 'canceled' } | { kind: 'error'; message: string };
+
+export async function importGpx(): Promise<GpxImportResult> {
+  const picked = await File.pickFileAsync({ mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream'] });
+  if (picked.canceled || !picked.result) return { kind: 'canceled' };
+  try {
+    const { points } = parseGpx(await picked.result.text());
+    const annotated = annotatePhases(initialPhaseState(), points).points;
+    const id = Crypto.randomUUID();
+    await createTrack(id, annotated[0]!.t, null);
+    // Chunks keep each SQLite transaction small on long tracks.
+    for (let i = 0; i < annotated.length; i += 2000) await appendPoints(id, annotated.slice(i, i + 2000));
+    await endTrack(id, annotated[annotated.length - 1]!.t);
+    return { kind: 'ok', trackId: id, points: annotated.length };
+  } catch (e) {
+    return { kind: 'error', message: e instanceof GpxError ? e.message : e instanceof Error ? e.message : String(e) };
+  }
+}
