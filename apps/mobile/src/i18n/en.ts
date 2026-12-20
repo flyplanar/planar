@@ -47,9 +47,6 @@ export const en = {
     airportWarning: 'Airport plan unavailable for now ({{list}}). The map works without it.',
     retry: 'Retry',
     unavailable: 'Offline maps are not reachable right now ({{message}}). Check the connection or the data source in Settings.',
-    autoPrepare: 'Download maps automatically',
-    autoPrepareHint: 'As soon as a flight is added, then in the background when the system allows it (often at night on iOS).',
-    wifiOnly: 'On Wi-Fi only',
     worldPack: 'World map (zoom 0–6)',
     corridorPack: 'Route corridor',
     packLevel: {
@@ -194,6 +191,9 @@ export const en = {
     notFound: 'Track not found',
   },
   settings: {
+    autoPrepare: 'Download maps automatically',
+    autoPrepareHint: 'As soon as a flight is added, then in the background when the system allows it (often at night on iOS).',
+    wifiOnly: 'On Wi-Fi only',
     title: 'Settings',
     units: 'Units',
     speed: 'Speed',

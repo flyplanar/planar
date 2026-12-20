@@ -24,7 +24,8 @@ function RouteMap({ flight }: { flight: FlightRow }) {
   const { style } = useBasemap();
   const path = useMemo(() => routeOf(flight), [flight]);
   const bounds = useMemo(() => pathBounds(path), [path]);
-  const plans = useAirportPlans([flight.dep_ident, flight.arr_ident]);
+  const prepPhase = usePrepareState(flight.id).phase;
+  const plans = useAirportPlans([flight.dep_ident, flight.arr_ident], prepPhase);
   if (!style) {
     return (
       <View style={[styles.map, styles.center, { backgroundColor: colors.surfaceMuted }]}>
@@ -73,7 +74,10 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
     void flightPackStatus(flight.id).then(setStatus);
   }, [flight.id]);
 
-  useEffect(refresh, [refresh]);
+  // Also re-read when a preparation started elsewhere (after adding, in the background) ends.
+  useEffect(() => {
+    if (prep.phase !== 'running') refresh();
+  }, [prep.phase, refresh]);
   useEffect(() => {
     if (!status || status.ready) return;
     let cancelled = false;

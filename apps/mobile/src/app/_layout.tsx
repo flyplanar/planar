@@ -38,6 +38,8 @@ function useReminderLinks() {
     const url = last?.notification.request.content.data?.url;
     if (typeof url === 'string' && url.startsWith('/flight/')) {
       router.push({ pathname: '/flight/[id]', params: { id: url.slice('/flight/'.length) } });
+      // Otherwise the same tap navigates again whenever the root layout mounts again.
+      Notifications.clearLastNotificationResponse();
     }
   }, [last]);
 }

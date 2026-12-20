@@ -1,7 +1,7 @@
 import { BcbpError, isDateString, localDateString, parseBoardingPass, parseFlightNumber, type BoardingPassLeg } from '@planar/shared';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { AirportPicker } from '@/components/airport-picker';
@@ -112,10 +112,18 @@ export default function AddFlightScreen() {
   const sameAirport = departure && arrival && departure.id === arrival.id ? t('flights.sameAirport') : null;
   const canSave = !!departure && !!arrival && !numberError && !dateError && !sameAirport && !saving;
 
+  // The number at the time a lookup answers, to drop answers for a number since edited.
+  const numberRef = useRef(number);
+  useEffect(() => {
+    numberRef.current = number;
+  }, [number]);
+
   const fillRoute = async () => {
+    const asked = number;
     setLookup({ busy: true, note: null });
     try {
-      const found = await findRoute(number);
+      const found = await findRoute(asked);
+      if (numberRef.current !== asked) return setLookup({ busy: false, note: null });
       if (!found) return setLookup({ busy: false, note: t('flights.routeNotFound') });
       if (found.departure) setDeparture(found.departure);
       if (found.arrival) setArrival(found.arrival);
@@ -177,7 +185,10 @@ export default function AddFlightScreen() {
         <Field
           label={t('flights.flightNumber')}
           value={number}
-          onChangeText={setNumber}
+          onChangeText={(v) => {
+            setNumber(v);
+            setLookup({ busy: false, note: null });
+          }}
           placeholder={t('flights.flightNumberPlaceholder')}
           autoCapitalize="characters"
           autoCorrect={false}
