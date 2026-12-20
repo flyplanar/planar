@@ -241,6 +241,12 @@ export default function InFlightScreen() {
                 label={t('inflight.track')}
                 value={last?.trackDeg != null ? `${nf.format(last.trackDeg)}° ${compassPoint(last.trackDeg)}` : dash}
               />
+              <Readout label={t('inflight.phase')} value={last ? t(`inflight.phases.${last.phase}`) : dash} />
+              <Readout
+                label={t('inflight.verticalSpeed')}
+                value={last?.verticalSpeedMps != null ? `${last.verticalSpeedMps >= 0 ? '+' : '−'}${nf1.format(Math.abs(last.verticalSpeedMps))}` : dash}
+                unit="m/s"
+              />
               <Readout
                 label={t('inflight.altitude')}
                 value={last?.altGnssM != null ? nf.format(convertAltitude(last.altGnssM, altitudeUnit)) : dash}

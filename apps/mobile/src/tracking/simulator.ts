@@ -3,7 +3,7 @@
  * pipeline (gate, store, database), at ×1 to ×60, to test the In flight screen on the ground.
  * Runs in the foreground only (a JS timer); the track is saved with source "simulated".
  */
-import { initialGate, simulateFlight, type SimulatedFlight } from '@planar/flight-engine';
+import { initialGate, initialPhaseState, simulateFlight, type SimulatedFlight } from '@planar/flight-engine';
 import * as Crypto from 'expo-crypto';
 import { createTrack, endTrack } from '@/db/tracks';
 import type { FlightRow } from '@/db/flights';
@@ -53,6 +53,7 @@ export async function startSimulation(flight: FlightRow): Promise<void> {
     rejected: 0,
     error: null,
     gate: initialGate(),
+    phaseState: initialPhaseState(),
   });
   void handleLocations([sim.at(0, startMs)], { simulated: true });
   timer = setInterval(tick, 1000);
@@ -65,7 +66,13 @@ export async function stopSimulation(): Promise<void> {
   if (mode !== 'simulation') return;
   const endedAt = sim ? startMs + Math.round(simT * 1000) : Date.now();
   sim = null;
-  useTracking.setState({ status: 'idle', mode: null, trackId: null, gate: initialGate() });
+  useTracking.setState({
+    status: 'idle',
+    mode: null,
+    trackId: null,
+    gate: initialGate(),
+    phaseState: initialPhaseState(),
+  });
   if (trackId) await endTrack(trackId, endedAt);
 }
 
