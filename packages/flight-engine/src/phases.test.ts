@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { annotatePhases, initialPhaseState } from './phases.ts';
+import { toTrackPoint } from './sample.ts';
+import { simulateFlight } from './simulate.ts';
+
+const CDG = { lat: 49.0097, lon: 2.5479 };
+const JFK = { lat: 40.6413, lon: -73.7781 };
+
+/** Run-length encode the phase sequence, dropping blips shorter than `minRun` fixes. */
+function sequence(phases: string[], minRun = 20): string[] {
+  const runs: { p: string; n: number }[] = [];
+  for (const p of phases) {
+    const last = runs[runs.length - 1];
+    if (last && last.p === p) last.n++;
+    else runs.push({ p, n: 1 });
+  }
+  const out: string[] = [];
+  for (const r of runs) if (r.n >= minRun && out[out.length - 1] !== r.p) out.push(r.p);
+  return out;
+}
+
+test('phases of a simulated long haul follow the expected order', () => {
+  const sim = simulateFlight(CDG, JFK);
+  const fixes = Array.from({ length: Math.floor(sim.durationS) }, (_, i) => toTrackPoint(sim.at(i, 0)));
+  const { points } = annotatePhases(initialPhaseState(), fixes);
+  const seq = sequence(points.map((p) => p.phase));
+  assert.deepEqual(seq, ['taxi', 'climb', 'cruise', 'descent', 'approach', 'taxi'], seq.join(' → '));
+  const cruise = points[Math.floor(points.length / 2)]!;
+  assert.equal(cruise.phase, 'cruise');
+  assert.ok(Math.abs(cruise.verticalSpeedMps ?? 99) < 0.5);
+  // Two minutes into the climb, the 30 s window holds climb samples only.
+  const climbing = points[points.findIndex((p) => p.phase === 'climb') + 120]!;
+  assert.equal(climbing.phase, 'climb');
+  assert.ok(Math.abs((climbing.verticalSpeedMps ?? 0) - 11) < 1.5, String(climbing.verticalSpeedMps));
+});
+
+test('a long stop on the ground becomes parked', () => {
+  const still = Array.from({ length: 200 }, (_, i) =>
+    toTrackPoint({ timestamp: i * 1000, coords: { latitude: 49, longitude: 2.5, altitude: 100, altitudeAccuracy: 5, accuracy: 5, speed: 0, heading: null } }),
+  );
+  const { points } = annotatePhases(initialPhaseState(), still);
+  assert.equal(points[0]!.phase, 'taxi');
+  assert.equal(points[199]!.phase, 'parked');
+});
+
+test('phase state carries across batches', () => {
+  const sim = simulateFlight(CDG, JFK);
+  const fixes = Array.from({ length: 3000 }, (_, i) => toTrackPoint(sim.at(i, 0)));
+  const whole = annotatePhases(initialPhaseState(), fixes).points.map((p) => p.phase);
+  const a = annotatePhases(initialPhaseState(), fixes.slice(0, 1234));
+  const b = annotatePhases(a.state, fixes.slice(1234));
+  assert.deepEqual([...a.points, ...b.points].map((p) => p.phase), whole);
+});
