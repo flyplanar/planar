@@ -107,6 +107,15 @@ export const en = {
     speedup: 'Speed ×{{n}}',
     offRoute: '{{km}} km off route',
   },
+  reminders: {
+    channel: 'Flight reminders',
+    eveTitle: 'Tomorrow: {{route}}',
+    evePrepare: 'Prepare the offline maps tonight, while you are on Wi-Fi.',
+    eveReady: 'Offline maps ready ✅ Have a good flight!',
+    dayTitle: 'Flight today: {{route}}',
+    dayPrepare: 'The offline maps are not ready yet: open the flight to prepare them.',
+    dayReady: 'Everything is ready for tracking without network.',
+  },
   logbook: {
     title: 'Logbook',
     emptyTitle: 'Your flights will appear here',

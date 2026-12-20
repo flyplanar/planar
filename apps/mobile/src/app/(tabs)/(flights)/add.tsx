@@ -8,6 +8,7 @@ import { AirportPicker } from '@/components/airport-picker';
 import { AppText, PrimaryButton } from '@/components/ui';
 import type { AirportRow } from '@/db/airports';
 import { createFlight } from '@/db/flights';
+import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { findRoute } from '@/providers/route-lookup';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -92,6 +93,7 @@ export default function AddFlightScreen() {
       });
       router.dismiss();
       router.push({ pathname: '/flight/[id]', params: { id } });
+      void requestReminderPermission().then((ok) => (ok ? syncReminders() : undefined));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
