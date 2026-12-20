@@ -1,0 +1,19 @@
+/** "12,4 Mo" / "12.4 MB", locale-aware, from bytes (MiB, as the D10 limit). */
+export function formatMegabytes(bytes: number, locale: string): string {
+  const mb = bytes / 2 ** 20;
+  const unit = locale.startsWith('fr') ? 'Mo' : 'MB';
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: mb < 10 ? 1 : 0 }).format(mb)} ${unit}`;
+}
+
+/** "1 234 km" */
+export function formatKm(meters: number, locale: string): string {
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(meters / 1000)} km`;
+}
+
+/** Long, localised date from "YYYY-MM-DD" (read as a local calendar date). */
+export function formatFlightDate(date: string, locale: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(
+    new Date(y!, m! - 1, d!),
+  );
+}
