@@ -8,26 +8,44 @@ import { useTracking } from './store';
 
 let users = 0;
 let subscription: { remove(): void } | null = null;
+/** Single in-flight setup, so overlapping acquires never add two listeners. */
+let setup: Promise<void> | null = null;
+
+function subscribe(): Promise<void> {
+  setup ??= (async () => {
+    try {
+      const available = await Barometer.isAvailableAsync();
+      // Every user may have released while we were waiting.
+      if (!available || users === 0 || subscription) return;
+      Barometer.setUpdateInterval(1000);
+      subscription = Barometer.addListener(({ pressure }) => {
+        if (Number.isFinite(pressure) && pressure > 0) {
+          useTracking.setState({ pressureHpa: pressure, pressureAt: Date.now() });
+        }
+      });
+    } finally {
+      setup = null;
+    }
+  })();
+  return setup;
+}
 
 export async function acquireBarometer(): Promise<() => void> {
   users++;
-  if (!subscription && (await Barometer.isAvailableAsync())) {
-    Barometer.setUpdateInterval(1000);
-    subscription = Barometer.addListener(({ pressure }) => {
-      if (Number.isFinite(pressure) && pressure > 0) {
-        useTracking.setState({ pressureHpa: pressure, pressureAt: Date.now() });
-      }
-    });
-  }
   let released = false;
-  return () => {
+  const release = () => {
     if (released) return;
     released = true;
-    users--;
-    if (users <= 0) {
-      users = 0;
+    users = Math.max(0, users - 1);
+    if (users === 0) {
       subscription?.remove();
       subscription = null;
     }
   };
+  try {
+    await subscribe();
+  } catch {
+    // No barometer reading is not fatal: the cabin readouts just stay empty.
+  }
+  return release;
 }

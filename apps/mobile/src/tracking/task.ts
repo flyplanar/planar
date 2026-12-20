@@ -1,12 +1,12 @@
 /**
- * Background location task. Must be imported at module level from the root layout so it is
- * defined before the OS delivers queued locations, even when the app is relaunched headless.
+ * Background location task. Imported from the app entry point (index.ts), before expo-router:
+ * route modules load lazily and never in a headless relaunch, so defining the task in a layout
+ * would leave the OS's queued locations with no handler.
  */
-import { rejectFix, toTrackPoint } from '@planar/flight-engine';
-import type { TrackPoint } from '@planar/shared';
+import { gateFixes, initialGate, toTrackPoint } from '@planar/flight-engine';
 import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { appendPoints, findOpenTrack } from '@/db/tracks';
+import { appendPoints, findOpenTrack, lastPoint } from '@/db/tracks';
 import { pushPoints, useTracking } from './store';
 
 export const LOCATION_TASK = 'planar-flight-tracking';
@@ -19,11 +19,14 @@ async function currentTrackId(): Promise<string | null> {
   if (id) return id;
   // Headless relaunch: memory is empty, recover the open track from the database.
   const open = await findOpenTrack();
-  if (open) useTracking.setState({ trackId: open.id, status: 'tracking' });
+  if (open) {
+    const last = await lastPoint(open.id);
+    useTracking.setState({ trackId: open.id, status: 'tracking', last, gate: initialGate(last) });
+  }
   return open?.id ?? null;
 }
 
-export async function handleLocations(locations: readonly LocationObject[]): Promise<void> {
+async function processBatch(locations: readonly LocationObject[]): Promise<void> {
   const trackId = await currentTrackId();
   if (!trackId) return;
   const state = useTracking.getState();
@@ -32,21 +35,22 @@ export async function handleLocations(locations: readonly LocationObject[]): Pro
       ? state.pressureHpa
       : null;
 
-  let prev: TrackPoint | null = state.last;
-  const accepted: TrackPoint[] = [];
-  let rejected = 0;
-  for (const loc of [...locations].sort((a, b) => a.timestamp - b.timestamp)) {
-    const point = toTrackPoint(loc, pressure);
-    if (rejectFix(prev, point)) {
-      rejected++;
-      continue;
-    }
-    accepted.push(point);
-    prev = point;
-  }
-  if (rejected) useTracking.setState((s) => ({ rejected: s.rejected + rejected }));
+  const fixes = [...locations].sort((a, b) => a.timestamp - b.timestamp).map((loc) => toTrackPoint(loc, pressure));
+  const { state: gate, accepted, rejected } = gateFixes(state.gate, fixes);
+  useTracking.setState((s) => ({ gate, rejected: s.rejected + rejected }));
   pushPoints(accepted);
   await appendPoints(trackId, accepted);
+}
+
+/**
+ * Batches are handled one at a time: the task can fire again before the previous batch is
+ * gated and written, and both would otherwise read the same gate state.
+ */
+let queue: Promise<void> = Promise.resolve();
+export function handleLocations(locations: readonly LocationObject[]): Promise<void> {
+  const run = queue.then(() => processBatch(locations));
+  queue = run.catch(() => undefined);
+  return run;
 }
 
 TaskManager.defineTask<{ locations: LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {

@@ -1,31 +1,42 @@
+import { initialGate } from '@planar/flight-engine';
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
+import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
 import { t } from '@/i18n';
-import { createTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
 import { acquireBarometer } from './barometer';
-import { useTracking } from './store';
+import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { LOCATION_TASK } from './task';
 
 let releaseBarometer: (() => void) | null = null;
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function dropBarometer(): void {
+  releaseBarometer?.();
+  releaseBarometer = null;
+}
 
 /**
  * Start recording. Must be called from a user action with the app in the foreground:
  * iOS keeps "When In Use" updates alive in the background only if they start in the
  * foreground, and Android forbids starting a location foreground service from the background.
+ * Never rejects: failures end up in the store's `error`.
  */
 export async function startTracking(): Promise<void> {
   const { status } = useTracking.getState();
   if (status === 'tracking' || status === 'starting') return;
   useTracking.setState({ status: 'starting', error: null });
+  let createdId: string | null = null;
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (perm.status !== 'granted') {
       useTracking.setState({ status: 'error', error: t('inflight.permissionDenied') });
       return;
     }
-    const id = Crypto.randomUUID();
-    await createTrack(id, Date.now());
-    useTracking.setState({ trackId: id, points: [], last: null, rejected: 0 });
+    await closeStaleTracks(null);
+    createdId = Crypto.randomUUID();
+    await createTrack(createdId, Date.now());
+    useTracking.setState({ trackId: createdId, points: [], last: null, rejected: 0, gate: initialGate() });
     releaseBarometer ??= await acquireBarometer();
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
       accuracy: Location.Accuracy.BestForNavigation,
@@ -42,41 +53,54 @@ export async function startTracking(): Promise<void> {
     });
     useTracking.setState({ status: 'tracking' });
   } catch (e) {
-    releaseBarometer?.();
-    releaseBarometer = null;
-    useTracking.setState({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+    dropBarometer();
+    if (createdId) await deleteTrack(createdId).catch(() => undefined);
+    useTracking.setState({ status: 'error', error: message(e), trackId: null });
   }
 }
 
+/**
+ * Stop recording. The track is closed only once the OS has actually stopped the updates; on
+ * failure the track stays open and the user can retry. Never rejects.
+ */
 export async function stopTracking(): Promise<void> {
   const { trackId } = useTracking.getState();
   try {
     if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
       await Location.stopLocationUpdatesAsync(LOCATION_TASK);
     }
-  } finally {
-    if (trackId) await endTrack(trackId, Date.now());
-    releaseBarometer?.();
-    releaseBarometer = null;
-    useTracking.setState({ status: 'idle', trackId: null });
+  } catch (e) {
+    useTracking.setState({ error: message(e) });
+    return;
   }
+  dropBarometer();
+  useTracking.setState({ status: 'idle', trackId: null, gate: initialGate() });
+  if (trackId) await endTrack(trackId, Date.now()).catch((e: unknown) => useTracking.setState({ error: message(e) }));
 }
 
-/** On launch: reattach to a track still running (app reopened mid-flight). */
+/** On launch: reattach to a track still running (app reopened mid-flight), close the others. */
 export async function restoreTracking(): Promise<void> {
-  const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-  const open = await findOpenTrack();
-  if (running && open) {
-    const points = await loadPoints(open.id);
-    useTracking.setState({
-      status: 'tracking',
-      trackId: open.id,
-      points: points.slice(-20_000),
-      last: points[points.length - 1] ?? null,
-    });
-    releaseBarometer ??= await acquireBarometer();
-  } else if (open) {
-    // Updates stopped without the track being closed (app killed, reboot): close it.
-    await endTrack(open.id, Date.now());
+  try {
+    const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
+    const open = running ? await findOpenTrack() : null;
+    if (running && open) {
+      const points = await loadPoints(open.id);
+      const last = points[points.length - 1] ?? null;
+      useTracking.setState({
+        status: 'tracking',
+        trackId: open.id,
+        points: points.slice(-MAX_POINTS_IN_MEMORY),
+        last,
+        gate: initialGate(last),
+      });
+      releaseBarometer ??= await acquireBarometer();
+    } else if (running) {
+      // Updates survived but their track is gone: nothing to record into.
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
+    }
+    // Tracks left open by a killed app or a reboot end at their last recorded point.
+    await closeStaleTracks(open?.id ?? null);
+  } catch (e) {
+    useTracking.setState({ error: message(e) });
   }
 }

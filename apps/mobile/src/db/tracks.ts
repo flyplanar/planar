@@ -1,54 +1,110 @@
 import type { TrackPoint } from '@planar/shared';
 import { getAppDb } from './app-db';
 
-export async function createTrack(id: string, startedAt: number): Promise<void> {
-  const db = await getAppDb();
-  await db.runAsync('INSERT INTO tracks (id, started_at) VALUES (?, ?)', [id, startedAt]);
+/**
+ * All writes go through one queue. expo-sqlite's withTransactionAsync is not exclusive: two
+ * overlapping calls on the shared connection would interleave inside one BEGIN…COMMIT, and a
+ * failing BEGIN runs a ROLLBACK that discards the other caller's points. The location task can
+ * fire again before the previous batch is written, so writes must be serialised.
+ */
+let writes: Promise<unknown> = Promise.resolve();
+function serialWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = writes.then(task);
+  writes = run.catch(() => undefined);
+  return run;
 }
 
-export async function endTrack(id: string, endedAt: number): Promise<void> {
+export function createTrack(id: string, startedAt: number): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.runAsync('INSERT INTO tracks (id, started_at) VALUES (?, ?)', [id, startedAt]);
+  });
+}
+
+export function endTrack(id: string, endedAt: number): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.runAsync('UPDATE tracks SET ended_at = ? WHERE id = ? AND ended_at IS NULL', [endedAt, id]);
+  });
+}
+
+/** Remove a track that never started recording (start failed before any point). */
+export function deleteTrack(id: string): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.runAsync('DELETE FROM tracks WHERE id = ?', [id]);
+  });
+}
+
+/**
+ * Close every open track except `keepId`, at its last recorded point (or its start when it has
+ * none) — not at the time the app happens to be reopened.
+ */
+export function closeStaleTracks(keepId: string | null): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.runAsync(
+      `UPDATE tracks
+          SET ended_at = COALESCE((SELECT MAX(t) FROM track_points WHERE track_id = tracks.id), started_at)
+        WHERE ended_at IS NULL AND id IS NOT ?`,
+      [keepId],
+    );
+  });
+}
+
+/** Last recorded point of a track, to re-seed the fix gate after a relaunch. */
+export async function lastPoint(trackId: string): Promise<TrackPoint | null> {
   const db = await getAppDb();
-  await db.runAsync('UPDATE tracks SET ended_at = ? WHERE id = ? AND ended_at IS NULL', [endedAt, id]);
+  const row = await db.getFirstAsync<PointRow>(
+    'SELECT * FROM track_points WHERE track_id = ? ORDER BY t DESC LIMIT 1',
+    [trackId],
+  );
+  return row ? fromRow(row) : null;
 }
 
 /** Most recent track that was never closed (e.g. the app was killed mid-flight). */
-export async function findOpenTrack(): Promise<{ id: string; started_at: number } | null> {
+export async function findOpenTrack(): Promise<{
+  id: string;
+  started_at: number;
+} | null> {
   const db = await getAppDb();
   return db.getFirstAsync<{ id: string; started_at: number }>(
     'SELECT id, started_at FROM tracks WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1',
   );
 }
 
-export async function appendPoints(trackId: string, points: readonly TrackPoint[]): Promise<void> {
-  if (!points.length) return;
-  const db = await getAppDb();
-  await db.withTransactionAsync(async () => {
-    const stmt = await db.prepareAsync(
-      `INSERT OR IGNORE INTO track_points
+export function appendPoints(trackId: string, points: readonly TrackPoint[]): Promise<void> {
+  if (!points.length) return Promise.resolve();
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.withTransactionAsync(async () => {
+      const stmt = await db.prepareAsync(
+        `INSERT OR IGNORE INTO track_points
          (track_id, t, lat, lon, alt_gnss_m, ground_speed_mps, track_deg, vertical_speed_mps,
           pressure_hpa, h_accuracy_m, source, phase)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    try {
-      for (const p of points) {
-        await stmt.executeAsync([
-          trackId,
-          p.t,
-          p.lat,
-          p.lon,
-          p.altGnssM,
-          p.groundSpeedMps,
-          p.trackDeg,
-          p.verticalSpeedMps,
-          p.pressureHpa,
-          p.horizontalAccuracyM,
-          p.source,
-          p.phase,
-        ]);
+      );
+      try {
+        for (const p of points) {
+          await stmt.executeAsync([
+            trackId,
+            p.t,
+            p.lat,
+            p.lon,
+            p.altGnssM,
+            p.groundSpeedMps,
+            p.trackDeg,
+            p.verticalSpeedMps,
+            p.pressureHpa,
+            p.horizontalAccuracyM,
+            p.source,
+            p.phase,
+          ]);
+        }
+      } finally {
+        await stmt.finalizeAsync();
       }
-    } finally {
-      await stmt.finalizeAsync();
-    }
+    });
   });
 }
 
@@ -69,7 +125,11 @@ interface PointRow {
 export async function loadPoints(trackId: string): Promise<TrackPoint[]> {
   const db = await getAppDb();
   const rows = await db.getAllAsync<PointRow>('SELECT * FROM track_points WHERE track_id = ? ORDER BY t', [trackId]);
-  return rows.map((r) => ({
+  return rows.map(fromRow);
+}
+
+function fromRow(r: PointRow): TrackPoint {
+  return {
     t: r.t,
     lat: r.lat,
     lon: r.lon,
@@ -81,5 +141,5 @@ export async function loadPoints(trackId: string): Promise<TrackPoint[]> {
     horizontalAccuracyM: r.h_accuracy_m,
     source: r.source,
     phase: r.phase,
-  }));
+  };
 }
