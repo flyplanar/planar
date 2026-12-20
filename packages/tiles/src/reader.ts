@@ -1,6 +1,6 @@
 import type { Codec } from './codec.ts';
 import { deserializeDirectory, findEntry, type Entry } from './directory.ts';
-import { decodeHeader, HEADER_SIZE, type Header } from './header.ts';
+import { Compression, decodeHeader, HEADER_SIZE, type Header } from './header.ts';
 
 /** Random access to the archive bytes: a file handle, or HTTP Range requests. */
 export type RangeReader = (offset: number, length: number) => Promise<Uint8Array>;
@@ -10,27 +10,42 @@ const MAX_DEPTH = 4;
 export class PMTilesReader {
   private headerPromise: Promise<Header> | undefined;
   private readonly read: RangeReader;
-  private readonly codec: Pick<Codec, 'decompress'>;
+  private readonly codec: Pick<Codec, 'compression' | 'decompress'>;
 
-  constructor(read: RangeReader, codec: Pick<Codec, 'decompress'>) {
+  /** `codec` decodes the archive's internal compression (directories and metadata). */
+  constructor(read: RangeReader, codec: Pick<Codec, 'compression' | 'decompress'>) {
     this.read = read;
     this.codec = codec;
   }
 
   header(): Promise<Header> {
-    this.headerPromise ??= this.read(0, HEADER_SIZE).then(decodeHeader);
+    this.headerPromise ??= this.read(0, HEADER_SIZE)
+      .then(decodeHeader)
+      .then((h) => {
+        if (h.internalCompression !== this.codec.compression && h.internalCompression !== Compression.None) {
+          throw new Error(
+            `PMTiles internal compression ${h.internalCompression} is not supported by this codec (${this.codec.compression})`,
+          );
+        }
+        return h;
+      });
     return this.headerPromise;
+  }
+
+  private async inflate(bytes: Uint8Array): Promise<Uint8Array> {
+    const h = await this.header();
+    return h.internalCompression === Compression.None ? bytes : this.codec.decompress(bytes);
   }
 
   async metadata(): Promise<unknown> {
     const h = await this.header();
     if (h.jsonMetadataLength === 0) return {};
     const raw = await this.read(h.jsonMetadataOffset, h.jsonMetadataLength);
-    return JSON.parse(new TextDecoder().decode(this.codec.decompress(raw)));
+    return JSON.parse(new TextDecoder().decode(await this.inflate(raw)));
   }
 
   private async directory(offset: number, length: number): Promise<Entry[]> {
-    return deserializeDirectory(this.codec.decompress(await this.read(offset, length)));
+    return deserializeDirectory(await this.inflate(await this.read(offset, length)));
   }
 
   /** Entry for one tile, or undefined if the archive has no such tile. */

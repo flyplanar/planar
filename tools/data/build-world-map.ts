@@ -61,6 +61,7 @@ async function buildWorld(url: string): Promise<void> {
   const reader = new PMTilesReader(read, gzip);
   const h = await reader.header();
   if (h.tileCompression !== Compression.Gzip) throw new Error('expected gzip-compressed tiles');
+  if (h.internalCompression !== Compression.Gzip) throw new Error('expected gzip-compressed directories');
 
   const entries = await reader.entriesInRange(0, zoomBase(MAX_ZOOM + 1));
   const spans = coalesceRanges(entries, 256 * 1024);
