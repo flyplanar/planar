@@ -3,7 +3,7 @@
  * route modules load lazily and never in a headless relaunch, so defining the task in a layout
  * would leave the OS's queued locations with no handler.
  */
-import { gateFixes, initialGate, toTrackPoint, type RawLocation } from '@planar/flight-engine';
+import { annotatePhases, gateFixes, initialGate, toTrackPoint, type RawLocation } from '@planar/flight-engine';
 import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { appendPoints, findOpenTrack, lastPoint } from '@/db/tracks';
@@ -43,9 +43,10 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
       return simulated ? { ...point, source: 'simulated' as const } : point;
     });
   const { state: gate, accepted, rejected } = gateFixes(state.gate, fixes);
-  useTracking.setState((s) => ({ gate, rejected: s.rejected + rejected }));
-  pushPoints(accepted);
-  await appendPoints(trackId, accepted);
+  const { state: phaseState, points } = annotatePhases(state.phaseState, accepted);
+  useTracking.setState((s) => ({ gate, phaseState, rejected: s.rejected + rejected }));
+  pushPoints(points);
+  await appendPoints(trackId, points);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { initialGate } from '@planar/flight-engine';
+import { initialGate, initialPhaseState } from '@planar/flight-engine';
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
@@ -45,6 +45,7 @@ export async function startTracking(flightId: string | null = null): Promise<voi
       last: null,
       rejected: 0,
       gate: initialGate(),
+      phaseState: initialPhaseState(),
     });
     releaseBarometer ??= await acquireBarometer();
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
@@ -84,7 +85,13 @@ export async function stopTracking(): Promise<void> {
     return;
   }
   dropBarometer();
-  useTracking.setState({ status: 'idle', mode: null, trackId: null, gate: initialGate() });
+  useTracking.setState({
+    status: 'idle',
+    mode: null,
+    trackId: null,
+    gate: initialGate(),
+    phaseState: initialPhaseState(),
+  });
   if (trackId) await endTrack(trackId, Date.now()).catch((e: unknown) => useTracking.setState({ error: message(e) }));
 }
 
@@ -104,6 +111,7 @@ export async function restoreTracking(): Promise<void> {
         points: points.slice(-MAX_POINTS_IN_MEMORY),
         last,
         gate: initialGate(last),
+        phaseState: initialPhaseState(),
       });
       releaseBarometer ??= await acquireBarometer();
     } else if (running) {
