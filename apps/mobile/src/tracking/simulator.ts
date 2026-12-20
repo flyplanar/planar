@@ -42,7 +42,7 @@ export async function startSimulation(flight: FlightRow): Promise<void> {
   startMs = Date.now();
   lastTick = startMs;
   const id = Crypto.randomUUID();
-  await createTrack(id, startMs, flight.id);
+  await createTrack(id, startMs, flight.id, true);
   useTracking.setState({
     status: 'tracking',
     mode: 'simulation',

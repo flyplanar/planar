@@ -6,6 +6,7 @@ export default function Layout() {
   return (
     <Stack>
       <Stack.Screen name="index" options={{ title: t('logbook.title'), headerLargeTitle: true }} />
+      <Stack.Screen name="track/[id]" options={{ title: '' }} />
     </Stack>
   );
 }

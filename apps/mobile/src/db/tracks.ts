@@ -14,10 +14,15 @@ function serialWrite<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export function createTrack(id: string, startedAt: number, flightId: string | null = null): Promise<void> {
+export function createTrack(id: string, startedAt: number, flightId: string | null = null, simulated = false): Promise<void> {
   return serialWrite(async () => {
     const db = await getAppDb();
-    await db.runAsync('INSERT INTO tracks (id, flight_id, started_at) VALUES (?, ?, ?)', [id, flightId, startedAt]);
+    await db.runAsync('INSERT INTO tracks (id, flight_id, started_at, simulated) VALUES (?, ?, ?, ?)', [
+      id,
+      flightId,
+      startedAt,
+      simulated ? 1 : 0,
+    ]);
   });
 }
 
@@ -139,4 +144,42 @@ function fromRow(r: PointRow): TrackPoint {
     source: r.source,
     phase: r.phase,
   };
+}
+
+export interface LoggedTrack {
+  id: string;
+  flight_id: string | null;
+  started_at: number;
+  ended_at: number;
+  summary: string | null;
+  simulated: number;
+  dep_code: string | null;
+  arr_code: string | null;
+}
+
+/** Ended tracks, most recent first, with their flight's route when known. */
+export async function listEndedTracks(): Promise<LoggedTrack[]> {
+  const db = await getAppDb();
+  return db.getAllAsync<LoggedTrack>(
+    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code
+       FROM tracks t LEFT JOIN flights f ON f.id = t.flight_id
+      WHERE t.ended_at IS NOT NULL
+      ORDER BY t.started_at DESC`,
+  );
+}
+
+export async function getLoggedTrack(id: string): Promise<LoggedTrack | null> {
+  const db = await getAppDb();
+  return db.getFirstAsync<LoggedTrack>(
+    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code
+       FROM tracks t LEFT JOIN flights f ON f.id = t.flight_id WHERE t.id = ?`,
+    [id],
+  );
+}
+
+export function saveTrackSummary(id: string, summary: unknown): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.runAsync('UPDATE tracks SET summary = ? WHERE id = ?', [JSON.stringify(summary), id]);
+  });
 }
