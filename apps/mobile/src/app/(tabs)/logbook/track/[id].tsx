@@ -1,5 +1,5 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { convertAltitude, convertSpeed, formatDuration, type TrackPoint } from '@planar/shared';
+import { convertAltitude, convertSpeed, formatDuration, unwrapLongitudes, type TrackPoint } from '@planar/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,8 +34,10 @@ export default function TrackScreen() {
     })();
   }, [id]);
 
-  const line = useMemo(() => (data && data.points.length > 1 ? routeGeoJSON(data.points) : null), [data]);
-  const bounds = useMemo(() => (data && data.points.length > 1 ? pathBounds(data.points) : null), [data]);
+  // Continuous longitudes, so a transpacific track does not cross the whole map.
+  const path = useMemo(() => (data && data.points.length > 1 ? unwrapLongitudes(data.points) : null), [data]);
+  const line = useMemo(() => (path ? routeGeoJSON(path) : null), [path]);
+  const bounds = useMemo(() => (path ? pathBounds(path) : null), [path]);
 
   if (data === undefined) return <ActivityIndicator style={styles.fill} />;
   if (data === null) {

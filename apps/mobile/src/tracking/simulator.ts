@@ -8,7 +8,7 @@ import * as Crypto from 'expo-crypto';
 import { createTrack, endTrack } from '@/db/tracks';
 import type { FlightRow } from '@/db/flights';
 import { useTracking } from './store';
-import { handleLocations } from './task';
+import { drainLocations, handleLocations, markTrackingStopped } from './task';
 
 export const SPEEDUPS = [1, 10, 60] as const;
 
@@ -37,12 +37,20 @@ function tick(): void {
 export async function startSimulation(flight: FlightRow): Promise<void> {
   const state = useTracking.getState();
   if (state.status === 'tracking' || state.status === 'starting') return;
+  // Claim the start synchronously: a second tap during the await below is ignored.
+  useTracking.setState({ status: 'starting', error: null });
   sim = simulateFlight({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
   simT = 0;
   startMs = Date.now();
   lastTick = startMs;
   const id = Crypto.randomUUID();
-  await createTrack(id, startMs, flight.id, true);
+  try {
+    await createTrack(id, startMs, flight.id, true);
+  } catch (e) {
+    sim = null;
+    useTracking.setState({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+    return;
+  }
   useTracking.setState({
     status: 'tracking',
     mode: 'simulation',
@@ -56,6 +64,7 @@ export async function startSimulation(flight: FlightRow): Promise<void> {
     phaseState: initialPhaseState(),
   });
   void handleLocations([sim.at(0, startMs)], { simulated: true });
+  if (timer) clearInterval(timer);
   timer = setInterval(tick, 1000);
 }
 
@@ -66,10 +75,13 @@ export async function stopSimulation(): Promise<void> {
   if (mode !== 'simulation') return;
   const endedAt = sim ? startMs + Math.round(simT * 1000) : Date.now();
   sim = null;
+  markTrackingStopped();
+  await drainLocations();
   useTracking.setState({
     status: 'idle',
     mode: null,
     trackId: null,
+    flightId: null,
     gate: initialGate(),
     phaseState: initialPhaseState(),
   });

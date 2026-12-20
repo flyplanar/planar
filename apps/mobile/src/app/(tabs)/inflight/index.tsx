@@ -1,6 +1,6 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
 import { circleRing, deadReckon, estimateArrival, M_PER_FT, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
-import { compassPoint, convertAltitude, convertSpeed, localDateString } from '@planar/shared';
+import { compassPoint, convertAltitude, convertSpeed, localDateString, unwrapLongitudes } from '@planar/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -111,7 +111,7 @@ export default function InFlightScreen() {
         : {
             type: 'FeatureCollection',
             features: [
-              { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map((p) => [p.lon, p.lat]) } },
+              { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: unwrapLongitudes(points).map((p) => [p.lon, p.lat]) } },
             ],
           },
     [points],

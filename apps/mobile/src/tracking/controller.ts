@@ -1,4 +1,4 @@
-import { initialGate, initialPhaseState } from '@planar/flight-engine';
+import { initialGate, initialPhaseState, phaseStateAfter } from '@planar/flight-engine';
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
@@ -6,7 +6,7 @@ import { t } from '@/i18n';
 import { acquireBarometer } from './barometer';
 import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
-import { LOCATION_TASK } from './task';
+import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
 
 let releaseBarometer: (() => void) | null = null;
 
@@ -85,10 +85,14 @@ export async function stopTracking(): Promise<void> {
     return;
   }
   dropBarometer();
+  markTrackingStopped();
+  // Let the batches already received be written to this track before it is closed.
+  await drainLocations();
   useTracking.setState({
     status: 'idle',
     mode: null,
     trackId: null,
+    flightId: null,
     gate: initialGate(),
     phaseState: initialPhaseState(),
   });
@@ -111,7 +115,7 @@ export async function restoreTracking(): Promise<void> {
         points: points.slice(-MAX_POINTS_IN_MEMORY),
         last,
         gate: initialGate(last),
-        phaseState: initialPhaseState(),
+        phaseState: phaseStateAfter(points),
       });
       releaseBarometer ??= await acquireBarometer();
     } else if (running) {

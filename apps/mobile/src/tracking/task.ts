@@ -3,10 +3,10 @@
  * route modules load lazily and never in a headless relaunch, so defining the task in a layout
  * would leave the OS's queued locations with no handler.
  */
-import { annotatePhases, gateFixes, initialGate, toTrackPoint, type RawLocation } from '@planar/flight-engine';
+import { annotatePhases, gateFixes, initialGate, phaseStateAfter, toTrackPoint, type RawLocation } from '@planar/flight-engine';
 import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { appendPoints, findOpenTrack, lastPoint } from '@/db/tracks';
+import { appendPoints, findOpenTrack, loadPoints } from '@/db/tracks';
 import { pushPoints, useTracking } from './store';
 
 export const LOCATION_TASK = 'planar-flight-tracking';
@@ -14,21 +14,37 @@ export const LOCATION_TASK = 'planar-flight-tracking';
 /** Pressure readings older than this are not attached to a fix. */
 const PRESSURE_MAX_AGE_MS = 10_000;
 
-async function currentTrackId(): Promise<string | null> {
-  const id = useTracking.getState().trackId;
-  if (id) return id;
-  // Headless relaunch: memory is empty, recover the open track from the database.
+/**
+ * Set once this process has stopped a recording: from then on a batch arriving without a track
+ * in memory is a straggler of that recording, not a headless relaunch to recover.
+ */
+let stoppedHere = false;
+export const markTrackingStopped = () => {
+  stoppedHere = true;
+};
+
+async function recoverOpenTrack(): Promise<string | null> {
+  // Headless relaunch: memory is empty, recover the open track and its state from the database.
   const open = await findOpenTrack();
-  if (open) {
-    const last = await lastPoint(open.id);
-    useTracking.setState({ trackId: open.id, status: 'tracking', last, gate: initialGate(last) });
-  }
-  return open?.id ?? null;
+  if (!open) return null;
+  const points = await loadPoints(open.id);
+  const last = points[points.length - 1] ?? null;
+  useTracking.setState({
+    trackId: open.id,
+    status: 'tracking',
+    mode: 'gnss',
+    flightId: open.flight_id,
+    last,
+    gate: initialGate(last),
+    phaseState: phaseStateAfter(points),
+  });
+  return open.id;
 }
 
-async function processBatch(locations: readonly RawLocation[], simulated: boolean): Promise<void> {
-  const trackId = await currentTrackId();
-  if (!trackId) return;
+async function processBatch(locations: readonly RawLocation[], simulated: boolean, trackIdAtCall: string | null): Promise<void> {
+  // A simulated batch belongs to the simulation that produced it, never to a recovered track.
+  const trackId = trackIdAtCall ?? useTracking.getState().trackId ?? (simulated || stoppedHere ? null : await recoverOpenTrack());
+  if (!trackId || (simulated && useTracking.getState().trackId !== trackId)) return;
   const state = useTracking.getState();
   // The real barometer says nothing about a simulated flight.
   const pressure =
@@ -55,7 +71,8 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
  */
 let queue: Promise<void> = Promise.resolve();
 export function handleLocations(locations: readonly RawLocation[], options: { simulated?: boolean } = {}): Promise<void> {
-  const run = queue.then(() => processBatch(locations, options.simulated ?? false));
+  const trackId = useTracking.getState().trackId;
+  const run = queue.then(() => processBatch(locations, options.simulated ?? false, trackId));
   queue = run.catch(() => undefined);
   return run;
 }
@@ -73,3 +90,6 @@ TaskManager.defineTask<{ locations: LocationObject[] }>(LOCATION_TASK, async ({ 
     }
   }
 });
+
+/** Resolves once every batch received so far has been written. */
+export const drainLocations = (): Promise<void> => queue;
