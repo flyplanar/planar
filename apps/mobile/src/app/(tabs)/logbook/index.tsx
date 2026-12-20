@@ -1,16 +1,18 @@
 import { convertAltitude, formatDuration } from '@planar/shared';
-import { earthLaps, moonProgress, totals } from '@planar/stats';
+import { computeBadges, earthLaps, moonProgress, totals, yearRecap, yearsWithFlights } from '@planar/stats';
 import { Link, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, EmptyState } from '@/components/ui';
-import { loadLogbook, type LogbookEntry } from '@/logbook/summaries';
+import { loadLogbook, toLoggedFlight, type LogbookEntry } from '@/logbook/summaries';
 import { useSettings } from '@/settings/store';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+
+const computeBadgesCount = computeBadges([]).length;
 
 export default function LogbookScreen() {
   const { t, i18n } = useTranslation();
@@ -28,8 +30,14 @@ export default function LogbookScreen() {
     }, []),
   );
 
-  const real = entries?.filter((e) => !e.simulated) ?? [];
+  const real = useMemo(() => entries?.filter((e) => !e.simulated) ?? [], [entries]);
   const sum = totals(real.map((e) => e.stats));
+  const logged = useMemo(() => real.map(toLoggedFlight), [real]);
+  const years = useMemo(() => yearsWithFlights(logged), [logged]);
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
+  const year = pickedYear !== null && years.includes(pickedYear) ? pickedYear : (years[0] ?? null);
+  const recap = useMemo(() => (year === null ? null : yearRecap(logged, year)), [logged, year]);
+  const earnedBadges = useMemo(() => computeBadges(logged).filter((b) => b.earnedAt !== null).length, [logged]);
   const pct = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 2 });
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -57,6 +65,64 @@ export default function LogbookScreen() {
             />
           </View>
         </Card>
+      ) : null}
+      {recap ? (
+        <Card style={styles.card}>
+          <View style={styles.row}>
+            <AppText variant="headline" accessibilityRole="header" style={styles.flex}>
+              {t('logbook.recap', { year: recap.year })}
+            </AppText>
+            {years.length > 1
+              ? years.slice(0, 4).map((y) => (
+                  <Pressable
+                    key={y}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: y === recap.year }}
+                    onPress={() => setPickedYear(y)}
+                    hitSlop={6}
+                  >
+                    <AppText variant="caption" style={{ color: y === recap.year ? colors.accent : colors.textMuted }}>
+                      {y}
+                    </AppText>
+                  </Pressable>
+                ))
+              : null}
+          </View>
+          <View style={statGrid}>
+            <Stat label={t('logbook.recapFlights')} value={nf.format(recap.flights)} />
+            <Stat label={t('logbook.distance')} value={formatKm(recap.distanceM, i18n.language)} />
+            <Stat label={t('logbook.airborne')} value={formatDuration(recap.airborneS / 60)} />
+            <Stat label={t('logbook.recapAirports')} value={nf.format(recap.airports)} />
+            <Stat label={t('logbook.recapTopRoute')} value={recap.topRoute ? `${recap.topRoute.route} ×${recap.topRoute.count}` : '—'} />
+            <Stat
+              label={t('logbook.recapLongest')}
+              value={
+                recap.longest
+                  ? `${recap.longest.from && recap.longest.to ? `${recap.longest.from}–${recap.longest.to} · ` : ''}${formatKm(recap.longest.distanceM, i18n.language)}`
+                  : '—'
+              }
+            />
+          </View>
+          {recap.badges.length ? (
+            <AppText variant="callout" muted>
+              {t('logbook.recapBadges', { list: recap.badges.map((id) => `${t(`badges.items.${id}.emoji`)} ${t(`badges.items.${id}.title`)}`).join(', ') })}
+            </AppText>
+          ) : null}
+        </Card>
+      ) : null}
+      {real.length ? (
+        <Link href="/logbook/badges" asChild>
+          <Pressable accessibilityRole="button">
+            {({ pressed }) => (
+              <Card style={[styles.card, styles.row, pressed && { opacity: 0.7 }]}>
+                <AppText variant="headline" style={styles.flex}>
+                  {t('badges.title')}
+                </AppText>
+                <AppText muted>{t('badges.count', { earned: earnedBadges, total: computeBadgesCount })}</AppText>
+              </Card>
+            )}
+          </Pressable>
+        </Link>
       ) : null}
       {entries?.map((e) => (
         <Link key={e.id} href={{ pathname: '/logbook/track/[id]', params: { id: e.id } }} asChild>
