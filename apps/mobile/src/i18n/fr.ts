@@ -108,6 +108,8 @@ export const fr: Translations = {
     dilationValue: '{{sign}}{{ns}} ns',
     dilationHow: 'Relativités restreinte et générale réunies : la vitesse ralentit ton horloge, l’altitude l’accélère. En croisière, l’altitude l’emporte : tu as vieilli un tout petit peu plus qu’au sol.',
     simulated: 'Simulation',
+    exportGpx: 'Exporter en GPX',
+    exportCsv: 'Exporter en CSV',
     unknownRoute: 'Vol sans trajet',
     delete: 'Supprimer la trace',
     deleteConfirm: 'Supprimer cette trace ? C’est définitif.',

@@ -106,6 +106,8 @@ export const en = {
     dilationValue: '{{sign}}{{ns}} ns',
     dilationHow: 'Special and general relativity together: speed slows your clock, altitude speeds it up. At cruise, altitude wins: you aged a little more than on the ground.',
     simulated: 'Simulation',
+    exportGpx: 'Export GPX',
+    exportCsv: 'Export CSV',
     unknownRoute: 'Flight without route',
     delete: 'Delete track',
     deleteConfirm: 'Delete this track? This cannot be undone.',

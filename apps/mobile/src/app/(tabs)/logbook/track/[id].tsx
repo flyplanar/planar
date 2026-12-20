@@ -8,6 +8,7 @@ import { formatKm } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { deleteTrack, getLoggedTrack, loadPoints, type LoggedTrack } from '@/db/tracks';
+import { shareTrack } from '@/logbook/export';
 import { summaryOf } from '@/logbook/summaries';
 import { pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
@@ -99,6 +100,10 @@ export default function TrackScreen() {
             {t('logbook.dilationHow')}
           </AppText>
         </Card>
+        <View style={styles.exports}>
+          <PrimaryButton style={styles.flex} label={t('logbook.exportGpx')} onPress={() => void shareTrack(data.points, title, 'gpx')} />
+          <PrimaryButton style={styles.flex} label={t('logbook.exportCsv')} onPress={() => void shareTrack(data.points, title, 'csv')} />
+        </View>
         <PrimaryButton label={t('logbook.delete')} tone="danger" onPress={confirmDelete} />
       </ScrollView>
     </>
@@ -111,4 +116,6 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   map: { height: 260, borderRadius: radius.md, overflow: 'hidden' },
   card: { gap: spacing.sm },
+  exports: { flexDirection: 'row', gap: spacing.md },
+  flex: { flex: 1 },
 });
