@@ -71,7 +71,8 @@
       "expo-asset",
       "@maplibre/maplibre-react-native",
       "expo-sharing",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

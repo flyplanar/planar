@@ -1,9 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { formatMegabytes } from '@/components/format';
 import { AppText, Card } from '@/components/ui';
+import { syncBackgroundPrepare } from '@/packs/background';
 import { deletePack, getManifest, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
 import { dataBaseUrl } from '@/packs/remote';
 import { useSettings } from '@/settings/store';
@@ -22,7 +23,7 @@ function TextButton({ label, onPress, tone }: { label: string; onPress: () => vo
 export default function PacksScreen() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
-  const { dataBaseUrl: customUrl, setDataBaseUrl } = useSettings();
+  const { dataBaseUrl: customUrl, setDataBaseUrl, autoPrepare, setAutoPrepare, wifiOnly, setWifiOnly } = useSettings();
   const [packs, setPacks] = useState<PackListItem[] | null>(null);
   const [url, setUrl] = useState(customUrl ?? '');
   const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
@@ -52,6 +53,18 @@ export default function PacksScreen() {
   const total = packs?.reduce((s, p) => s + p.bytes, 0) ?? 0;
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Card style={styles.source}>
+        <ToggleRow
+          label={t('settings.autoPrepare')}
+          hint={t('settings.autoPrepareHint')}
+          value={autoPrepare}
+          onChange={(on) => {
+            setAutoPrepare(on);
+            void syncBackgroundPrepare(on);
+          }}
+        />
+        {autoPrepare ? <ToggleRow label={t('settings.wifiOnly')} value={wifiOnly} onChange={setWifiOnly} /> : null}
+      </Card>
       <AppText variant="headline">{t('settings.packsTotal', { size: mb(total) })}</AppText>
       {packs && !packs.length ? <AppText muted>{t('settings.packsEmpty')}</AppText> : null}
       {packs?.map((p) => (
@@ -130,4 +143,25 @@ const styles = StyleSheet.create({
   input: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 15 },
   actions: { flexDirection: 'row', gap: spacing.lg },
   textButton: { paddingVertical: spacing.xs, minHeight: 44, justifyContent: 'center' },
+});
+
+function ToggleRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={toggle.row}>
+      <View style={toggle.text}>
+        <AppText>{label}</AppText>
+        {hint ? (
+          <AppText variant="caption" muted>
+            {hint}
+          </AppText>
+        ) : null}
+      </View>
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
+    </View>
+  );
+}
+
+const toggle = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  text: { flex: 1, gap: 2 },
 });

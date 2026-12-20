@@ -1,0 +1,54 @@
+/**
+ * One entry point to prepare a flight's offline maps, shared by the flight screen, the
+ * automatic preparation after adding a flight and the background task. Concurrent calls for the
+ * same flight join the running one.
+ */
+import * as Network from 'expo-network';
+import { type FlightRow } from '@/db/flights';
+import { syncReminders } from '@/notifications/reminders';
+import { useSettings } from '@/settings/store';
+import { prepareFlight, type PackStatus } from './manager';
+import { setPrepare } from './store';
+
+const running = new Map<string, Promise<PackStatus>>();
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function runPrepare(flight: FlightRow): Promise<PackStatus> {
+  const current = running.get(flight.id);
+  if (current) return current;
+  const job = (async () => {
+    setPrepare(flight.id, { phase: 'running', step: null, done: 0, total: 0, error: null, warnings: [] });
+    try {
+      const status = await prepareFlight(flight, (step, done, total) => setPrepare(flight.id, { step, done, total }));
+      setPrepare(flight.id, { phase: 'idle', step: null, warnings: status.warnings ?? [] });
+      void syncReminders();
+      return status;
+    } catch (e) {
+      setPrepare(flight.id, { phase: 'error', error: message(e) });
+      throw e;
+    } finally {
+      running.delete(flight.id);
+    }
+  })();
+  running.set(flight.id, job);
+  return job;
+}
+
+/** Whether automatic downloads may run now (setting on, connected, unmetered if required). */
+export async function mayAutoDownload(): Promise<boolean> {
+  const { autoPrepare, wifiOnly } = useSettings.getState();
+  if (!autoPrepare) return false;
+  const net = await Network.getNetworkStateAsync();
+  if (!net.isConnected || net.isInternetReachable === false) return false;
+  if (!wifiOnly) return true;
+  return net.type === Network.NetworkStateType.WIFI || net.type === Network.NetworkStateType.ETHERNET;
+}
+
+/** Prepare a newly added flight in the background of the UI when allowed. Never throws. */
+export async function autoPrepare(flight: FlightRow): Promise<void> {
+  try {
+    if (await mayAutoDownload()) await runPrepare(flight);
+  } catch {
+    // The state is in the packs store; the background task will retry.
+  }
+}
