@@ -61,8 +61,9 @@ export default function AddFlightScreen() {
     setDate(leg.date);
     setSeat(leg.seat ?? '');
     const [dep, arr] = await Promise.all([getAirportByIata(leg.from), getAirportByIata(leg.to)]);
-    if (dep) setDeparture(dep);
-    if (arr) setArrival(arr);
+    // Clear a stale selection too: a missing airport must be picked again before saving.
+    setDeparture(dep);
+    setArrival(arr);
     setPassNote(
       dep && arr
         ? t('scan.applied', { from: leg.from, to: leg.to })
@@ -70,14 +71,29 @@ export default function AddFlightScreen() {
     );
   };
 
+  // Android alerts show at most three buttons: two legs per page, then "more" or cancel.
+  const chooseLeg = (legs: BoardingPassLeg[], from: number) => {
+    const perPage = Platform.OS === 'android' ? 2 : legs.length;
+    const page = legs.slice(from, from + perPage);
+    const more = from + perPage < legs.length;
+    Alert.alert(
+      t('scan.chooseLeg'),
+      undefined,
+      [
+        ...page.map((leg) => ({ text: `${leg.from} → ${leg.to} · ${leg.carrier} ${leg.flightNumber}`, onPress: () => void applyLeg(leg) })),
+        more
+          ? { text: t('scan.moreLegs'), onPress: () => chooseLeg(legs, from + perPage) }
+          : { text: t('scan.cancel'), style: 'cancel' as const },
+      ],
+      { cancelable: true },
+    );
+  };
+
   const applyPass = (text: string) => {
     try {
       const pass = parseBoardingPass(text);
       if (pass.legs.length === 1) return void applyLeg(pass.legs[0]!);
-      Alert.alert(t('scan.chooseLeg'), undefined, [
-        ...pass.legs.map((leg) => ({ text: `${leg.from} → ${leg.to} · ${leg.carrier} ${leg.flightNumber}`, onPress: () => void applyLeg(leg) })),
-        { text: t('scan.cancel'), style: 'cancel' as const },
-      ]);
+      chooseLeg(pass.legs, 0);
     } catch (e) {
       setPassNote(e instanceof BcbpError ? t('scan.unreadable') : String(e));
     }
@@ -112,18 +128,16 @@ export default function AddFlightScreen() {
   const sameAirport = departure && arrival && departure.id === arrival.id ? t('flights.sameAirport') : null;
   const canSave = !!departure && !!arrival && !numberError && !dateError && !sameAirport && !saving;
 
-  // The number at the time a lookup answers, to drop answers for a number since edited.
-  const numberRef = useRef(number);
-  useEffect(() => {
-    numberRef.current = number;
-  }, [number]);
+  // Each lookup gets a number; editing the flight number or a newer lookup makes older answers stale.
+  const lookupSeq = useRef(0);
 
   const fillRoute = async () => {
     const asked = number;
+    const id = ++lookupSeq.current;
     setLookup({ busy: true, note: null });
     try {
       const found = await findRoute(asked);
-      if (numberRef.current !== asked) return setLookup({ busy: false, note: null });
+      if (id !== lookupSeq.current) return;
       if (!found) return setLookup({ busy: false, note: t('flights.routeNotFound') });
       if (found.departure) setDeparture(found.departure);
       if (found.arrival) setArrival(found.arrival);
@@ -135,6 +149,7 @@ export default function AddFlightScreen() {
           : t('flights.routeFound', { airline: found.route.airline?.name ?? found.route.callsign }),
       });
     } catch (e) {
+      if (id !== lookupSeq.current) return;
       setLookup({ busy: false, note: t('flights.routeError', { message: e instanceof Error ? e.message : String(e) }) });
     }
   };
@@ -187,6 +202,7 @@ export default function AddFlightScreen() {
           value={number}
           onChangeText={(v) => {
             setNumber(v);
+            lookupSeq.current++;
             setLookup({ busy: false, note: null });
           }}
           placeholder={t('flights.flightNumberPlaceholder')}

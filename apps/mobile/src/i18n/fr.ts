@@ -121,6 +121,7 @@ export const fr: Translations = {
     openSettings: 'Ouvrir les Réglages',
     applied: 'Rempli depuis la carte d’embarquement ({{from}} → {{to}}). Vérifie la date et le siège.',
     appliedMissing: 'Rempli depuis la carte d’embarquement, mais {{codes}} n’est pas dans la base hors ligne : choisis-le ci-dessous.',
+    moreLegs: 'Autres vols…',
     chooseLeg: 'Cette carte d’embarquement contient plusieurs vols : lequel ?',
     cancel: 'Annuler',
     unreadable: 'Ce code-barres n’est pas une carte d’embarquement lisible par Planar.',

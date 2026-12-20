@@ -87,10 +87,12 @@ let worldJob: { tag: string; promise: Promise<void>; listeners: Set<Progress> } 
 function ensureWorldPackShared(manifest: DataManifest, onProgress: Progress): Promise<void> {
   if (!worldJob || worldJob.tag !== manifest.tag) {
     const listeners = new Set<Progress>();
+    // A job for another release may still be writing the temporary file: run after it.
+    const previous = worldJob?.promise.catch(() => undefined) ?? Promise.resolve();
     const job = {
       tag: manifest.tag,
       listeners,
-      promise: ensureWorldPack(manifest, (...a) => listeners.forEach((l) => l(...a))).finally(() => {
+      promise: previous.then(() => ensureWorldPack(manifest, (...a) => listeners.forEach((l) => l(...a)))).finally(() => {
         if (worldJob === job) worldJob = null;
       }),
     };

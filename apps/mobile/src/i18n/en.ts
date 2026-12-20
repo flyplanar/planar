@@ -119,6 +119,7 @@ export const en = {
     openSettings: 'Open Settings',
     applied: 'Filled in from the boarding pass ({{from}} → {{to}}). Check the date and the seat.',
     appliedMissing: 'Filled in from the boarding pass, but {{codes}} is not in the offline database: pick it below.',
+    moreLegs: 'Other flights…',
     chooseLeg: 'This boarding pass has several flights: which one?',
     cancel: 'Cancel',
     unreadable: 'This barcode is not a boarding pass that Planar can read.',

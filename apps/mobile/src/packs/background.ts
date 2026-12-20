@@ -8,6 +8,7 @@ import { localDateString } from '@planar/shared';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { listFlights } from '@/db/flights';
+import { syncReminders } from '@/notifications/reminders';
 import { flightPackStatus } from './manager';
 import { mayAutoDownload, runPrepare } from './run';
 
@@ -23,13 +24,19 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
     const horizon = localDateString(new Date(today.getTime() + HORIZON_DAYS * 86_400_000));
     const { upcoming } = await listFlights(localDateString(today));
     let done = 0;
+    let failed = false;
     for (const f of upcoming) {
       if (f.departure_date > horizon || done >= MAX_PER_RUN) break;
       if ((await flightPackStatus(f.id)).ready) continue;
-      await runPrepare(f);
       done++;
+      // One flight failing must not keep the next ones from being prepared.
+      await runPrepare(f).catch(() => {
+        failed = true;
+      });
     }
-    return BackgroundTask.BackgroundTaskResult.Success;
+    // Reminder texts depend on readiness; finish updating them before the OS ends the task.
+    if (done) await syncReminders();
+    return failed ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;
   }
