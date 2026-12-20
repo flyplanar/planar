@@ -4,6 +4,8 @@ import * as Notifications from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { syncReminders } from '@/notifications/reminders';
+import { syncBackgroundPrepare } from '@/packs/background';
+import { useSettings } from '@/settings/store';
 import { restoreTracking } from '@/tracking/controller';
 import { useTheme } from '@/theme/use-theme';
 
@@ -13,6 +15,7 @@ export default function RootLayout() {
   useEffect(() => {
     void restoreTracking();
     void syncReminders();
+    void syncBackgroundPrepare(useSettings.getState().autoPrepare);
   }, []);
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;

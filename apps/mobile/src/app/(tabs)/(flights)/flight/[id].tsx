@@ -10,27 +10,14 @@ import { getFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
+import { deleteFlightAndPacks, estimateFlight, flightPackStatus, routeOf, type PackStatus } from '@/packs/manager';
+import { runPrepare } from '@/packs/run';
 import { syncReminders } from '@/notifications/reminders';
-import { deleteFlightAndPacks, estimateFlight, flightPackStatus, prepareFlight, routeOf, type PackStatus } from '@/packs/manager';
-import { prepareStateOf, setPrepare, usePrepareState } from '@/packs/store';
+import { usePrepareState } from '@/packs/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Start (or join) the download for a flight; progress lives in the packs store. */
-async function runPrepare(flight: FlightRow, onDone: (s: PackStatus) => void): Promise<void> {
-  if (prepareStateOf(flight.id).phase === 'running') return;
-  setPrepare(flight.id, { phase: 'running', step: null, done: 0, total: 0, error: null, warnings: [] });
-  try {
-    const status = await prepareFlight(flight, (step, done, total) => setPrepare(flight.id, { step, done, total }));
-    setPrepare(flight.id, { phase: 'idle', step: null, warnings: status.warnings ?? [] });
-    onDone(status);
-    void syncReminders();
-  } catch (e) {
-    setPrepare(flight.id, { phase: 'error', error: message(e) });
-  }
-}
 
 function RouteMap({ flight }: { flight: FlightRow }) {
   const { colors } = useTheme();
@@ -168,7 +155,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                       ? t('flights.prepare', { size: mb(estimate.bytes) })
                       : t('flights.prepareUnknown')
                 }
-                onPress={() => void runPrepare(flight, setStatus)}
+                onPress={() => void runPrepare(flight).then(setStatus, () => undefined)}
               />
               <AppText variant="caption" muted>
                 {t('flights.wifiHint', { max: mb(PACK_LIMIT_BYTES) })}

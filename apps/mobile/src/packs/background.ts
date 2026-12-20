@@ -1,0 +1,48 @@
+/**
+ * Background retry of offline map downloads (expo-background-task: BGTaskScheduler on iOS,
+ * WorkManager on Android). The system decides when it runs (often at night, on Wi-Fi and
+ * charging on iOS); each run prepares the soonest upcoming flights that are not ready.
+ * Must be imported from the entry file so the task exists on a headless launch.
+ */
+import { localDateString } from '@planar/shared';
+import * as BackgroundTask from 'expo-background-task';
+import * as TaskManager from 'expo-task-manager';
+import { listFlights } from '@/db/flights';
+import { flightPackStatus } from './manager';
+import { mayAutoDownload, runPrepare } from './run';
+
+export const PREPARE_TASK = 'planar-prepare-packs';
+/** Only flights departing within this many days are prepared in the background. */
+const HORIZON_DAYS = 14;
+const MAX_PER_RUN = 2;
+
+TaskManager.defineTask(PREPARE_TASK, async () => {
+  try {
+    if (!(await mayAutoDownload())) return BackgroundTask.BackgroundTaskResult.Success;
+    const today = new Date();
+    const horizon = localDateString(new Date(today.getTime() + HORIZON_DAYS * 86_400_000));
+    const { upcoming } = await listFlights(localDateString(today));
+    let done = 0;
+    for (const f of upcoming) {
+      if (f.departure_date > horizon || done >= MAX_PER_RUN) break;
+      if ((await flightPackStatus(f.id)).ready) continue;
+      await runPrepare(f);
+      done++;
+    }
+    return BackgroundTask.BackgroundTaskResult.Success;
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
+});
+
+/** Register (or unregister) the task according to the setting. Never throws. */
+export async function syncBackgroundPrepare(enabled: boolean): Promise<void> {
+  try {
+    if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
+    const registered = await TaskManager.isTaskRegisteredAsync(PREPARE_TASK);
+    if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
+    if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
+  } catch (e) {
+    console.warn('syncBackgroundPrepare failed', e);
+  }
+}

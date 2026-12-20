@@ -49,6 +49,9 @@ export const fr: Translations = {
     airportWarning: 'Plan d’aéroport indisponible pour l’instant ({{list}}). La carte fonctionne sans.',
     retry: 'Réessayer',
     unavailable: 'Les cartes hors ligne sont injoignables pour l’instant ({{message}}). Vérifie la connexion ou la source de données dans les Réglages.',
+    autoPrepare: 'Télécharger les cartes automatiquement',
+    autoPrepareHint: 'Dès l’ajout d’un vol, puis en arrière-plan quand le système le permet (souvent la nuit sur iOS).',
+    wifiOnly: 'En Wi-Fi uniquement',
     worldPack: 'Carte du monde (zoom 0–6)',
     corridorPack: 'Corridor du trajet',
     packLevel: {
