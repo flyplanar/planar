@@ -3,3 +3,4 @@ export * from './geo.ts';
 export * from './units.ts';
 export * from './data.ts';
 export * from './flight-time.ts';
+export * from './osm.ts';
