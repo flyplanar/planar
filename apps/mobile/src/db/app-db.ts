@@ -64,6 +64,10 @@ export const MIGRATIONS: readonly string[] = [
      created_at INTEGER NOT NULL
    );
    CREATE INDEX packs_by_flight ON packs (flight_id);`,
+  // v3 (J5): cached summary of an ended track (JSON of @planar/stats TrackSummary), and whether
+  // it came from the simulator.
+  `ALTER TABLE tracks ADD COLUMN summary TEXT;
+   ALTER TABLE tracks ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {

@@ -1,0 +1,114 @@
+import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
+import { convertAltitude, convertSpeed, formatDuration, type TrackPoint } from '@planar/shared';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { formatKm } from '@/components/format';
+import { Stat, statGrid } from '@/components/stat';
+import { AppText, Card, PrimaryButton } from '@/components/ui';
+import { deleteTrack, getLoggedTrack, loadPoints, type LoggedTrack } from '@/db/tracks';
+import { summaryOf } from '@/logbook/summaries';
+import { pathBounds, routeGeoJSON } from '@/map/route';
+import { useBasemap } from '@/map/use-basemap';
+import { useSettings } from '@/settings/store';
+import { radius, spacing } from '@/theme/tokens';
+import { useTheme } from '@/theme/use-theme';
+import type { TrackSummary } from '@planar/stats';
+
+export default function TrackScreen() {
+  const { t, i18n } = useTranslation();
+  const { colors } = useTheme();
+  const { speedUnit, altitudeUnit } = useSettings();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { style } = useBasemap();
+  const [data, setData] = useState<{ track: LoggedTrack; points: TrackPoint[]; stats: TrackSummary } | null | undefined>(undefined);
+
+  useEffect(() => {
+    void (async () => {
+      const track = await getLoggedTrack(id);
+      if (!track) return setData(null);
+      const [points, stats] = await Promise.all([loadPoints(id), summaryOf(track)]);
+      setData({ track, points, stats });
+    })();
+  }, [id]);
+
+  const line = useMemo(() => (data && data.points.length > 1 ? routeGeoJSON(data.points) : null), [data]);
+  const bounds = useMemo(() => (data && data.points.length > 1 ? pathBounds(data.points) : null), [data]);
+
+  if (data === undefined) return <ActivityIndicator style={styles.fill} />;
+  if (data === null) {
+    return (
+      <View style={[styles.fill, styles.center]}>
+        <AppText>{t('logbook.notFound')}</AppText>
+      </View>
+    );
+  }
+  const { track, stats } = data;
+  const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
+  const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
+  const confirmDelete = () =>
+    Alert.alert(t('logbook.deleteConfirm'), undefined, [
+      { text: t('logbook.cancel'), style: 'cancel' },
+      { text: t('logbook.delete'), style: 'destructive', onPress: () => void deleteTrack(track.id).then(() => router.back()) },
+    ]);
+
+  return (
+    <>
+      <Stack.Screen options={{ title }} />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+        {style && line && bounds ? (
+          <View style={styles.map} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
+              <Camera initialViewState={{ bounds, padding: { top: 30, right: 30, bottom: 30, left: 30 } }} />
+              <GeoJSONSource id="track" data={line}>
+                <Layer
+                  id="track-line"
+                  type="line"
+                  layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                  paint={{ 'line-color': track.simulated ? colors.estimated : colors.accent, 'line-width': 3 }}
+                />
+              </GeoJSONSource>
+            </Map>
+          </View>
+        ) : null}
+        <Card style={styles.card}>
+          <View style={statGrid}>
+            <Stat label={t('logbook.distance')} value={formatKm(stats.distanceM, i18n.language)} />
+            <Stat label={t('logbook.airborne')} value={formatDuration(stats.airborneS / 60)} />
+            <Stat
+              label={t('logbook.maxAltitude')}
+              value={stats.maxAltitudeM === null ? '—' : `${nf.format(convertAltitude(stats.maxAltitudeM, altitudeUnit))} ${t(`units.${altitudeUnit}`)}`}
+            />
+            <Stat
+              label={t('logbook.maxSpeed')}
+              value={stats.maxGroundSpeedMps === null ? '—' : `${nf.format(convertSpeed(stats.maxGroundSpeedMps, speedUnit))} ${t(`units.${speedUnit}`)}`}
+            />
+            <Stat label={t('logbook.duration')} value={formatDuration(stats.durationS / 60)} />
+            <Stat label={t('logbook.points')} value={nf.format(stats.points)} />
+          </View>
+        </Card>
+        <Card style={styles.card}>
+          <AppText variant="caption" muted>
+            {t('logbook.dilation')}
+          </AppText>
+          <AppText variant="headline">
+            {t('logbook.dilationValue', { sign: stats.timeDilationS >= 0 ? '+' : '−', ns: nf.format(Math.abs(stats.timeDilationS) * 1e9) })}
+          </AppText>
+          <AppText variant="callout" muted>
+            {t('logbook.dilationHow')}
+          </AppText>
+        </Card>
+        <PrimaryButton label={t('logbook.delete')} tone="danger" onPress={confirmDelete} />
+      </ScrollView>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  content: { padding: spacing.lg, gap: spacing.md },
+  map: { height: 260, borderRadius: radius.md, overflow: 'hidden' },
+  card: { gap: spacing.sm },
+});
