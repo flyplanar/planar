@@ -36,3 +36,11 @@ test('great circle path bulges north on a transatlantic route', () => {
   const maxLat = Math.max(...path.map((p) => p.lat));
   assert.ok(maxLat > 51, `max lat ${maxLat}`);
 });
+
+test('greatCirclePath stays continuous across the antimeridian (HND → SFO)', () => {
+  const path = greatCirclePath({ lat: 35.55, lon: 139.78 }, { lat: 37.62, lon: -122.38 }, 64);
+  for (let i = 1; i < path.length; i++) {
+    assert.ok(Math.abs(path[i]!.lon - path[i - 1]!.lon) < 10, `jump at ${i}`);
+  }
+  assert.ok(Math.abs(path[path.length - 1]!.lon - (360 - 122.38)) < 1e-6);
+});

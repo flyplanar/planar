@@ -46,10 +46,32 @@ export function interpolateGreatCircle(a: LatLon, b: LatLon, f: number): LatLon 
   };
 }
 
-/** Great-circle polyline with `segments` + 1 points (endpoints included). */
+/**
+ * Shift longitudes by ±360° so consecutive points never jump more than 180°. A line crossing the
+ * antimeridian then continues past ±180 (e.g. 179 → 181) and MapLibre draws it across the date
+ * line instead of across the whole map.
+ */
+export function unwrapLongitudes<T extends LatLon>(points: readonly T[]): T[] {
+  let offset = 0;
+  let prev: number | undefined;
+  return points.map((p) => {
+    if (prev !== undefined) {
+      const d = p.lon + offset - prev;
+      if (d > 180) offset -= 360;
+      else if (d < -180) offset += 360;
+    }
+    prev = p.lon + offset;
+    return offset === 0 ? p : { ...p, lon: p.lon + offset };
+  });
+}
+
+/**
+ * Great-circle polyline with `segments` + 1 points (endpoints included). Longitudes are
+ * continuous (see {@link unwrapLongitudes}) and may leave [-180, 180] on transpacific routes.
+ */
 export function greatCirclePath(a: LatLon, b: LatLon, segments = 64): LatLon[] {
   const n = Math.max(1, Math.floor(segments));
-  return Array.from({ length: n + 1 }, (_, i) => interpolateGreatCircle(a, b, i / n));
+  return unwrapLongitudes(Array.from({ length: n + 1 }, (_, i) => interpolateGreatCircle(a, b, i / n)));
 }
 
 /** Point reached from `p` after `distanceM` metres on initial bearing `bearingDeg` (great circle). */
