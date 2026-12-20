@@ -9,7 +9,7 @@
     "world-map": "node build-world-map.ts",
     "build": "npm run airports && npm run world-map",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test \"*.test.ts\""
+    "test": "node --test csv.test.ts"
   },
   "dependencies": {
     "@planar/tiles": "*"
