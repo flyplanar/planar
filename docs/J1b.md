@@ -43,8 +43,33 @@ Pour changer d'hébergeur, deux modifications suffisent :
 
 Le hook `eas-build-post-install` de l'app lance `tools/data/fetch-app-data.ts`. Ce script télécharge les fichiers `app` du dernier manifeste et vérifie leur taille et leur SHA-256. Si aucune release n'est accessible, il régénère les données depuis les sources (`npm run data`), ce qui est plus lent.
 
-## Reste à faire dans J1b
+## Premier lancement (2026-12-20)
 
-- **Couche aéroports OSM** (pistes, taxiways, aires de stationnement, terminaux, portes) : via Overpass, ou en réutilisant le fichier ODbL d'AirTrail.
+Le workflow a réussi en **3 min 23**. L'empreinte SHA-256 épinglée de `go-pmtiles` 1.31.2 est confirmée. Release `data-20261220` :
+
+| Fichier | Taille |
+|---|---|
+| `world-z6.pmtiles` | 45,2 Mo |
+| `world-z9.pmtiles` | 1,60 Go |
+| `world-z10-west.pmtiles` | 0,80 Go |
+| `world-z10-east.pmtiles` | 1,45 Go |
+| données de l'app | 18,6 Mo |
+
+## Plans d'aéroport (OSM)
+
+Au lieu d'une couche mondiale générée par la CI, l'app interroge **Overpass** quand on prépare un vol : une requête par aéroport, de départ et d'arrivée. Elle récupère tous les objets `aeroway` (piste, taxiway, taxilane, aire de stationnement, terminal, hangar, porte, poste de stationnement, point d'attente) dans un rayon de 5 km, et les garde en GeoJSON.
+
+- Exemple, Nice : 173 Kio.
+- Le plan est partagé entre les vols et rafraîchi chaque mois.
+- Il est facultatif : en cas d'échec, l'app affiche un avertissement et le vol reste prêt.
+- Il est dessiné à partir du zoom 11.
+
+Pourquoi ce choix :
+- c'est gratuit pour la CI ;
+- c'est raisonnable pour l'instance publique Overpass, avec deux petites requêtes par vol à l'initiative de l'utilisateur ;
+- les données sont toujours à jour.
+
+## Reste à faire
+
 - **POI** (Natural Earth, GeoNames).
-- **Premier lancement réel du workflow** : mesurer les tailles et durées, et vérifier l'empreinte SHA-256 épinglée de `go-pmtiles` 1.31.2.
+- **Endpoint Overpass configurable**, et éventuellement un miroir sur l'instance auto-hébergée.
