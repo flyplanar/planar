@@ -1,6 +1,6 @@
 # Avancement
 
-> Mis à jour le 2026-12-20. Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
+> Mis à jour le 2026-12-20 (soir). Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
 
 | Jalon | État | Contenu livré |
 |---|---|---|
@@ -10,11 +10,24 @@
 | **J1c** Préparation | ✅ | Ajout manuel d'un vol, orthodromie, distance et durée estimée, packs hors ligne (monde + corridor extrait sur le téléphone, plafonné à 64 Mio, réduit automatiquement), « Prêt pour le vol ✅ », gestion des cartes et de la source des données. *Reste : relief (AGL)* |
 | **J1d** En vol | ✅ | Carte à 3 sources (monde, corridor, plans d'aéroport), route, distance restante, ETA, alerte hors route |
 | **J1e** Simulation | ✅ | Vol simulé le long de la route (×1, ×10, ×60) dans le vrai pipeline. *Reste : enregistreur brut et traces de test réelles* |
-| **J2** Moteur | 🟡 | Filtre GPS qui se recale tout seul, détection des phases, vitesse verticale, estime avec cercle d'incertitude. *Reste : EKF baro + GNSS, module natif `planar-sensors` (baromètre écran éteint sur Android), échantillonnage adaptatif* |
-| **J3** Vols à venir | ⏳ | Fournisseurs BYOK, scan de carte d'embarquement, instance Docker |
-| **J4** Notifications | ⏳ | Live Activity, widgets, push |
-| **J5** Carnet | 🟡 | Carnet des traces, stats classiques et ludiques (tour de la Terre, Lune, dilatation du temps), export GPX/CSV. *Reste : imports, badges, récap annuel* |
+| **J2** Moteur | 🟡 | Filtre GPS qui se recale tout seul, détection des phases (roulage, décollage, montée, croisière, descente, approche, atterrissage, parking ; y compris trace démarrée en vol et arrivée en altitude), vitesse verticale, estime avec cercle d'incertitude, reprise de l'état après redémarrage. *Reste : EKF baro + GNSS, module natif `planar-sensors` (baromètre écran éteint sur Android), échantillonnage adaptatif* |
+| **J3** Vols à venir | 🟡 | Trajet habituel depuis le numéro de vol (adsbdb, gratuit sans clé), scan de carte d'embarquement (caméra, image, pass Wallet `.pkpass`, format IATA BCBP), préparation automatique des cartes à l'ajout et en arrière-plan (option Wi-Fi uniquement). *Reste : fournisseurs BYOK (horaires et statut du jour), instance Docker* |
+| **J4** Notifications | 🟡 | Rappels locaux la veille (19 h) et le matin du vol (7 h), qui disent si les cartes sont prêtes ; un appui ouvre le vol. *Reste : Live Activity, widgets, push de changements (porte, retard)* |
+| **J5** Carnet | 🟡 | Carnet des traces, stats classiques et ludiques (tour de la Terre, Lune, dilatation du temps), export GPX/CSV, 15 badges datés avec progression, récap annuel (vols, distance, temps en l'air, aéroports, trajet favori, vol le plus long). *Reste : imports (GPX, autres apps), carte de toutes les traces* |
 | **J6** Finitions | ⏳ | — |
+
+## Revues de code
+
+Deux revues multi-agents avec vérification adverse de chaque point (décembre 2026). La première, sur J1b → J5, a confirmé 27 problèmes, tous corrigés. Les principaux :
+- détection des phases (atterrissage jamais vu à une arrivée plus haute que le départ, trace démarrée en vol) ;
+- courses à l'arrêt du suivi ;
+- téléchargement monde partagé entre vols ;
+- textes de réglages manquants ;
+- progression bloquée au-dessus des océans.
+
+## Modules natifs ajoutés depuis le dernier build de développement
+
+`expo-sharing`, `expo-notifications`, `expo-background-task`, `expo-network`, `expo-camera`, `expo-image-picker` : il faut un nouveau build (`eas build --profile development`).
 
 ## À vérifier sur appareil
 
