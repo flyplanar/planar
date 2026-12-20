@@ -3,3 +3,4 @@ export * from './sample.ts';
 export * from './route.ts';
 export * from './simulate.ts';
 export * from './phases.ts';
+export * from './dead-reckoning.ts';
