@@ -89,6 +89,18 @@ export async function searchAirports(input: string, limit = 20): Promise<Airport
   );
 }
 
+/** Airport by exact ICAO, OurAirports ident or IATA code, or null. */
+export async function getAirportByCode(code: string): Promise<AirportRow | null> {
+  const db = await getAirportsDb();
+  const c = code.trim().toUpperCase();
+  return db.getFirstAsync<AirportRow>(
+    `SELECT ${AIRPORT_COLUMNS} FROM airports a
+      WHERE a.icao = ?1 OR a.ident = ?1 OR a.iata = ?1
+      ORDER BY (a.icao = ?1) DESC, (a.ident = ?1) DESC LIMIT 1`,
+    [c],
+  );
+}
+
 export async function getAirportStats(): Promise<{ airports: number; runways: number }> {
   const db = await getAirportsDb();
   const row = await db.getFirstAsync<{ airports: number; runways: number }>(
