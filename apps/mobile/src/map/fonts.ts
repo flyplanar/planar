@@ -11,6 +11,8 @@ export const FONT_STACK_BY_NAME: Record<string, FontStackId> = {
   'Noto Sans Regular': 'noto-sans-regular',
   'Noto Sans Medium': 'noto-sans-medium',
   'Noto Sans Italic': 'noto-sans-italic',
+  // Not bundled (Devanagari script): fall back to the regular face so the label still renders.
+  'Noto Sans Devanagari Regular v1': 'noto-sans-regular',
 };
 
 export const GLYPH_FILES: { stack: FontStackId; range: string; asset: number }[] = [

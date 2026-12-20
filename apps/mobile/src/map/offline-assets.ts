@@ -1,6 +1,8 @@
 /**
  * MapLibre Native reads PMTiles and glyphs from absolute file:// URLs, so the bundled map
- * assets are copied once into the document directory (and again when their hash changes).
+ * assets are copied once into the cache directory (and again when their hash changes or the OS
+ * purged them). Not the document directory: these files can be recreated from the app bundle,
+ * so they must not be included in iCloud/device backups (Apple's data storage guidelines).
  */
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -13,7 +15,9 @@ export interface OfflineMap {
   glyphsUrl: string;
 }
 
-const MAP_DIR = () => new Directory(Paths.document, 'map');
+const MAP_DIR = () => new Directory(Paths.cache, 'map');
+/** Location used by early development builds. */
+const LEGACY_MAP_DIR = () => new Directory(Paths.document, 'map');
 
 async function installAsset(module: number, destination: File): Promise<void> {
   const asset = Asset.fromModule(module);
@@ -32,6 +36,8 @@ let installing: Promise<OfflineMap> | undefined;
 
 export function ensureOfflineMap(): Promise<OfflineMap> {
   installing ??= (async () => {
+    const legacy = LEGACY_MAP_DIR();
+    if (legacy.exists) legacy.delete();
     const dir = MAP_DIR();
     const world = new File(dir, 'world.pmtiles');
     await installAsset(WORLD_MAP_ASSET, world);
