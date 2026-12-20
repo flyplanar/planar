@@ -4,13 +4,15 @@
   "version": "0.0.0",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "tools/*"
   ],
   "scripts": {
     "mobile": "npm run start -w @planar/mobile",
     "lint": "npm run lint -w @planar/mobile",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "data": "npm run build -w @planar/data-tools"
   },
   "engines": {
     "node": ">=22.18"

@@ -1,0 +1,17 @@
+{
+  "name": "@planar/data-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scripts that build the offline data shipped with the app (airports, world map, fonts).",
+  "scripts": {
+    "airports": "node build-airports.ts",
+    "world-map": "node build-world-map.ts",
+    "build": "npm run airports && npm run world-map",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test \"*.test.ts\""
+  },
+  "dependencies": {
+    "@planar/tiles": "*"
+  }
+}
