@@ -6,7 +6,7 @@ export interface LogbookEntry extends LoggedTrack {
 }
 
 /** Bump when TrackSummary changes, so cached summaries are recomputed. */
-const SUMMARY_VERSION = 1;
+const SUMMARY_VERSION = 2;
 
 /** Summary of a track, computed once from its points and cached in the database. */
 export async function summaryOf(track: LoggedTrack): Promise<TrackSummary> {

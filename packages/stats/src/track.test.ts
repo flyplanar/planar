@@ -44,3 +44,8 @@ test('totals adds summaries', () => {
   assert.ok(Math.abs(t.distanceM - 2 * a.distanceM) < 1e-6);
   assert.equal(t.maxAltitudeM, 10_000);
 });
+
+test('summarizeTrack ignores GNSS jitter while standing still', () => {
+  const jitter = Array.from({ length: 600 }, (_, i) => ({ ...pt(i, (i % 2) * 0.0002, 0, 100), lat: (i % 3) * 0.0001 }));
+  assert.equal(summarizeTrack(jitter).distanceM, 0);
+});
