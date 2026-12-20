@@ -23,6 +23,7 @@ export function Readout({ label, value, unit }: { label: string; value: string; 
 }
 
 const styles = StyleSheet.create({
-  cell: { flexBasis: '48%', flexGrow: 1, gap: 2 },
+  // Two columns: 2 × 40 % plus the grid's column gap always fits.
+  cell: { flexBasis: '40%', flexGrow: 1, gap: 2 },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
 });

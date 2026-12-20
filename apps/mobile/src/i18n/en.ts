@@ -177,7 +177,7 @@ export const en = {
     earthLaps: 'Around the Earth',
     moon: 'Of the way to the Moon',
     dilation: 'Time dilation',
-    dilationValue: '{{sign}}{{ns}} ns',
+    dilationValue: '{{sign}}{{nanoseconds}} ns',
     dilationHow: 'Special and general relativity together: speed slows your clock, altitude speeds it up. At cruise, altitude wins: you aged a little more than on the ground.',
     recap: 'Your {{year}}',
     recapFlights: 'Flights',

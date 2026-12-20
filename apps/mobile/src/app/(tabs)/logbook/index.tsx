@@ -12,10 +12,12 @@ import { loadLogbook, toLoggedFlight, type LogbookEntry } from '@/logbook/summar
 import { useSettings } from '@/settings/store';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { useTabBarClearance } from '@/components/tab-clearance';
 
 const computeBadgesCount = computeBadges([]).length;
 
 export default function LogbookScreen() {
+  const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const { altitudeUnit } = useSettings();
@@ -50,7 +52,7 @@ export default function LogbookScreen() {
   };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -77,7 +79,7 @@ export default function LogbookScreen() {
             />
             <Stat
               label={t('logbook.dilation')}
-              value={t('logbook.dilationValue', { sign: sum.timeDilationS >= 0 ? '+' : '−', ns: nf.format(Math.abs(sum.timeDilationS) * 1e9) })}
+              value={t('logbook.dilationValue', { sign: sum.timeDilationS >= 0 ? '+' : '−', nanoseconds: nf.format(Math.abs(sum.timeDilationS) * 1e9) })}
             />
           </View>
         </Card>

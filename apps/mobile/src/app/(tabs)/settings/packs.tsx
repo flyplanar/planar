@@ -12,6 +12,7 @@ import { DEFAULT_DATA_BASE_URL } from '@planar/shared';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { useTabBarClearance } from '@/components/tab-clearance';
 
 function TextButton({ label, onPress, tone }: { label: string; onPress: () => void; tone?: 'danger' }) {
   const { colors } = useTheme();
@@ -23,6 +24,7 @@ function TextButton({ label, onPress, tone }: { label: string; onPress: () => vo
 }
 
 export default function PacksScreen() {
+  const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const { dataBaseUrl: customUrl, setDataBaseUrl, autoPrepare, setAutoPrepare, wifiOnly, setWifiOnly } = useSettings();
@@ -55,7 +57,7 @@ export default function PacksScreen() {
 
   const total = packs?.reduce((s, p) => s + p.bytes, 0) ?? 0;
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]} keyboardShouldPersistTaps="handled">
       <Card style={styles.source}>
         <ToggleRow
           label={t('settings.autoPrepare')}

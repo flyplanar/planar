@@ -8,6 +8,7 @@ import { AppText, Card, EmptyState, PrimaryButton } from '@/components/ui';
 import { listFlights, type FlightRow } from '@/db/flights';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { useTabBarClearance } from '@/components/tab-clearance';
 
 function FlightCard({ flight }: { flight: FlightRow }) {
   const { i18n } = useTranslation();
@@ -41,6 +42,7 @@ function FlightCard({ flight }: { flight: FlightRow }) {
 }
 
 export default function FlightsScreen() {
+  const clearance = useTabBarClearance();
   const { t } = useTranslation();
   const { colors } = useTheme();
   const [flights, setFlights] = useState<{ upcoming: FlightRow[]; past: FlightRow[] } | null>(null);
@@ -69,7 +71,7 @@ export default function FlightsScreen() {
           ),
         }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
         {empty ? (
           <EmptyState title={t('flights.emptyTitle')} body={t('flights.emptyBody')}>
             <PrimaryButton label={t('flights.add')} onPress={() => router.push('/add')} style={styles.cta} />

@@ -7,8 +7,10 @@ import { AppText, Card } from '@/components/ui';
 import { loadLogbook, toLoggedFlight } from '@/logbook/summaries';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { useTabBarClearance } from '@/components/tab-clearance';
 
 export default function BadgesScreen() {
+  const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const [badges, setBadges] = useState<Badge[] | null>(null);
@@ -29,7 +31,7 @@ export default function BadgesScreen() {
   const sorted = badges ? [...badges].sort((a, b) => Number(b.earnedAt !== null) - Number(a.earnedAt !== null) || b.progress - a.progress) : [];
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
       {badges ? <AppText variant="headline">{t('badges.summary', { earned, total: badges.length })}</AppText> : null}
       {sorted.map((b) => {
         const done = b.earnedAt !== null;

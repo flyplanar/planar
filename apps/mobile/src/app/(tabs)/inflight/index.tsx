@@ -4,7 +4,7 @@ import { compassPoint, convertAltitude, convertSpeed, localDateString, unwrapLon
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatKm } from '@/components/format';
 import { Readout } from '@/components/readout';
@@ -12,7 +12,7 @@ import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlight, nextFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
-import { endpointsGeoJSON, routeGeoJSON } from '@/map/route';
+import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { runwaysToGeoJSON } from '@/map/runways';
 import { useBasemap } from '@/map/use-basemap';
 import { flightPackStatus, packTileUrl, routeOf } from '@/packs/manager';
@@ -68,6 +68,7 @@ export default function InFlightScreen() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { flight, packs } = useFollowedFlight();
   const { style, error: mapError } = useBasemap(packs);
   const runways = useRunways();
@@ -145,6 +146,7 @@ export default function InFlightScreen() {
   const cabinAltM = pressureHpa && mode !== 'simulation' ? pressureAltitudeM(pressureHpa) : null;
   const tracking = status === 'tracking';
   const simulating = tracking && mode === 'simulation';
+  const routeBounds = useMemo(() => (route ? pathBounds(route) : null), [route]);
   const initialView = route
     ? {
         center: [route[Math.floor(route.length / 2)]!.lon, route[Math.floor(route.length / 2)]!.lat] as [number, number],
@@ -158,7 +160,22 @@ export default function InFlightScreen() {
         <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
           <Camera
             initialViewState={initialView}
-            {...(tracking && here ? { center: [here.lon, here.lat] as [number, number], duration: 800 } : {})}
+            {...(tracking && here
+              ? {
+                  // Follow the aircraft above the panel, at a regional scale.
+                  center: [here.lon, here.lat] as [number, number],
+                  zoom: 5.5,
+                  padding: { top: insets.top, right: 0, bottom: height * 0.6, left: 0 },
+                  duration: 800,
+                }
+              : routeBounds
+                ? {
+                    bounds: routeBounds,
+                    // Keep the route clear of the instrument panel at the bottom.
+                    padding: { top: insets.top + 40, right: 40, bottom: height * 0.66, left: 40 },
+                    duration: 600,
+                  }
+                : {})}
           />
           <GeoJSONSource id="runways" data={runways}>
             <Layer id="runways-fill" type="fill" minzoom={8} paint={{ 'fill-color': colors.textMuted, 'fill-opacity': 0.85 }} />

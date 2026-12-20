@@ -6,7 +6,7 @@
  */
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
-import { GLYPH_FILES, WORLD_MAP_ASSET } from './fonts';
+import { FONT_STACK_IDS, GLYPH_FILES, WORLD_MAP_ASSET } from './fonts';
 
 export interface OfflineMap {
   /** `pmtiles://file:///…/world.pmtiles` */
@@ -32,6 +32,26 @@ async function installAsset(module: number, destination: File): Promise<void> {
   if (asset.hash) await marker.write(asset.hash);
 }
 
+/**
+ * Only the scripts used by most labels are bundled. For every other 256-code-point range an empty
+ * glyph file is written once, so MapLibre skips those characters quietly instead of failing (and
+ * logging an error) on each label that contains one.
+ */
+function fillMissingGlyphRanges(fontsDir: Directory): void {
+  const marker = new File(fontsDir, '.empty-ranges-v1');
+  if (marker.exists) return;
+  const bundled = new Set(GLYPH_FILES.map((g) => `${g.stack}/${g.range}`));
+  for (const stack of FONT_STACK_IDS) {
+    for (let start = 0; start < 65536; start += 256) {
+      const range = `${start}-${start + 255}`;
+      if (bundled.has(`${stack}/${range}`)) continue;
+      const f = new File(fontsDir, stack, `${range}.pbf`);
+      if (!f.exists) f.create({ intermediates: true });
+    }
+  }
+  marker.create({ intermediates: true });
+}
+
 let installing: Promise<OfflineMap> | undefined;
 
 export function ensureOfflineMap(): Promise<OfflineMap> {
@@ -45,6 +65,7 @@ export function ensureOfflineMap(): Promise<OfflineMap> {
       GLYPH_FILES.map((g) => installAsset(g.asset, new File(dir, 'fonts', g.stack, `${g.range}.pbf`))),
     );
     const fontsDir = new Directory(dir, 'fonts');
+    fillMissingGlyphRanges(fontsDir);
     const base = fontsDir.uri.endsWith('/') ? fontsDir.uri : `${fontsDir.uri}/`;
     return { worldUrl: `pmtiles://${world.uri}`, glyphsUrl: `${base}{fontstack}/{range}.pbf` };
   })().catch((e: unknown) => {
