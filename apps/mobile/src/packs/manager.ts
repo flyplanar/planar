@@ -10,8 +10,8 @@ import { greatCirclePath, PACK_LIMIT_BYTES, type DataManifest } from '@planar/sh
 import { concat, extractPack, planCorridorPack, type CorridorSource, type PackPlan } from '@planar/tiles';
 import { Directory, File, Paths } from 'expo-file-system';
 import type { FlightRow } from '@/db/flights';
-import { deleteFlight } from '@/db/flights';
-import { corridorPackId, deletePackRow, getPack, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
+import { deleteFlight, getFlight } from '@/db/flights';
+import { corridorPackId, deletePackRow, getPack, listPacks, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
 import { fetchManifest, fileUrl, gzip, remoteArchive } from './remote';
 
 export const WORLD_PACK_NAME = 'world-z6.pmtiles';
@@ -132,4 +132,32 @@ export async function deleteFlightAndPacks(flightId: string): Promise<void> {
   if (pack && packFile(pack).exists) packFile(pack).delete();
   if (pack) await deletePackRow(pack.id);
   await deleteFlight(flightId);
+}
+
+export interface PackListItem extends PackRow {
+  /** "CDG → JFK" for corridor packs whose flight still exists. */
+  route: string | null;
+}
+
+/** Downloaded packs whose file is present, with their flight's route. */
+export async function listDownloadedPacks(): Promise<PackListItem[]> {
+  const rows = await listPacks();
+  const out: PackListItem[] = [];
+  for (const row of rows) {
+    if (!packFile(row).exists) continue;
+    const flight = row.flight_id ? await getFlight(row.flight_id) : null;
+    out.push({ ...row, route: flight ? `${flight.dep_code} → ${flight.arr_code}` : null });
+  }
+  return out;
+}
+
+export async function deletePack(row: PackRow): Promise<void> {
+  const file = packFile(row);
+  if (file.exists) file.delete();
+  await deletePackRow(row.id);
+}
+
+/** Forget the cached manifest, e.g. after changing the data source. */
+export function resetManifest(): void {
+  manifestPromise = undefined;
 }

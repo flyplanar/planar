@@ -1,4 +1,5 @@
-import { Form, Host, LabeledContent, Picker, Section, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, LabeledContent, Picker, Section, Text } from '@expo/ui/swift-ui';
+import { router } from 'expo-router';
 import { font, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
@@ -52,6 +53,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
           <LabeledContent label={t('settings.map')}>
             <Text>{status.mapReady ? t('settings.mapReady') : t('settings.mapPending')}</Text>
           </LabeledContent>
+          <Button label={t('settings.packs')} onPress={() => router.push('/settings/packs')} />
         </Section>
         <Section title={t('settings.about')} footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.credits')}</Text>}>
           <LabeledContent label={t('settings.version')}>
