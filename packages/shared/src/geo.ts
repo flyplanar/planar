@@ -51,3 +51,33 @@ export function greatCirclePath(a: LatLon, b: LatLon, segments = 64): LatLon[] {
   const n = Math.max(1, Math.floor(segments));
   return Array.from({ length: n + 1 }, (_, i) => interpolateGreatCircle(a, b, i / n));
 }
+
+/** Point reached from `p` after `distanceM` metres on initial bearing `bearingDeg` (great circle). */
+export function destinationPoint(p: LatLon, bearingDeg: number, distance: number): LatLon {
+  const δ = distance / EARTH_RADIUS_M;
+  const θ = bearingDeg * DEG;
+  const φ1 = p.lat * DEG;
+  const λ1 = p.lon * DEG;
+  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ));
+  const λ2 =
+    λ1 + Math.atan2(Math.sin(θ) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
+  return { lat: φ2 / DEG, lon: ((λ2 / DEG + 540) % 360) - 180 };
+}
+
+/**
+ * Runway outline as a closed ring [lon, lat][] (GeoJSON order), from its two thresholds and width.
+ */
+export function runwayPolygon(le: LatLon, he: LatLon, widthM: number): [number, number][] {
+  const bearing = initialBearingDeg(le, he);
+  const back = initialBearingDeg(he, le);
+  const half = Math.max(widthM, 1) / 2;
+  const corners = [
+    destinationPoint(le, bearing - 90, half),
+    destinationPoint(he, back + 90, half),
+    destinationPoint(he, back - 90, half),
+    destinationPoint(le, bearing + 90, half),
+  ];
+  const ring = corners.map((c) => [c.lon, c.lat] as [number, number]);
+  ring.push(ring[0]!);
+  return ring;
+}
