@@ -1,0 +1,159 @@
+/**
+ * Live Activity of the tracked flight (iOS): started when tracking starts on a flight, updated
+ * from the position stream (at most every 15 s, or at once on a phase change) and ended when
+ * tracking stops. Uses the same route progress and arrival estimate as the In flight screen.
+ */
+import { estimateArrival, routeProgress } from '@planar/flight-engine';
+import { AppState, Platform } from 'react-native';
+import { formatKm } from '@/components/format';
+import { getFlight, type FlightRow } from '@/db/flights';
+import i18n, { t } from '@/i18n';
+import { useTracking } from '@/tracking/store';
+import type { FlightActivityProps } from './flight-activity';
+import type { LiveActivity } from 'expo-widgets';
+
+const MIN_UPDATE_MS = 15_000;
+/** The system dims the activity when no update arrived for this long. */
+const STALE_AFTER_MS = 10 * 60_000;
+
+let current: { activity: LiveActivity<FlightActivityProps>; flightId: string; flight: FlightRow; lastAt: number; phase: string | null } | null = null;
+let starting = false;
+/** Flight whose activity could not be started (e.g. app relaunched in the background); retried when the app comes to the foreground. */
+let failedFor: string | null = null;
+
+const factory = async () => (await import('./flight-activity')).default;
+
+function propsFor(flight: FlightRow): FlightActivityProps {
+  const last = useTracking.getState().last;
+  const progress = last
+    ? routeProgress({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, { lat: last.lat, lon: last.lon })
+    : null;
+  const eta = progress && last ? estimateArrival(last.t, progress.toGoM, last.groundSpeedMps) : null;
+  return {
+    number: flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : `${flight.dep_code}–${flight.arr_code}`,
+    from: flight.dep_code,
+    to: flight.arr_code,
+    phase: last ? t(`inflight.phases.${last.phase}`) : t('widgets.waiting'),
+    progress: progress?.fraction ?? 0,
+    etaAt: eta ?? 0,
+    toGo: progress ? formatKm(progress.toGoM, i18n.language) : '—',
+    etaLabel: t('inflight.eta'),
+    toGoLabel: t('inflight.toGo'),
+  };
+}
+
+const stillTracking = (flightId: string) => {
+  const t = useTracking.getState();
+  return t.status === 'tracking' && t.flightId === flightId;
+};
+
+async function start(flightId: string): Promise<void> {
+  if (starting) return;
+  starting = true;
+  try {
+    const flight = await getFlight(flightId);
+    if (!flight || !stillTracking(flightId)) return;
+    const Factory = await factory();
+    if (!stillTracking(flightId)) return;
+    // Adopt an activity left running (app relaunched while tracking) rather than replacing it;
+    // end any extra one.
+    const [existing, ...extra] = Factory.getInstances();
+    await Promise.all(extra.map((a) => a.end('immediate').catch(() => {})));
+    if (!stillTracking(flightId)) {
+      if (existing) await existing.end('immediate').catch(() => {});
+      return;
+    }
+    const props = propsFor(flight);
+    const stale = new Date(Date.now() + STALE_AFTER_MS);
+    let activity: LiveActivity<FlightActivityProps>;
+    if (existing) {
+      activity = existing;
+      await activity.update(props, stale).catch(() => {});
+    } else {
+      activity = Factory.start(props, `planar://inflight`, stale);
+    }
+    current = { activity, flightId, flight, lastAt: Date.now(), phase: useTracking.getState().last?.phase ?? null };
+    failedFor = null;
+  } catch (e) {
+    // Typically ActivityKit refusing a start from the background: wait for the foreground.
+    failedFor = flightId;
+    console.warn('Live Activity not started', e);
+  } finally {
+    starting = false;
+  }
+  // Tracking may have stopped while starting.
+  if (current && !stillTracking(current.flightId)) void end();
+}
+
+async function end(): Promise<void> {
+  const c = current;
+  current = null;
+  if (!c) return;
+  try {
+    await c.activity.end('default', propsFor(c.flight));
+  } catch (e) {
+    console.warn('Live Activity not ended', e);
+  }
+}
+
+function update(force: boolean): void {
+  const c = current;
+  if (!c) return;
+  const phase = useTracking.getState().last?.phase ?? null;
+  const now = Date.now();
+  if (!force && phase === c.phase && now - c.lastAt < MIN_UPDATE_MS) return;
+  c.lastAt = now;
+  c.phase = phase;
+  c.activity.update(propsFor(c.flight), new Date(now + STALE_AFTER_MS)).catch((e) => console.warn('Live Activity not updated', e));
+}
+
+/**
+ * Follow the tracking store once `restored` (the tracking state recovered at launch) settles;
+ * returns the unsubscribe function. iOS only.
+ */
+export function watchFlightActivity(restored: Promise<unknown>): () => void {
+  if (Platform.OS !== 'ios') return () => {};
+  let stopped = false;
+  const sync = () => {
+    if (stopped) return;
+    const { status, flightId } = useTracking.getState();
+    const active = status === 'tracking' && !!flightId;
+    if (active && current?.flightId !== flightId) {
+      if (current) void end();
+      if (failedFor !== flightId) void start(flightId!);
+    } else if (!active && current) {
+      void end();
+    } else {
+      update(false);
+    }
+  };
+  let unsubscribe: () => void = () => {};
+  void restored
+    .catch(() => {})
+    .then(async () => {
+      if (stopped) return;
+      // Activities left over from a run that is no longer tracking.
+      if (useTracking.getState().status !== 'tracking') {
+        await factory()
+          .then((F) => Promise.all(F.getInstances().map((a) => a.end('immediate'))))
+          .catch(() => {});
+      }
+      sync();
+      unsubscribe = useTracking.subscribe((s, prev) => {
+        if (s.status !== prev.status || s.flightId !== prev.flightId) {
+          failedFor = null;
+          sync();
+        } else if (s.last !== prev.last) sync();
+      });
+    });
+  const appState = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') return;
+    failedFor = null;
+    sync();
+  });
+  return () => {
+    stopped = true;
+    unsubscribe();
+    appState.remove();
+  };
+}

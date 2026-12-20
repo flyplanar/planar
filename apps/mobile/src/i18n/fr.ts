@@ -196,7 +196,18 @@ export const fr: Translations = {
     cancel: 'Annuler',
     notFound: 'Trace introuvable',
   },
+  widgets: {
+    source: 'AeroDataBox',
+    today: 'Aujourd’hui',
+    tomorrow: 'Demain',
+    inDays_one: 'Dans {{count}} jour',
+    inDays_other: 'Dans {{count}} jours',
+    emptyTitle: 'Aucun vol prévu',
+    emptyHint: 'Ajoute un vol dans Planar',
+    waiting: 'En attente du GPS',
+  },
   status: {
+    mayBeCancelled: 'Peut-être annulé',
     title: 'Statut du jour',
     noKey: 'Ajoute ta clé AeroDataBox (gratuite) pour voir l’heure prévue, la porte et le tapis à bagages de ce vol.',
     configure: 'Configurer le statut des vols',
@@ -232,7 +243,8 @@ export const fr: Translations = {
   settings: {
     status: 'Statut des vols',
     statusTitle: 'Statut des vols',
-    statusIntro: 'Planar n’a pas de serveur : pour le statut du jour (retard, porte, tapis), il utilise ta propre clé AeroDataBox. Elle reste dans le trousseau du téléphone et n’est envoyée qu’à AeroDataBox.',
+    statusIntro: 'Planar n’a pas de serveur : pour le statut du jour (retard, porte, tapis), il utilise ta propre clé AeroDataBox. Elle reste dans le trousseau du téléphone et n’est envoyée, avec les numéros de vol demandés, qu’au service choisi ci-dessous (RapidAPI, API.Market ou AeroDataBox).',
+    statusSaveError: 'Impossible d’enregistrer la clé : {{message}}',
     statusGateway: 'Où tu as pris ta clé',
     statusGateways: { rapidapi: 'RapidAPI', apimarket: 'API.Market', direct: 'AeroDataBox' },
     statusSignup: 'Obtenir une clé gratuite',

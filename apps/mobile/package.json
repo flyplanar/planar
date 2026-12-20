@@ -41,6 +41,7 @@
     "expo-system-ui": "~58.0.7",
     "expo-task-manager": "~58.0.16",
     "expo-web-browser": "~58.1.0",
+    "expo-widgets": "~58.0.34",
     "fflate": "^0.8.4",
     "i18next": "^27.2.15",
     "react": "19.3.0",

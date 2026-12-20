@@ -51,6 +51,8 @@ test('parseAeroDataBox maps status, times, gates and delay', () => {
   assert.equal(r.arrival.gateTime.actual, null);
   assert.equal(r.arrival.baggageBelt, null);
   assert.equal(r.delayMinutes, 17);
+  assert.equal(r.arrivalDelayMinutes, 12);
+  assert.equal(r.mayBeCancelled, false);
   assert.deepEqual(r.aircraft, { registration: 'F-GSQA', modelName: 'Boeing 777-300ER' });
   assert.equal(r.updatedAt, '2026-12-20T09:41:00.000Z');
 });
@@ -62,7 +64,10 @@ test('parseAeroDataBox picks the leg matching the route and the operator', () =>
   assert.equal(parseAeroDataBox([leg2, AF6], { from: 'KJFK' })!.arrival.iata, 'BOS');
   assert.equal(parseAeroDataBox([codeshare, AF6])!.status, 'departed');
   assert.equal(parseAeroDataBox([AF6], { from: 'NCE' }), null);
-  assert.equal(parseAeroDataBox([{ ...AF6, status: 'CanceledUncertain' }])!.status, 'cancelled');
+  const uncertain = parseAeroDataBox([{ ...AF6, status: 'CanceledUncertain' }])!;
+  assert.equal(uncertain.status, 'unknown');
+  assert.equal(uncertain.mayBeCancelled, true);
+  assert.equal(parseAeroDataBox([{ ...AF6, status: 'Canceled' }])!.status, 'cancelled');
   assert.throws(() => parseAeroDataBox({ message: 'nope' }), ProviderError);
 });
 

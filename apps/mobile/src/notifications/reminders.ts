@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import { listFlights, type FlightRow } from '@/db/flights';
 import { t } from '@/i18n';
 import { flightPackStatus } from '@/packs/manager';
+import { syncNextFlightWidget } from '@/widgets/sync';
 
 const PREFIX = 'flight-';
 const CHANNEL = 'flights';
@@ -64,7 +65,8 @@ let chain: Promise<void> = Promise.resolve();
  * one at a time, so an older run cannot reschedule a flight a newer one has removed.
  */
 export function syncReminders(): Promise<void> {
-  chain = chain.then(doSync);
+  // The Next flight widget follows the same flight list.
+  chain = chain.then(doSync).then(syncNextFlightWidget);
   return chain;
 }
 
