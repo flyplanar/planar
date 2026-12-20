@@ -6,6 +6,7 @@ export default function Layout() {
   return (
     <Stack>
       <Stack.Screen name="index" options={{ title: t('settings.title'), headerLargeTitle: true }} />
+      <Stack.Screen name="packs" options={{ title: t('settings.packsTitle') }} />
     </Stack>
   );
 }

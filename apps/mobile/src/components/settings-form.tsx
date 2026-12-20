@@ -1,5 +1,6 @@
 // Android and fallback implementation (Jetpack Compose via @expo/ui). iOS: settings-form.ios.tsx.
-import { Column, Host, LazyColumn, ListItem, SegmentedButton, SingleChoiceSegmentedButtonRow, Text } from '@expo/ui/jetpack-compose';
+import { Button, Column, Host, LazyColumn, ListItem, SegmentedButton, SingleChoiceSegmentedButtonRow, Text } from '@expo/ui/jetpack-compose';
+import { router } from 'expo-router';
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
 import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
@@ -69,6 +70,9 @@ export function SettingsForm({ status }: SettingsFormProps) {
         <Row headline={t('settings.airports')} supporting={n(status.airports)} />
         <Row headline={t('settings.runways')} supporting={n(status.runways)} />
         <Row headline={t('settings.map')} supporting={status.mapReady ? t('settings.mapReady') : t('settings.mapPending')} />
+        <Button onClick={() => router.push('/settings/packs')} modifiers={[padding(16, 8, 16, 8)]}>
+          <Text>{t('settings.packs')}</Text>
+        </Button>
         <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
           {t('settings.about')}
         </Text>
