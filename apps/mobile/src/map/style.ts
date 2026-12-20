@@ -7,10 +7,17 @@ import type { OfflineMap } from './offline-assets';
 export const BASEMAP_SOURCE = 'protomaps';
 const ATTRIBUTION = '© OpenStreetMap contributors · Protomaps';
 
-/** Replace Protomaps fontstack names by our bundled, space-free ids (see fonts.ts). */
-function remapFonts(value: unknown): unknown {
+/**
+ * Replace Protomaps fontstack names by our bundled, space-free ids (see fonts.ts), anywhere in a
+ * value: `text-font` itself, and the per-section `{ "text-font": … }` overrides that
+ * @protomaps/basemaps puts inside `format` expressions in `text-field`.
+ */
+export function remapFonts(value: unknown): unknown {
   if (typeof value === 'string') return FONT_STACK_BY_NAME[value] ?? value;
   if (Array.isArray(value)) return value.map(remapFonts);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, remapFonts(v)]));
+  }
   return value;
 }
 
@@ -28,8 +35,7 @@ export function buildBasemapStyle(map: OfflineMap, scheme: Scheme, lang: string)
         if (layout['text-field'] === undefined) continue;
         delete layout['icon-image'];
       }
-      if (layout['text-font'] !== undefined) layout['text-font'] = remapFonts(layout['text-font']);
-      kept.push({ ...layer, layout } as LayerSpecification);
+      kept.push({ ...layer, layout: remapFonts(layout) } as LayerSpecification);
     } else {
       kept.push(layer);
     }
