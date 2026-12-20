@@ -2,13 +2,14 @@ import { create } from 'zustand';
 
 export interface PrepareState {
   phase: 'idle' | 'running' | 'error';
-  step: 'world' | 'corridor' | null;
+  step: 'world' | 'corridor' | 'airports' | null;
+  warnings: string[];
   done: number;
   total: number;
   error: string | null;
 }
 
-const IDLE: PrepareState = { phase: 'idle', step: null, done: 0, total: 0, error: null };
+const IDLE: PrepareState = { phase: 'idle', step: null, done: 0, total: 0, error: null, warnings: [] };
 
 /** Download progress per flight, so it survives leaving and reopening the flight screen. */
 export const usePrepare = create<{ byFlight: Record<string, PrepareState> }>()(() => ({ byFlight: {} }));

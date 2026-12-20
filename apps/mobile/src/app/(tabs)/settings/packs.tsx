@@ -58,7 +58,13 @@ export default function PacksScreen() {
         <Card key={p.id} style={styles.row}>
           <View style={styles.flex}>
             <AppText>
-              {p.kind === 'world' ? t('settings.worldPack') : p.route ? t('settings.corridorFor', { route: p.route }) : t('settings.orphanPack')}
+              {p.kind === 'world'
+                ? t('settings.worldPack')
+                : p.kind === 'airport'
+                  ? t('settings.airportPlan', { code: p.id.slice('airport:'.length) })
+                  : p.route
+                    ? t('settings.corridorFor', { route: p.route })
+                    : t('settings.orphanPack')}
             </AppText>
             <AppText variant="caption" muted>
               {mb(p.bytes)} · {p.data_tag}
