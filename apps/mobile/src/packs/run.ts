@@ -41,7 +41,8 @@ export async function mayAutoDownload(): Promise<boolean> {
   const net = await Network.getNetworkStateAsync();
   if (!net.isConnected || net.isInternetReachable === false) return false;
   if (!wifiOnly) return true;
-  return net.type === Network.NetworkStateType.WIFI || net.type === Network.NetworkStateType.ETHERNET;
+  // Anything but cellular: on iOS a VPN makes even Wi-Fi report UNKNOWN (or OTHER).
+  return net.type !== Network.NetworkStateType.CELLULAR && net.type !== Network.NetworkStateType.NONE;
 }
 
 /** Prepare a newly added flight in the background of the UI when allowed. Never throws. */

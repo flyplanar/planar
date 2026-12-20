@@ -12,7 +12,7 @@
       "en": "./locales/en.json"
     },
     "ios": {
-      "bundleIdentifier": "com.hugofnm.planar",
+      "bundleIdentifier": "fr.metrixmedia.planar",
       "deploymentTarget": "17.0",
       "supportsTablet": false,
       "icon": "./assets/expo.icon",
@@ -22,7 +22,7 @@
       }
     },
     "android": {
-      "package": "com.hugofnm.planar",
+      "package": "fr.metrixmedia.planar",
       "adaptiveIcon": {
         "backgroundColor": "#0B1220",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -85,7 +85,6 @@
         "expo-image-picker",
         {
           "photosPermission": false,
-          "cameraPermission": false,
           "microphonePermission": false
         }
       ]
