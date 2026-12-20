@@ -1,3 +1,4 @@
+import { initialGate, type GateState } from '@planar/flight-engine';
 import type { TrackPoint } from '@planar/shared';
 import { create } from 'zustand';
 
@@ -13,6 +14,8 @@ interface TrackingState {
   points: TrackPoint[];
   last: TrackPoint | null;
   rejected: number;
+  /** Plausibility gate carried across location batches. */
+  gate: GateState;
   /** Latest barometer reading (hPa), whether or not a track is running. */
   pressureHpa: number | null;
   pressureAt: number | null;
@@ -25,6 +28,7 @@ export const useTracking = create<TrackingState>()(() => ({
   points: [],
   last: null,
   rejected: 0,
+  gate: initialGate(),
   pressureHpa: null,
   pressureAt: null,
 }));

@@ -1,10 +1,11 @@
 {
   "name": "@planar/mobile",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "dependencies": {
     "@expo/ui": "~58.2.0",
     "@maplibre/maplibre-react-native": "^11.5.2",
+    "@planar/flight-engine": "*",
     "@planar/shared": "*",
     "@planar/stats": "*",
     "@protomaps/basemaps": "^5.7.2",

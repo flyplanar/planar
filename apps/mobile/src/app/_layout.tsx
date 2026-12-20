@@ -1,5 +1,3 @@
-// Defines the background location task before anything else (headless relaunch).
-import '@/tracking/task';
 import '@/i18n';
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
