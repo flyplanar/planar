@@ -10,15 +10,21 @@ export const PHASE = {
   stoppedMps: 3,
   /** Stopped for this long → parked. */
   parkedAfterS: 120,
-  /** Ground roll above this speed → takeoff (or landing roll). */
+  /** Ground roll above this speed → takeoff (or landing roll). No airliner flies this slowly. */
   rollMps: 40,
   /** Considered airborne above this speed with a positive climb or height. */
   airborneMps: 60,
+  /** Above this ground speed the aircraft is flying whatever the altitude data says (no ground roll is this fast). */
+  flyingMps: 105,
+  /** Consecutive slow fixes needed to declare that the aircraft is on the ground again. */
+  groundedAfterFixes: 3,
+  /** Landing roll ends (→ taxi) below this speed. */
+  rollEndMps: 15,
   /** |vertical speed| above this → climb or descent. */
   verticalMps: 2.5,
-  /** Height above the departure from which a level flight is cruise. */
+  /** Height above the departure (or altitude when unknown) from which level flight is cruise. */
   cruiseMinHeightM: 4_000,
-  /** Height above the arrival region below which a descent is an approach. */
+  /** Height above the departure (or altitude when unknown) below which a descent is an approach. */
   approachHeightM: 2_500,
   /** Height above the ground reference that proves the aircraft left the ground. */
   liftoffHeightM: 60,
@@ -37,9 +43,11 @@ export interface PhaseState {
   since: number;
   /** Since when the aircraft has been stopped (ms), or null. */
   stoppedSince: number | null;
-  /** Altitude of the ground where the track started (m), when known. */
+  /** Altitude of the ground where the aircraft last was (m), when known. */
   groundAltM: number | null;
   airborne: boolean;
+  /** Consecutive airborne fixes slower than rollMps (touchdown detection). */
+  slowFixes: number;
   samples: Sample[];
 }
 
@@ -49,10 +57,9 @@ export const initialPhaseState = (): PhaseState => ({
   stoppedSince: null,
   groundAltM: null,
   airborne: false,
+  slowFixes: 0,
   samples: [],
 });
-
-const altitudeOf = (p: TrackPoint) => p.altGnssM;
 
 /** Least-squares slope of altitude over time (m/s), or null with too little data. */
 function verticalSpeed(samples: readonly Sample[]): number | null {
@@ -82,39 +89,70 @@ export interface PhaseStep {
   verticalSpeedMps: number | null;
 }
 
+const ARRIVING = new Set<FlightPhase>(['descent', 'approach', 'landing']);
+
 /** Advance the detector by one accepted fix. */
 export function stepPhase(prev: PhaseState, p: TrackPoint): PhaseStep {
-  const alt = altitudeOf(p);
-  const samples = alt === null ? prev.samples : [...prev.samples, { t: p.t, alt }].filter((s) => p.t - s.t <= PHASE.vsWindowS * 1000);
+  const alt = p.altGnssM;
+  // Prune by time on every fix, so a gap in altitude data does not keep an old vertical speed.
+  const kept = prev.samples.filter((s) => p.t - s.t <= PHASE.vsWindowS * 1000);
+  const samples = alt === null ? kept : [...kept, { t: p.t, alt }];
   const vs = verticalSpeed(samples);
-  const v = p.groundSpeedMps ?? 0;
+  const v = p.groundSpeedMps;
+
+  // Without a valid speed nothing can be decided: keep the previous phase.
+  if (v === null) {
+    return { state: { ...prev, samples }, phase: prev.phase, verticalSpeedMps: vs };
+  }
+
   const stoppedSince = v < PHASE.stoppedMps ? (prev.stoppedSince ?? p.t) : null;
   let groundAltM = prev.groundAltM;
   if (!prev.airborne && alt !== null && v < PHASE.rollMps) groundAltM = alt;
   const height = alt !== null && groundAltM !== null ? alt - groundAltM : null;
+  // Altitude above sea level is a fair stand-in when the ground reference is unknown (track
+  // started in the air): most airports are below a few hundred metres.
+  const heightish = height ?? alt;
 
   let airborne = prev.airborne;
-  if (!airborne && v >= PHASE.airborneMps && ((vs !== null && vs > PHASE.verticalMps) || (height !== null && height > PHASE.liftoffHeightM))) {
-    airborne = true;
-  } else if (airborne && v < PHASE.rollMps && (height === null || height < PHASE.liftoffHeightM * 2)) {
-    airborne = false;
+  let slowFixes = 0;
+  if (!airborne) {
+    if (
+      v >= PHASE.flyingMps ||
+      (v >= PHASE.airborneMps && ((vs !== null && vs > PHASE.verticalMps) || (height !== null && height > PHASE.liftoffHeightM)))
+    ) {
+      airborne = true;
+    }
+  } else if (v < PHASE.rollMps) {
+    // Ground speed alone: an airliner cannot fly this slowly, whatever the height above the
+    // departure (the arrival may be much higher or lower).
+    slowFixes = prev.slowFixes + 1;
+    if (slowFixes >= PHASE.groundedAfterFixes) {
+      airborne = false;
+      slowFixes = 0;
+    }
   }
 
   let phase: FlightPhase;
   if (!airborne) {
+    const wasArriving = ARRIVING.has(prev.phase) && (prev.airborne || prev.phase === 'landing');
     if (stoppedSince !== null && p.t - stoppedSince >= PHASE.parkedAfterS * 1000) phase = 'parked';
-    else if (v >= PHASE.rollMps) phase = prev.phase === 'approach' || prev.phase === 'landing' || prev.phase === 'descent' ? 'landing' : 'takeoff';
-    else if (prev.phase === 'landing' && v >= PHASE.stoppedMps * 5) phase = 'landing';
+    else if (wasArriving && v >= PHASE.rollEndMps) phase = 'landing';
+    else if (v >= PHASE.rollMps) phase = 'takeoff';
     else phase = 'taxi';
+  } else if (ARRIVING.has(prev.phase) && v < PHASE.airborneMps && (vs === null || vs > -PHASE.verticalMps)) {
+    // Touchdown and rollout: slower than any approach speed, no longer descending.
+    phase = 'landing';
   } else if (vs !== null && vs > PHASE.verticalMps) {
     phase = prev.phase === 'takeoff' && height !== null && height < PHASE.liftoffHeightM * 5 ? 'takeoff' : 'climb';
   } else if (vs !== null && vs < -PHASE.verticalMps) {
-    phase = height !== null && height < PHASE.approachHeightM ? 'approach' : 'descent';
-  } else if (height !== null && height >= PHASE.cruiseMinHeightM) {
+    phase = heightish !== null && heightish < PHASE.approachHeightM ? 'approach' : 'descent';
+  } else if (heightish !== null && heightish >= PHASE.cruiseMinHeightM) {
     phase = 'cruise';
-  } else {
+  } else if (prev.airborne && prev.phase !== 'unknown') {
     // Level at low altitude, or no vertical information: keep the airborne phase we had.
-    phase = prev.airborne && prev.phase !== 'unknown' ? prev.phase : 'climb';
+    phase = prev.phase;
+  } else {
+    phase = vs !== null && vs < 0 ? 'descent' : 'climb';
   }
 
   const state: PhaseState = {
@@ -123,9 +161,17 @@ export function stepPhase(prev: PhaseState, p: TrackPoint): PhaseStep {
     stoppedSince,
     groundAltM,
     airborne,
+    slowFixes,
     samples,
   };
   return { state, phase, verticalSpeedMps: vs };
+}
+
+/** Detector state after the given (already stored) fixes, e.g. when reattaching to an open track. */
+export function phaseStateAfter(points: readonly TrackPoint[]): PhaseState {
+  let s = initialPhaseState();
+  for (const p of points) s = stepPhase(s, p).state;
+  return s;
 }
 
 /** Annotate a batch of fixes with their phase and vertical speed. */

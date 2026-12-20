@@ -34,3 +34,9 @@ test('circleRing is closed and at the right radius', () => {
   const [lon, lat] = ring[12]!;
   assert.ok(Math.abs(distanceM({ lat: 45, lon: 5 }, { lat, lon }) - 10_000) < 1);
 });
+
+test('circleRing stays continuous across the antimeridian', () => {
+  const ring = circleRing({ lat: 10, lon: 179.9 }, 50_000);
+  for (let i = 1; i < ring.length; i++) assert.ok(Math.abs(ring[i]![0] - ring[i - 1]![0]) < 1, `jump at ${i}`);
+  assert.ok(ring.some(([lon]) => lon > 180));
+});

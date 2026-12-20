@@ -14,6 +14,11 @@ export interface SimulationProfile {
   takeoffSpeedMps: number;
   /** Seconds taxiing at each end. */
   taxiS: number;
+  /** Seconds of takeoff and landing roll (between taxi speed and takeoff speed). */
+  rollS: number;
+  /** Elevation of the departure and arrival airports (m). */
+  depElevationM: number;
+  arrElevationM: number;
 }
 
 export const DEFAULT_PROFILE: SimulationProfile = {
@@ -23,7 +28,12 @@ export const DEFAULT_PROFILE: SimulationProfile = {
   descentRateMps: 9,
   takeoffSpeedMps: 80,
   taxiS: 300,
+  rollS: 35,
+  depElevationM: 0,
+  arrElevationM: 0,
 };
+
+const TAXI_SPEED_MPS = 8;
 
 export interface SimulatedFlight {
   durationS: number;
@@ -35,9 +45,9 @@ export interface SimulatedFlight {
  * Builds the flight. Short hops never reach cruise: altitude is capped so that the climb and
  * descent fit in the distance.
  */
-export function simulateFlight(dep: LatLon, arr: LatLon, profile: SimulationProfile = DEFAULT_PROFILE): SimulatedFlight {
+export function simulateFlight(dep: LatLon, arr: LatLon, profile: Partial<SimulationProfile> = {}): SimulatedFlight {
   const totalM = distanceM(dep, arr);
-  const p = profile;
+  const p: SimulationProfile = { ...DEFAULT_PROFILE, ...profile };
   // Average ground speed while climbing/descending, between takeoff and cruise speed.
   const vClimb = (p.takeoffSpeedMps + p.cruiseSpeedMps) / 2;
   const climbDistPerM = vClimb / p.climbRateMps;
@@ -48,7 +58,9 @@ export function simulateFlight(dep: LatLon, arr: LatLon, profile: SimulationProf
   const cruiseM = Math.max(0, totalM - peakAlt * (climbDistPerM + descentDistPerM));
   const cruiseS = cruiseM / p.cruiseSpeedMps;
   const airS = climbS + cruiseS + descentS;
-  const durationS = p.taxiS * 2 + airS;
+  const durationS = (p.taxiS + p.rollS) * 2 + airS;
+  const liftoff = p.taxiS + p.rollS;
+  const touchdown = liftoff + airS;
 
   /** Distance flown, altitude and speeds at airborne time `s`. */
   const air = (s: number): { d: number; alt: number; v: number; vz: number } => {
@@ -78,21 +90,28 @@ export function simulateFlight(dep: LatLon, arr: LatLon, profile: SimulationProf
     let speed = 0;
     let alt = 0;
     let heading = initialBearingDeg(dep, arr);
-    if (time < p.taxiS) {
+    if (time < liftoff) {
+      // Taxi out, then the takeoff roll accelerating to takeoff speed.
       pos = dep;
-      speed = 8;
-    } else if (time > p.taxiS + airS) {
+      alt = p.depElevationM;
+      const roll = Math.max(0, time - p.taxiS) / p.rollS;
+      speed = TAXI_SPEED_MPS + (p.takeoffSpeedMps - TAXI_SPEED_MPS) * roll;
+    } else if (time > touchdown) {
+      // Landing roll decelerating to taxi speed, then taxi in.
       pos = arr;
-      speed = 8;
+      alt = p.arrElevationM;
+      const roll = Math.min(1, (time - touchdown) / p.rollS);
+      speed = p.takeoffSpeedMps - (p.takeoffSpeedMps - TAXI_SPEED_MPS) * roll;
       heading = (initialBearingDeg(arr, dep) + 180) % 360;
     } else {
-      const s = air(time - p.taxiS);
+      const s = air(time - liftoff);
       const f = totalM > 0 ? Math.min(1, s.d / totalM) : 1;
       pos = interpolateGreatCircle(dep, arr, f);
       const ahead = interpolateGreatCircle(dep, arr, Math.min(1, f + 1e-4));
       heading = f < 1 ? initialBearingDeg(pos, ahead) : heading;
       speed = s.v;
-      alt = s.alt;
+      // Profile altitude above a ground that goes from the departure to the arrival elevation.
+      alt = s.alt + p.depElevationM + (p.arrElevationM - p.depElevationM) * f;
     }
     // Small deterministic wander so the track is not a perfect line.
     const wobble = destinationPoint(pos, (heading + 90) % 360, Math.sin(time / 97) * 150);
