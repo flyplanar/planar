@@ -1,0 +1,137 @@
+# Monthly offline data release (J1b).
+#
+# Builds, from the latest Protomaps daily planet and OurAirports:
+#   - the data bundled into the app (airports.db, world map z0–5, label fonts), role "app";
+#   - world-z6.pmtiles, downloaded whole by the app (≤ 64 MiB, decision D10), role "pack";
+#   - world-z9 and world-z10-{west,east}, read by the app only through HTTP Range requests to
+#     extract each flight's corridor (J1c), role "source".
+# and publishes them as release `data-YYYYMMDD`, plus `data-latest/manifest.json` pointing to it.
+#
+# Cost: one run a month, roughly 30–60 runner minutes, well inside GitHub's free allowance.
+# Hosting: only the "Publish" step knows about GitHub Releases. To move the data to a CDN, replace
+# that step with an upload to the same <base>/<tag>/<name> layout and change
+# DEFAULT_DATA_BASE_URL in packages/shared/src/data.ts.
+
+name: Data release
+
+on:
+  schedule:
+    - cron: '17 4 3 * *' # 3rd of each month, 04:17 UTC
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Protomaps build date (YYYYMMDD); empty = latest
+        required: false
+      force:
+        description: Rebuild even if this release already exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-release
+  cancel-in-progress: false
+
+env:
+  PMTILES_VERSION: 1.31.2
+  PMTILES_SHA256: 3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f
+  # Mercator limits: PMTiles bboxes beyond them select no extra tile.
+  WEST: -180,-85.0511,0,85.0511
+  EAST: 0,-85.0511,180,85.0511
+
+jobs:
+  release:
+    # Scheduled runs only on the main repository, not on forks.
+    if: github.event_name != 'schedule' || github.repository == 'metrixmedia/planar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Pick the Protomaps build
+        id: build
+        run: |
+          url=$(node tools/data/protomaps.ts ${{ inputs.build }})
+          date=$(basename "$url" .pmtiles)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+          echo "tag=data-$date" >> "$GITHUB_OUTPUT"
+          if gh release view "data-$date" >/dev/null 2>&1 && [ "${{ inputs.force }}" != "true" ]; then
+            echo "Release data-$date already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the data bundled into the app
+        if: steps.build.outputs.skip != 'true'
+        run: |
+          node tools/data/build-airports.ts
+          node tools/data/build-world-map.ts ${{ steps.build.outputs.date }}
+
+      - name: Install the pmtiles CLI
+        if: steps.build.outputs.skip != 'true'
+        run: |
+          archive="go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/$archive"
+          echo "$PMTILES_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" pmtiles
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Extract the world archives
+        if: steps.build.outputs.skip != 'true'
+        env:
+          URL: ${{ steps.build.outputs.url }}
+        run: |
+          mkdir -p dist
+          x() { pmtiles extract "$URL" "$@" --download-threads=8; }
+          x dist/world-z6.pmtiles --maxzoom=6
+          x dist/world-z9.pmtiles --maxzoom=9
+          # z10 is split in two to stay under GitHub's 2 GiB asset limit.
+          x dist/world-z10-west.pmtiles --minzoom=10 --maxzoom=10 --bbox="$WEST"
+          x dist/world-z10-east.pmtiles --minzoom=10 --maxzoom=10 --bbox="$EAST"
+          ls -l dist
+
+      - name: Write the manifest (enforces the size limits)
+        if: steps.build.outputs.skip != 'true'
+        run: |
+          node tools/data/manifest.ts --app \
+            --tag "${{ steps.build.outputs.tag }}" --source "${{ steps.build.outputs.url }}" \
+            --out dist/manifest.json --list-assets dist/assets.tsv \
+            pack:world-z6.pmtiles=dist/world-z6.pmtiles \
+            source:world-z9.pmtiles=dist/world-z9.pmtiles \
+            source:world-z10-west.pmtiles=dist/world-z10-west.pmtiles \
+            source:world-z10-east.pmtiles=dist/world-z10-east.pmtiles
+          mkdir -p dist/upload
+          while IFS=$'\t' read -r name file; do ln -f "$file" "dist/upload/$name"; done < dist/assets.tsv
+          cp dist/manifest.json dist/upload/manifest.json
+          {
+            echo "Offline data built from Protomaps build ${{ steps.build.outputs.date }}."
+            echo
+            node -e "console.log(JSON.parse(require('fs').readFileSync('dist/manifest.json','utf8')).attribution)"
+          } > dist/notes.md
+
+      # The only step that depends on the host. Layout: <base>/<tag>/<name>, and
+      # <base>/data-latest/manifest.json pointing at the newest release.
+      - name: Publish (GitHub Releases)
+        if: steps.build.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/upload/* --title "Data ${{ steps.build.outputs.date }}" \
+            --notes-file dist/notes.md --latest=false
+          gh release view data-latest >/dev/null 2>&1 || gh release create data-latest \
+            --title "Data (latest)" --latest=false \
+            --notes "manifest.json here always points to the newest data-YYYYMMDD release."
+          gh release upload data-latest dist/manifest.json --clobber
