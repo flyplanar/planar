@@ -9,6 +9,8 @@ import { timeDilationSeconds } from './fun.ts';
 export const AIRBORNE_SPEED_MPS = 50;
 /** Gaps longer than this (signal lost, app killed) are not counted as flown distance. */
 export const MAX_GAP_S = 15 * 60;
+/** Both fixes slower than this: standing still, the movement between them is GNSS jitter. */
+export const STILL_SPEED_MPS = 1;
 
 export interface TrackSummary {
   points: number;
@@ -44,7 +46,10 @@ export function summarizeTrack(points: readonly TrackPoint[]): TrackSummary {
     const dt = (p.t - prev.t) / 1000;
     if (dt <= 0 || dt > MAX_GAP_S) continue;
     const d = distanceM(prev, p);
-    distance += d;
+    const still = (p.groundSpeedMps ?? Infinity) < STILL_SPEED_MPS && (prev.groundSpeedMps ?? Infinity) < STILL_SPEED_MPS;
+    // A segment shorter than the fixes' own uncertainty is noise too (walking at the gate).
+    const noise = d < Math.max(p.horizontalAccuracyM ?? 0, prev.horizontalAccuracyM ?? 0) && (p.groundSpeedMps ?? Infinity) < STILL_SPEED_MPS * 3;
+    if (!still && !noise) distance += d;
     const v = p.groundSpeedMps ?? d / dt;
     if (v >= AIRBORNE_SPEED_MPS) {
       airborneS += dt;
