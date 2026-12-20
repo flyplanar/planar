@@ -9,6 +9,8 @@ const MAX_DEPTH = 4;
 
 export class PMTilesReader {
   private headerPromise: Promise<Header> | undefined;
+  /** Directories by absolute offset: a corridor looks up thousands of tiles in the same leaves. */
+  private readonly directories = new Map<number, Promise<Entry[]>>();
   private readonly read: RangeReader;
   private readonly codec: Pick<Codec, 'compression' | 'decompress'>;
 
@@ -44,8 +46,20 @@ export class PMTilesReader {
     return JSON.parse(new TextDecoder().decode(await this.inflate(raw)));
   }
 
-  private async directory(offset: number, length: number): Promise<Entry[]> {
-    return deserializeDirectory(await this.inflate(await this.read(offset, length)));
+  private directory(offset: number, length: number): Promise<Entry[]> {
+    let dir = this.directories.get(offset);
+    if (!dir) {
+      dir = this.read(offset, length).then(async (raw) => deserializeDirectory(await this.inflate(raw)));
+      dir.catch(() => this.directories.delete(offset));
+      this.directories.set(offset, dir);
+    }
+    return dir;
+  }
+
+  /** Raw bytes of the tile data section, `offset` relative to its start (as in entries). */
+  async readTileData(offset: number, length: number): Promise<Uint8Array> {
+    const h = await this.header();
+    return this.read(h.tileDataOffset + offset, length);
   }
 
   /** Entry for one tile, or undefined if the archive has no such tile. */
