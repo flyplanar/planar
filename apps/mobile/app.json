@@ -73,6 +73,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "hugofnm",
+    "extra": {
+      "eas": {
+        "projectId": "99689ba2-007b-48b4-9a7a-7371b295734f"
+      }
     }
   }
 }
