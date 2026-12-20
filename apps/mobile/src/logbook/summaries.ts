@@ -1,4 +1,4 @@
-import { summarizeTrack, type TrackSummary } from '@planar/stats';
+import { summarizeTrack, type LoggedFlight, type TrackSummary } from '@planar/stats';
 import { listEndedTracks, loadPoints, saveTrackSummary, type LoggedTrack } from '@/db/tracks';
 
 export interface LogbookEntry extends LoggedTrack {
@@ -28,4 +28,20 @@ export async function loadLogbook(): Promise<LogbookEntry[]> {
   const out: LogbookEntry[] = [];
   for (const t of tracks) out.push({ ...t, stats: await summaryOf(t) });
   return out;
+}
+
+/** Facts used by badges and the yearly recap (local year and hour from the device time zone). */
+export function toLoggedFlight(e: LogbookEntry): LoggedFlight {
+  const d = new Date(e.started_at);
+  return {
+    startedAt: e.started_at,
+    year: d.getFullYear(),
+    localHour: d.getHours(),
+    distanceM: e.stats.distanceM,
+    airborneS: e.stats.airborneS,
+    maxAltitudeM: e.stats.maxAltitudeM,
+    timeDilationS: e.stats.timeDilationS,
+    from: e.dep_code,
+    to: e.arr_code,
+  };
 }
