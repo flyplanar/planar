@@ -68,7 +68,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   const { colors } = useTheme();
   const prep = usePrepareState(flight.id);
   const [status, setStatus] = useState<PackStatus | null>(null);
-  const [estimate, setEstimate] = useState<{ bytes: number; level: string } | null>(null);
+  const [estimate, setEstimate] = useState<{ bytes: number; terrainBytes: number; terrainFitsBudget: boolean; level: string } | null>(null);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
@@ -84,9 +84,14 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
     if (!status || status.ready) return;
     let cancelled = false;
     estimateFlight(flight)
-      .then(({ plan, worldBytes }) => {
+      .then(({ plan, worldBytes, terrainBytes }) => {
         if (cancelled) return;
-        setEstimate({ bytes: plan.estimatedBytes + worldBytes, level: plan.level.label });
+        setEstimate({
+          bytes: plan.estimatedBytes + worldBytes + terrainBytes,
+          terrainBytes,
+          terrainFitsBudget: terrainBytes <= PACK_LIMIT_BYTES,
+          level: plan.level.label,
+        });
         setEstimateError(null);
       })
       .catch((e: unknown) => !cancelled && setEstimateError(message(e)));
@@ -115,6 +120,9 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
           <AppText variant="callout" muted>
             {t('flights.corridorPack')} · {mb(status.corridor!.bytes)} · {levelLabel(status.corridor!.level)}
           </AppText>
+          <AppText variant="callout" muted>
+            {t('flights.terrainPack')} · {mb(status.terrain!.bytes)}
+          </AppText>
           {prep.warnings.length ? (
             <AppText variant="caption" style={{ color: colors.warning }}>
               {t('flights.airportWarning', { list: prep.warnings.join(', ') })}
@@ -132,6 +140,8 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                   ? t('flights.preparingWorld', { percent })
                   : prep.step === 'corridor'
                     ? t('flights.preparingCorridor', { percent })
+                    : prep.step === 'terrain'
+                      ? t('flights.preparingTerrain', { percent })
                     : prep.step === 'airports'
                       ? t('flights.preparingAirports')
                       : t('flights.estimating')}
@@ -140,9 +150,19 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
           ) : (
             <>
               {estimate ? (
-                <AppText variant="callout" muted>
-                  {t('flights.corridorPack')} · {levelLabel(estimate.level)}
-                </AppText>
+                <>
+                  <AppText variant="callout" muted>
+                    {t('flights.corridorPack')} · {levelLabel(estimate.level)}
+                  </AppText>
+                  <AppText variant="callout" muted>
+                    {t('flights.terrainPack')} · {mb(status?.terrain?.bytes ?? estimate.terrainBytes)}
+                  </AppText>
+                  {!estimate.terrainFitsBudget ? (
+                    <AppText variant="callout" style={{ color: colors.warning }}>
+                      {t('flights.terrainTooLarge', { size: mb(estimate.terrainBytes), max: mb(PACK_LIMIT_BYTES) })}
+                    </AppText>
+                  ) : null}
+                </>
               ) : !estimateError ? (
                 <AppText variant="callout" muted>
                   {t('flights.estimating')}
@@ -154,6 +174,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                 </AppText>
               ) : null}
               <PrimaryButton
+                disabled={!!estimate && !estimate.terrainFitsBudget}
                 label={
                   prep.phase === 'error'
                     ? t('flights.retry')

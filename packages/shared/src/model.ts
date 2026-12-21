@@ -117,7 +117,9 @@ export interface TrackPoint {
   t: number; // epoch ms
   lat: number;
   lon: number;
-  altGnssM: number | null; // ellipsoidal or MSL as reported by the OS
+  altGnssM: number | null; // WGS84 ellipsoidal height from expo-location coords.altitude
+  /** Orthometric height above mean sea level when expo-location supplies mslAltitude. */
+  altMslM?: number | null;
   groundSpeedMps: number | null;
   trackDeg: number | null; // course over ground
   verticalSpeedMps: number | null;
