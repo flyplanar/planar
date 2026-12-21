@@ -3,18 +3,21 @@
  * vertical speed by the flight engine, stored as an ended track without a flight.
  */
 import { annotatePhases, initialPhaseState } from '@planar/flight-engine';
-import { GpxError, parseGpx } from '@planar/shared';
+import { parseGpx, parseKml } from '@planar/shared';
 import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
 import { appendPoints, createTrack, endTrack } from '@/db/tracks';
 
-export type GpxImportResult = { kind: 'ok'; trackId: string; points: number } | { kind: 'canceled' } | { kind: 'error'; message: string };
+export type TrackImportResult = { kind: 'ok'; trackId: string; points: number } | { kind: 'canceled' } | { kind: 'error'; message: string };
 
-export async function importGpx(): Promise<GpxImportResult> {
-  const picked = await File.pickFileAsync({ mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream'] });
+export async function importTrack(): Promise<TrackImportResult> {
+  const picked = await File.pickFileAsync({
+    mimeTypes: ['application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/vnd.google-earth.kml', 'application/xml', 'text/xml', 'application/octet-stream'],
+  });
   if (picked.canceled || !picked.result) return { kind: 'canceled' };
   try {
-    const { points } = parseGpx(await picked.result.text());
+    const text = await picked.result.text();
+    const { points } = /<gpx\b/i.test(text) ? parseGpx(text) : parseKml(text);
     const annotated = annotatePhases(initialPhaseState(), points).points;
     const id = Crypto.randomUUID();
     await createTrack(id, annotated[0]!.t, null);
@@ -23,6 +26,6 @@ export async function importGpx(): Promise<GpxImportResult> {
     await endTrack(id, annotated[annotated.length - 1]!.t);
     return { kind: 'ok', trackId: id, points: annotated.length };
   } catch (e) {
-    return { kind: 'error', message: e instanceof GpxError ? e.message : e instanceof Error ? e.message : String(e) };
+    return { kind: 'error', message: e instanceof Error ? e.message : String(e) };
   }
 }

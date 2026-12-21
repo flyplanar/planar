@@ -17,7 +17,7 @@ export interface ImportedTrack {
 }
 
 /** Larger files are refused: a 1 Hz 20 h flight is 72 000 points. */
-export const GPX_MAX_POINTS = 200_000;
+export const MAX_IMPORTED_TRACK_POINTS = 200_000;
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const decode = (s: string) =>
@@ -46,7 +46,7 @@ export function parseGpx(xml: string): ImportedTrack {
 
   const raw: TrackPoint[] = [];
   for (const m of xml.matchAll(re)) {
-    if (raw.length >= GPX_MAX_POINTS) throw new GpxError(`more than ${GPX_MAX_POINTS} points`);
+    if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new GpxError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
     const lat = num(attr(m[1]!, 'lat'));
     const lon = num(attr(m[1]!, 'lon'));
     const body = m[2] ?? '';
@@ -71,9 +71,13 @@ export function parseGpx(xml: string): ImportedTrack {
   }
   if (!raw.length) throw new GpxError('no timestamped points');
 
-  // Chronological order, one point per timestamp.
-  raw.sort((a, b) => a.t - b.t);
-  const points = raw.filter((p, i) => i === 0 || p.t !== raw[i - 1]!.t);
+  return { name, points: normalizeImportedPoints(raw) };
+}
+
+/** Chronological order, one point per timestamp, with speed and course filled from positions. */
+export function normalizeImportedPoints(raw: readonly TrackPoint[]): TrackPoint[] {
+  const ordered = [...raw].sort((a, b) => a.t - b.t);
+  const points = ordered.filter((p, i) => i === 0 || p.t !== ordered[i - 1]!.t);
 
   // Fill speed and track from the positions where the file has none.
   for (let i = 1; i < points.length; i++) {
@@ -86,5 +90,5 @@ export function parseGpx(xml: string): ImportedTrack {
     if (p.trackDeg === null && d / dt >= 1) points[i] = { ...points[i]!, trackDeg: initialBearingDeg(prev, p) };
   }
   if (points.length > 1 && points[0]!.groundSpeedMps === null) points[0] = { ...points[0]!, groundSpeedMps: points[1]!.groundSpeedMps };
-  return { name, points };
+  return points;
 }

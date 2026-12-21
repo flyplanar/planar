@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CSV_COLUMNS, trackToCsv, trackToGpx } from './export.ts';
+import { CSV_COLUMNS, trackToCsv, trackToGpx, trackToKml } from './export.ts';
+import { parseKml } from './kml-import.ts';
 import type { TrackPoint } from './model.ts';
 
 const p = (t: number, alt: number | null): TrackPoint => ({
@@ -33,4 +34,18 @@ test('trackToCsv: header, one row per point, empty cells for nulls', () => {
   assert.equal(header, CSV_COLUMNS.join(','));
   assert.equal(row!.split(',').length, CSV_COLUMNS.length);
   assert.match(row!, /^1970-01-01T00:00:00.000Z,49.0097000,2.5479000,,240.00,,,812.30,5.0,gnss,cruise$/);
+});
+
+test('trackToKml: timestamped gx:Track round trips coordinates, altitude, and escaped names', () => {
+  const points = [p(Date.UTC(2026, 11, 20, 10), 11_000), p(Date.UTC(2026, 11, 20, 10, 0, 1), null)];
+  const kml = trackToKml(points, { name: 'CDG & JFK <AF 6>' });
+  assert.match(kml, /xmlns:gx="http:\/\/www\.google\.com\/kml\/ext\/2\.2"/);
+  assert.match(kml, /<name>CDG &amp; JFK &lt;AF 6&gt;<\/name>/);
+  assert.equal((kml.match(/<gx:coord>/g) ?? []).length, 2);
+  const parsed = parseKml(kml);
+  assert.equal(parsed.name, 'CDG & JFK <AF 6>');
+  assert.equal(parsed.points.length, 2);
+  assert.equal(parsed.points[0]!.lon, points[0]!.lon);
+  assert.equal(parsed.points[0]!.altGnssM, 11_000);
+  assert.equal(parsed.points[1]!.altGnssM, null);
 });

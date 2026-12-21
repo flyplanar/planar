@@ -58,6 +58,11 @@ export default function TrackScreen() {
   const { track, stats } = data;
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
+  const exportFormats = [
+    { format: 'gpx' as const, label: t('logbook.exportGpx'), accessibleFormat: 'GPX' },
+    { format: 'kml' as const, label: t('logbook.exportKml'), accessibleFormat: 'KML' },
+    { format: 'csv' as const, label: t('logbook.exportCsv'), accessibleFormat: 'CSV' },
+  ];
   const confirmDelete = () =>
     Alert.alert(t('logbook.deleteConfirm'), undefined, [
       { text: t('logbook.cancel'), style: 'cancel' },
@@ -124,10 +129,22 @@ export default function TrackScreen() {
             {t('logbook.dilationHow')}
           </AppText>
         </Card>
-        <View style={styles.exports}>
-          <PrimaryButton style={styles.flex} label={t('logbook.exportGpx')} onPress={() => void shareTrack(data.points, title, 'gpx')} />
-          <PrimaryButton style={styles.flex} label={t('logbook.exportCsv')} onPress={() => void shareTrack(data.points, title, 'csv')} />
-        </View>
+        <Card style={styles.card}>
+          <AppText variant="caption" muted>
+            {t('logbook.exportTitle')}
+          </AppText>
+          <View style={styles.exports}>
+            {exportFormats.map(({ format, label, accessibleFormat }) => (
+              <PrimaryButton
+                key={format}
+                style={[styles.flex, styles.exportFormat]}
+                accessibilityLabel={t('logbook.exportFormatA11y', { format: accessibleFormat })}
+                label={label}
+                onPress={() => void shareTrack(data.points, title, format)}
+              />
+            ))}
+          </View>
+        </Card>
         {raw !== null ? (
           <Card style={styles.card}>
             <AppText variant="caption" muted>
@@ -168,4 +185,5 @@ const styles = StyleSheet.create({
   card: { gap: spacing.sm },
   exports: { flexDirection: 'row', gap: spacing.md },
   flex: { flex: 1 },
+  exportFormat: { paddingHorizontal: spacing.sm },
 });
