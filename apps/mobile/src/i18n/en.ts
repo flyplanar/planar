@@ -115,6 +115,16 @@ export const en = {
     airportHint: 'Search by city, airport name or code (CDG, Nice, JFK…).',
   },
   inflight: {
+    standby: {
+      nextTitle: 'Next flight: {{flight}}',
+      mapsReady: 'Offline maps for this flight are ready.',
+      mapsMissing: 'Remember to prepare the offline maps before you leave, from the flight page.',
+      startHint: 'Start tracking on board, before take-off: it works without a network.',
+      openFlight: 'Open the flight',
+      emptyTitle: 'No flight in progress',
+      emptyBody: 'Add your next flight to follow your position, altitude and speed, even without a network.',
+      trackWithout: 'Track without a saved flight',
+    },
     start: 'Start tracking',
     stop: 'Stop tracking',
     starting: 'Starting…',

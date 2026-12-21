@@ -117,6 +117,16 @@ export const fr: Translations = {
     airportHint: 'Cherche par ville, nom d’aéroport ou code (CDG, Nice, JFK…).',
   },
   inflight: {
+    standby: {
+      nextTitle: 'Prochain vol : {{flight}}',
+      mapsReady: 'Les cartes hors ligne de ce vol sont prêtes.',
+      mapsMissing: 'Pense à préparer les cartes hors ligne avant de partir, depuis la fiche du vol.',
+      startHint: 'Lance le suivi à bord, avant le décollage : il fonctionne sans réseau.',
+      openFlight: 'Voir le vol',
+      emptyTitle: 'Aucun vol en cours',
+      emptyBody: 'Ajoute ton prochain vol pour suivre ta position, ton altitude et ta vitesse, même sans réseau.',
+      trackWithout: 'Suivre sans vol enregistré',
+    },
     start: 'Démarrer le suivi',
     stop: 'Arrêter le suivi',
     starting: 'Démarrage…',
