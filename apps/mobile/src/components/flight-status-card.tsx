@@ -1,4 +1,4 @@
-import { AERODATABOX_URL, ProviderError, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
+import { ProviderError, STATUS_PROVIDER_INFO, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { FlightRow } from '@/db/flights';
 import { getFlightStatus } from '@/db/flight-status';
 import { getStatusKey, mayAutoRefresh, NoKeyError, refreshFlightStatus } from '@/providers/flight-status';
+import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { AppText, Card } from './ui';
@@ -24,6 +25,8 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const hasNumber = !!flight.carrier && !!flight.number;
+  const provider = useSettings((s) => s.statusProvider);
+  const name = STATUS_PROVIDER_INFO[provider].name;
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -31,23 +34,23 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
     try {
       const r = await refreshFlightStatus(flight);
       if (r) setReport(r);
-      else setNote(t('status.notFound'));
+      else setNote(t('status.notFound', { name }));
     } catch (e) {
       if (e instanceof NoKeyError) setHasKey(false);
-      else if (e instanceof ProviderError && e.kind === 'auth') setNote(t('status.badKey'));
-      else if (e instanceof ProviderError && e.kind === 'quota') setNote(t('status.quota'));
+      else if (e instanceof ProviderError && e.kind === 'auth') setNote(t('status.badKey', { name }));
+      else if (e instanceof ProviderError && e.kind === 'quota') setNote(t('status.quota', { name }));
       else setNote(t('status.error', { message: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
-  }, [flight, t]);
+  }, [flight, name, t]);
 
   // Re-read on focus: the key may have been added, changed or removed in Settings meanwhile.
   useFocusEffect(
     useCallback(() => {
       let active = true;
       void (async () => {
-        const [stored, key] = await Promise.all([getFlightStatus(flight.id), getStatusKey().catch(() => null)]);
+        const [stored, key] = await Promise.all([getFlightStatus(flight.id), getStatusKey(provider).catch(() => null)]);
         if (!active) return;
         setReport(stored);
         setHasKey(!!key);
@@ -58,7 +61,7 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
       return () => {
         active = false;
       };
-    }, [flight.id, flight.departure_date, hasNumber, refresh]),
+    }, [flight.id, flight.departure_date, hasNumber, provider, refresh]),
   );
 
   if (!hasNumber || hasKey === null || report === undefined) return null;
@@ -136,9 +139,10 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
         </View>
       ) : null}
       {report ? (
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(AERODATABOX_URL)} hitSlop={6}>
+        // Each report keeps the attribution of the provider it came from, even after a switch.
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(STATUS_PROVIDER_INFO[report.provider]?.url ?? STATUS_PROVIDER_INFO.aerodatabox.url)} hitSlop={6}>
           <AppText variant="caption" muted>
-            {t('status.attribution')}
+            {t('status.attribution', { name: STATUS_PROVIDER_INFO[report.provider]?.name ?? 'AeroDataBox' })}
           </AppText>
         </Pressable>
       ) : null}
