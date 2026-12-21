@@ -68,7 +68,7 @@ export default function LogbookMapScreen() {
   const open = (properties: Record<string, unknown> | null | undefined) => {
     const id = properties?.id;
     if (typeof id !== 'string') return;
-    if (properties?.kind === 'flight') router.push({ pathname: '/flight/[id]', params: { id } });
+    if (properties?.kind === 'flight') router.push({ pathname: '/logbook/flight/[id]', params: { id } });
     else router.push({ pathname: '/logbook/track/[id]', params: { id } });
   };
 
