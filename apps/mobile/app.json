@@ -15,7 +15,11 @@
       "bundleIdentifier": "fr.metrixmedia.planar",
       "deploymentTarget": "17.0",
       "supportsTablet": false,
-      "icon": "./assets/images/icon.png",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/icon.png",
+        "tinted": "./assets/images/icon-tinted.png"
+      },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false
@@ -76,7 +80,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Planar uses the camera to read the barcode of your boarding pass.",
+          "cameraPermission": "Planar uses the camera to read a boarding pass barcode.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

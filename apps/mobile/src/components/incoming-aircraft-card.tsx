@@ -31,6 +31,7 @@ function positionAge(seconds: number | null, t: TFunction): string {
 export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; report: FlightStatusReport | null | undefined }) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const [now, setNow] = useState<number | null>(null);
   const [aircraft, setAircraft] = useState<IncomingAircraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -52,13 +53,20 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
 
   useFocusEffect(
     useCallback(() => {
+      if (!registration || blockedByProvider || !isNearDeparture(flight.departure_date)) return;
+      setNow(Date.now());
       void refresh();
-    }, [refresh]),
+      const timer = setInterval(() => setNow(Date.now()), 15_000);
+      return () => clearInterval(timer);
+    }, [blockedByProvider, flight.departure_date, refresh, registration]),
   );
 
   if (!registration || !isNearDeparture(flight.departure_date)) return null;
 
-  const fresh = aircraft && aircraft.positionAgeSeconds !== null && aircraft.positionAgeSeconds <= STALE_AFTER_S ? aircraft : null;
+  const ageSeconds = aircraft && now !== null
+    ? Math.max(0, (aircraft.positionAgeSeconds ?? 0) + (now - aircraft.fetchedAt) / 1000)
+    : null;
+  const fresh = aircraft && ageSeconds !== null && ageSeconds <= STALE_AFTER_S ? aircraft : null;
   const km = fresh ? Math.round(distanceM({ lat: fresh.latitude, lon: fresh.longitude }, { lat: flight.dep_lat, lon: flight.dep_lon }) / 1000) : null;
 
   const subtitle = [registration, aircraft?.type, aircraft?.callsign ? t('incoming.callsign', { callsign: aircraft.callsign }) : null].filter(Boolean).join(' · ');
@@ -87,7 +95,7 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
           subtitle={subtitle}
         />
       ) : aircraft ? (
-        <SheetRow key="stale" icon={icon} label={subtitle} subtitle={t('incoming.stale', { age: positionAge(aircraft.positionAgeSeconds, t) })} />
+        <SheetRow key="stale" icon={icon} label={subtitle} subtitle={t('incoming.stale', { age: positionAge(ageSeconds, t) })} />
       ) : !busy ? (
         <SheetRow key="none" icon={icon} label={subtitle} subtitle={t('incoming.notFound')} />
       ) : (
@@ -113,7 +121,7 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
         <SheetRow
           key="position"
           icon={{ ios: 'location', fallback: '⌖' }}
-          label={t('incoming.position', { lat: fresh.latitude.toFixed(2), lon: fresh.longitude.toFixed(2), age: positionAge(fresh.positionAgeSeconds, t) })}
+          label={t('incoming.position', { lat: fresh.latitude.toFixed(2), lon: fresh.longitude.toFixed(2), age: positionAge(ageSeconds, t) })}
         />
       ) : null}
     </SheetSection>
