@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { formatKm } from '@/components/format';
+import { formatKm, formatMegabytes } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { deleteTrack, getLoggedTrack, loadPoints, type LoggedTrack } from '@/db/tracks';
@@ -17,6 +17,9 @@ import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import type { TrackSummary } from '@planar/stats';
 import { useTabBarClearance } from '@/components/tab-clearance';
+import { deleteRaw, rawSize, shareRaw } from '@/tracking/recorder';
+import { startReplay } from '@/tracking/replay';
+import { SPEEDUPS } from '@/tracking/simulator';
 
 export default function TrackScreen() {
   const clearance = useTabBarClearance();
@@ -26,6 +29,8 @@ export default function TrackScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { style } = useBasemap();
   const [data, setData] = useState<{ track: LoggedTrack; points: TrackPoint[]; stats: TrackSummary } | null | undefined>(undefined);
+  /** Size of the track's raw sensor recording (J1e), null when it has none. */
+  const [raw, setRaw] = useState<number | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -33,6 +38,7 @@ export default function TrackScreen() {
       if (!track) return setData(null);
       const [points, stats] = await Promise.all([loadPoints(id), summaryOf(track)]);
       setData({ track, points, stats });
+      setRaw(rawSize(id));
     })();
   }, [id]);
 
@@ -55,8 +61,22 @@ export default function TrackScreen() {
   const confirmDelete = () =>
     Alert.alert(t('logbook.deleteConfirm'), undefined, [
       { text: t('logbook.cancel'), style: 'cancel' },
-      { text: t('logbook.delete'), style: 'destructive', onPress: () => void deleteTrack(track.id).then(() => router.back()) },
+      {
+        text: t('logbook.delete'),
+        style: 'destructive',
+        onPress: () =>
+          void deleteTrack(track.id)
+            .then(() => deleteRaw(track.id))
+            .then(() => router.back()),
+      },
     ]);
+  const fail = (e: unknown) => Alert.alert(t('logbook.rawError'), e instanceof Error ? e.message : String(e));
+  const replay = (speedup: number) =>
+    void startReplay(track.id, track.flight_id, speedup).then((result) => {
+      if (result === 'started') router.navigate('/inflight');
+      else if (result === 'busy') Alert.alert(t('logbook.replayBusy'));
+      else Alert.alert(t('logbook.replayEmpty'));
+    }, fail);
 
   return (
     <>
@@ -108,6 +128,32 @@ export default function TrackScreen() {
           <PrimaryButton style={styles.flex} label={t('logbook.exportGpx')} onPress={() => void shareTrack(data.points, title, 'gpx')} />
           <PrimaryButton style={styles.flex} label={t('logbook.exportCsv')} onPress={() => void shareTrack(data.points, title, 'csv')} />
         </View>
+        {raw !== null ? (
+          <Card style={styles.card}>
+            <AppText variant="caption" muted>
+              {t('logbook.rawTitle')}
+            </AppText>
+            <AppText variant="headline">{formatMegabytes(raw, i18n.language)}</AppText>
+            <AppText variant="callout" muted>
+              {t('logbook.rawHow')}
+            </AppText>
+            <PrimaryButton label={t('logbook.exportRaw')} onPress={() => void shareRaw(track.id, title).catch(fail)} />
+            <AppText variant="callout" muted>
+              {t('logbook.replayHint')}
+            </AppText>
+            <View style={styles.exports}>
+              {SPEEDUPS.map((n) => (
+                <PrimaryButton
+                  key={n}
+                  style={styles.flex}
+                  label={`×${n}`}
+                  accessibilityLabel={t('logbook.replay', { n })}
+                  onPress={() => replay(n)}
+                />
+              ))}
+            </View>
+          </Card>
+        ) : null}
         <PrimaryButton label={t('logbook.delete')} tone="danger" onPress={confirmDelete} />
       </ScrollView>
     </>

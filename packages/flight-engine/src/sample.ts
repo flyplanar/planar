@@ -3,6 +3,8 @@ import { distanceM, type TrackPoint } from '@planar/shared';
 /** Structural subset of an expo-location `LocationObject`, so this package stays platform-free. */
 export interface RawLocation {
   timestamp: number;
+  /** Optional cabin pressure paired with this fix by a raw-recording replay. */
+  pressureHpa?: number | null;
   coords: {
     latitude: number;
     longitude: number;

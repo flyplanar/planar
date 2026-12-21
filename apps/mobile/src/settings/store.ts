@@ -20,6 +20,9 @@ interface SettingsState {
   /** Gateway of the user's AeroDataBox key (the key itself is in the secure store). */
   statusGateway: AeroDataBoxGateway;
   setStatusGateway: (g: AeroDataBoxGateway) => void;
+  /** Keep the raw GNSS and barometer readings of real flights on the phone (engine tuning, J1e). */
+  recordRaw: boolean;
+  setRecordRaw: (on: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -37,6 +40,8 @@ export const useSettings = create<SettingsState>()(
       setWifiOnly: (wifiOnly) => set({ wifiOnly }),
       statusGateway: 'rapidapi',
       setStatusGateway: (statusGateway) => set({ statusGateway }),
+      recordRaw: false,
+      setRecordRaw: (recordRaw) => set({ recordRaw }),
     }),
     {
       name: 'planar.settings',
@@ -48,13 +53,14 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, autoPrepare, wifiOnly, statusGateway }) => ({
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, autoPrepare, wifiOnly, statusGateway, recordRaw }) => ({
         speedUnit,
         altitudeUnit,
         dataBaseUrl,
         autoPrepare,
         wifiOnly,
         statusGateway,
+        recordRaw,
       }),
     },
   ),

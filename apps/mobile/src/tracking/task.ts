@@ -3,10 +3,11 @@
  * route modules load lazily and never in a headless relaunch, so defining the task in a layout
  * would leave the OS's queued locations with no handler.
  */
-import { annotatePhases, gateFixes, initialGate, phaseStateAfter, toTrackPoint, type RawLocation } from '@planar/flight-engine';
+import { annotatePhases, filterFixes, filterStateAfter, phaseStateAfter, toTrackPoint, type RawLocation } from '@planar/flight-engine';
 import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { appendPoints, findOpenTrack, loadPoints } from '@/db/tracks';
+import { recordLocations } from './recorder';
 import { pushPoints, useTracking } from './store';
 
 export const LOCATION_TASK = 'planar-flight-tracking';
@@ -35,7 +36,7 @@ async function recoverOpenTrack(): Promise<string | null> {
     mode: 'gnss',
     flightId: open.flight_id,
     last,
-    gate: initialGate(last),
+    filter: filterStateAfter(points),
     phaseState: phaseStateAfter(points),
   });
   return open.id;
@@ -46,6 +47,7 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
   const trackId = trackIdAtCall ?? useTracking.getState().trackId ?? (simulated || stoppedHere ? null : await recoverOpenTrack());
   if (!trackId || (simulated && useTracking.getState().trackId !== trackId)) return;
   const state = useTracking.getState();
+  if (!simulated) recordLocations(trackId, locations);
   // The real barometer says nothing about a simulated flight.
   const pressure =
     !simulated && state.pressureHpa !== null && state.pressureAt !== null && Date.now() - state.pressureAt < PRESSURE_MAX_AGE_MS
@@ -56,11 +58,11 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
     .sort((a, b) => a.timestamp - b.timestamp)
     .map((loc) => {
       const point = toTrackPoint(loc, pressure);
-      return simulated ? { ...point, source: 'simulated' as const } : point;
+      return simulated ? { ...point, pressureHpa: loc.pressureHpa ?? null, source: 'simulated' as const } : point;
     });
-  const { state: gate, accepted, rejected } = gateFixes(state.gate, fixes);
+  const { state: filter, accepted, rejected } = filterFixes(state.filter, fixes);
   const { state: phaseState, points } = annotatePhases(state.phaseState, accepted);
-  useTracking.setState((s) => ({ gate, phaseState, rejected: s.rejected + rejected }));
+  useTracking.setState((s) => ({ filter, phaseState, rejected: s.rejected + rejected }));
   pushPoints(points);
   await appendPoints(trackId, points);
 }

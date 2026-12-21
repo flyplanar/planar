@@ -1,9 +1,10 @@
-import { initialGate, initialPhaseState, phaseStateAfter } from '@planar/flight-engine';
+import { filterStateAfter, initialFilter, initialPhaseState, phaseStateAfter } from '@planar/flight-engine';
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
 import { t } from '@/i18n';
 import { acquireBarometer } from './barometer';
+import { flushRecorder } from './recorder';
 import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
@@ -44,7 +45,7 @@ export async function startTracking(flightId: string | null = null): Promise<voi
       points: [],
       last: null,
       rejected: 0,
-      gate: initialGate(),
+      filter: initialFilter(),
       phaseState: initialPhaseState(),
     });
     releaseBarometer ??= await acquireBarometer();
@@ -93,9 +94,10 @@ export async function stopTracking(): Promise<void> {
     mode: null,
     trackId: null,
     flightId: null,
-    gate: initialGate(),
+    filter: initialFilter(),
     phaseState: initialPhaseState(),
   });
+  await flushRecorder();
   if (trackId) await endTrack(trackId, Date.now()).catch((e: unknown) => useTracking.setState({ error: message(e) }));
 }
 
@@ -114,7 +116,7 @@ export async function restoreTracking(): Promise<void> {
         trackId: open.id,
         points: points.slice(-MAX_POINTS_IN_MEMORY),
         last,
-        gate: initialGate(last),
+        filter: filterStateAfter(points),
         phaseState: phaseStateAfter(points),
       });
       releaseBarometer ??= await acquireBarometer();

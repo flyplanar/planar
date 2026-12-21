@@ -1,4 +1,4 @@
-import { initialGate, initialPhaseState, type GateState, type PhaseState } from '@planar/flight-engine';
+import { initialFilter, initialPhaseState, type FilterState, type PhaseState } from '@planar/flight-engine';
 import type { TrackPoint } from '@planar/shared';
 import { create } from 'zustand';
 
@@ -20,8 +20,8 @@ interface TrackingState {
   points: TrackPoint[];
   last: TrackPoint | null;
   rejected: number;
-  /** Plausibility gate carried across location batches. */
-  gate: GateState;
+  /** Position, speed, altitude, and cabin-pressure filter carried across location batches. */
+  filter: FilterState;
   /** Flight phase detector carried across location batches. */
   phaseState: PhaseState;
   /** Latest barometer reading (hPa), whether or not a track is running. */
@@ -39,7 +39,7 @@ export const useTracking = create<TrackingState>()(() => ({
   points: [],
   last: null,
   rejected: 0,
-  gate: initialGate(),
+  filter: initialFilter(),
   phaseState: initialPhaseState(),
   pressureHpa: null,
   pressureAt: null,

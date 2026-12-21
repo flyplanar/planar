@@ -183,3 +183,41 @@ export function saveTrackSummary(id: string, summary: unknown): Promise<void> {
     await db.runAsync('UPDATE tracks SET summary = ? WHERE id = ?', [JSON.stringify(summary), id]);
   });
 }
+
+/** Route of a logged track, with airport coordinates, for the map of all flights. */
+export interface TrackRoute {
+  id: string;
+  dep_code: string;
+  dep_lat: number;
+  dep_lon: number;
+  arr_code: string;
+  arr_lat: number;
+  arr_lon: number;
+}
+
+/** Airports of every ended track linked to a flight. */
+export async function listTrackRoutes(): Promise<TrackRoute[]> {
+  const db = await getAppDb();
+  return db.getAllAsync<TrackRoute>(
+    `SELECT t.id, f.dep_code, f.dep_lat, f.dep_lon, f.arr_code, f.arr_lat, f.arr_lon
+       FROM tracks t JOIN flights f ON f.id = t.flight_id
+      WHERE t.ended_at IS NOT NULL`,
+  );
+}
+
+/**
+ * Positions of a track thinned in SQL to about `maxPoints` (every Nth row in time order, last
+ * point kept), so drawing many tracks does not pull every recorded fix over the bridge.
+ */
+export async function loadPointsDecimated(trackId: string, maxPoints: number): Promise<{ lat: number; lon: number }[]> {
+  const db = await getAppDb();
+  const max = Math.max(2, Math.floor(maxPoints));
+  return db.getAllAsync<{ lat: number; lon: number }>(
+    `SELECT lat, lon FROM (
+       SELECT lat, lon, t, ROW_NUMBER() OVER (ORDER BY t) - 1 AS rn, COUNT(*) OVER () AS n
+         FROM track_points WHERE track_id = ?)
+      WHERE rn % MAX(1, (n + ? - 1) / ?) = 0 OR rn = n - 1
+      ORDER BY t`,
+    [trackId, max - 1, max],
+  );
+}

@@ -4,6 +4,7 @@
  * foreground-service sensor module (J2) will cover screen-off recording.
  */
 import { Barometer } from 'expo-sensors';
+import { recordPressure } from './recorder';
 import { useTracking } from './store';
 
 let users = 0;
@@ -20,7 +21,9 @@ function subscribe(): Promise<void> {
       Barometer.setUpdateInterval(1000);
       subscription = Barometer.addListener(({ pressure }) => {
         if (Number.isFinite(pressure) && pressure > 0) {
-          useTracking.setState({ pressureHpa: pressure, pressureAt: Date.now() });
+          const at = Date.now();
+          useTracking.setState({ pressureHpa: pressure, pressureAt: at });
+          recordPressure(pressure, at);
         }
       });
     } finally {
