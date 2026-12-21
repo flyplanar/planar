@@ -71,6 +71,8 @@ export function SettingsForm({ status }: SettingsFormProps) {
     setAltitudeUnit,
     recordRaw,
     setRecordRaw,
+    adaptiveSampling,
+    setAdaptiveSampling,
     autoPrepare,
     widgetBackgroundUpdates,
     setWidgetBackgroundUpdates,
@@ -97,6 +99,20 @@ export function SettingsForm({ status }: SettingsFormProps) {
         <Button onClick={() => router.push('/settings/status')} modifiers={[padding(16, 8, 16, 8)]}>
           <Text>{t('settings.status')}</Text>
         </Button>
+        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
+          {t('settings.tracking')}
+        </Text>
+        <ListItem>
+          <ListItem.HeadlineContent>
+            <Text>{t('settings.adaptiveSampling')}</Text>
+          </ListItem.HeadlineContent>
+          <ListItem.SupportingContent>
+            <Text>{t('settings.adaptiveSamplingHint')}</Text>
+          </ListItem.SupportingContent>
+          <ListItem.TrailingContent>
+            <Switch value={adaptiveSampling} onCheckedChange={setAdaptiveSampling} />
+          </ListItem.TrailingContent>
+        </ListItem>
         <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
           {t('settings.advanced')}
         </Text>

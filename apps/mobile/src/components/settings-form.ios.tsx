@@ -11,7 +11,7 @@ export type { DataStatus } from './settings-form.types';
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
-  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit, recordRaw, setRecordRaw } = useSettings();
+  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit, recordRaw, setRecordRaw, adaptiveSampling, setAdaptiveSampling } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
 
   return (
@@ -55,6 +55,12 @@ export function SettingsForm({ status }: SettingsFormProps) {
           </LabeledContent>
           <Button label={t('settings.packs')} onPress={() => router.push('/settings/packs')} />
           <Button label={t('settings.status')} onPress={() => router.push('/settings/status')} />
+        </Section>
+        <Section
+          title={t('settings.tracking')}
+          footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.adaptiveSamplingHint')}</Text>}
+        >
+          <Toggle label={t('settings.adaptiveSampling')} isOn={adaptiveSampling} onIsOnChange={setAdaptiveSampling} />
         </Section>
         <Section
           title={t('settings.advanced')}

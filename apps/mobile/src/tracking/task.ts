@@ -8,9 +8,10 @@ import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { appendPoints, findOpenTrack, loadPoints } from '@/db/tracks';
 import { recordLocations } from './recorder';
+import { LOCATION_TASK, updateSampling } from './sampling';
 import { pushPoints, useTracking } from './store';
 
-export const LOCATION_TASK = 'planar-flight-tracking';
+export { LOCATION_TASK };
 
 /** Pressure readings older than this are not attached to a fix. */
 const PRESSURE_MAX_AGE_MS = 10_000;
@@ -65,6 +66,7 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
   useTracking.setState((s) => ({ filter, phaseState, rejected: s.rejected + rejected }));
   pushPoints(points);
   await appendPoints(trackId, points);
+  if (!simulated) void updateSampling(points);
 }
 
 /**
