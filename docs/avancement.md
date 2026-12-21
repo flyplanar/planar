@@ -6,7 +6,7 @@
 |---|---|---|
 | **J0** Cadrage | ✅ | Monorepo, modèle de données, géodésie, stats, CI |
 | **J1a** Spike | ✅ | Onglets natifs, thème, FR/EN, aéroports et pistes embarqués, carte monde z0–5 hors ligne, suivi en arrière-plan, baromètre |
-| **J1b** Données | ✅ | Workflow mensuel → GitHub Releases (monde z6, z9, z10 ouest/est) et manifeste vérifié ; plans d'aéroport OSM par vol avec serveur Overpass configurable. *Reste : POI* |
+| **J1b** Données | ✅ | Workflow mensuel → GitHub Releases (monde z6, z9, z10 ouest/est) et manifeste vérifié ; plans d'aéroport OSM par vol avec serveur Overpass configurable ; POI des tuiles Protomaps rendus par marqueurs visibles et noms hors ligne. *Reste : jeux de données POI Natural Earth et GeoNames* |
 | **J1c** Préparation | ✅ | Ajout manuel d'un vol, orthodromie, distance et durée estimée, packs hors ligne (monde + corridor extrait sur le téléphone, plafonné à 64 Mio, réduit automatiquement), « Prêt pour le vol ✅ », gestion des cartes et de la source des données. *Reste : relief (AGL)* |
 | **J1d** En vol | ✅ | Carte à 3 sources (monde, corridor, plans d'aéroport), route, distance restante, ETA, alerte hors route |
 | **J1e** Simulation | ✅ | Vol simulé le long de la route (×1, ×10, ×60) dans le vrai pipeline ; enregistreur local des relevés GNSS et barométriques, export et rejeu à vitesse accélérée. *Reste : traces de test réelles* |

@@ -72,5 +72,5 @@ Pourquoi ce choix :
 
 ## Reste à faire
 
-- **POI** (Natural Earth, GeoNames).
+- **POI** : les points inclus dans les tuiles Protomaps ont maintenant un marqueur visible et gardent leur nom hors ligne. Il reste à ajouter les jeux de données Natural Earth et GeoNames prévus au cadrage.
 - Éventuellement, un miroir Overpass sur l'instance auto-hébergée.
