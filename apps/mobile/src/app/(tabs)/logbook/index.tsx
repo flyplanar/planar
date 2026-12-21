@@ -5,7 +5,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, SectionList, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
-import { LogbookActionRow, LogbookFlightRow, LogbookGroup, LogbookLinkRow, LogbookSectionHeader, LogbookValueRow } from '@/components/kit/logbook-list';
+import {
+  LogbookActionRow,
+  LogbookFlightRow,
+  LogbookGroup,
+  LogbookLinkRow,
+  LogbookSectionHeader,
+  LogbookValueRow,
+  openJournalItem,
+} from '@/components/kit/logbook-list';
 import { LogbookStatGrid, LogbookStatTile } from '@/components/kit/logbook-stats';
 import { logbookIcons } from '@/components/kit/logbook-symbol';
 import { LogbookYearPicker } from '@/components/kit/logbook-year-picker';
@@ -45,7 +53,10 @@ function globeFocus(airports: readonly GlobeAirport[]): { latitude: number; long
   return { latitude: Math.round((Math.atan2(z, r) * 180) / Math.PI), longitude: Math.round((Math.atan2(y, x) * 180) / Math.PI) };
 }
 
-/** Every real flight of the selection as a route on the globe, plus the airports it joins. */
+/**
+ * Every real flight of the selection as a route on the globe, plus the airports it joins. Routes
+ * keep the journal's order (most recent first) and its item keys, so a tap opens that entry.
+ */
 function globeData(items: readonly JournalItem[], fallback: string, dot: string): { routes: GlobeRoute[]; airports: GlobeAirport[] } {
   const routes: GlobeRoute[] = [];
   const airports = new Map<string, GlobeAirport>();
@@ -112,6 +123,13 @@ export default function LogbookScreen() {
   const badges = useMemo(() => computeBadges(loggedFlights(all)), [all]);
   const globe = useMemo(() => globeData(selection, colors.accent, colors.text), [selection, colors.accent, colors.text]);
   const sections = useMemo(() => monthSections(selection, i18n.language), [selection, i18n.language]);
+  const itemsByKey = useMemo(() => new Map(selection.map((item) => [item.key, item])), [selection]);
+
+  // Same destination as the entry's row in the list below.
+  const openRoute = (key: string) => {
+    const item = itemsByKey.get(key);
+    if (item) openJournalItem(item);
+  };
 
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
@@ -222,6 +240,7 @@ export default function LogbookScreen() {
         initialCenter={globeFocus(globe.airports)}
         autoRotate={!globe.routes.length}
         height={GLOBE_HEIGHT}
+        onRoutePress={openRoute}
         accessibilityLabel={
           real.length
             ? t('logbook.globeRoutesA11y', { flights: nf.format(real.length), airports: nf.format(globe.airports.length) })

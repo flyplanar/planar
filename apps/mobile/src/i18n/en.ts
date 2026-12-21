@@ -292,7 +292,7 @@ export const en = {
     replayEmpty: 'This recording has no usable GNSS fixes.',
     rawError: 'The raw recording could not be opened',
     heroTitle: 'Your year in the air',
-    globeHint: 'Drag the globe to explore the routes.',
+    globeHint: 'Drag the globe to explore the routes, tap one to open it.',
     earthLapsDone_one: '{{count}} full lap of the planet, well done!',
     earthLapsDone_other: '{{count}} full laps of the planet, well done!',
     earthLapsLeft: '{{distance}} to go to complete the lap',
