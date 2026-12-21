@@ -28,6 +28,18 @@ function flightKey(carrier: string | null | undefined, number: string | null | u
   return c && n ? `${c}${n}` : null;
 }
 
+/**
+ * ICAO callsign from a status report's operator code and the local leg number. Imported flights
+ * may keep spaces or leading zeros (`0012`) that ATC callsigns never carry; null when the result
+ * is not a valid callsign, so the lookup falls back to the flight-number aliases.
+ */
+function operatorCallsign(operatorIcao: string, number: string | null): string | null {
+  const leg = number?.replace(/\s+/g, '').toUpperCase().replace(/^0+(?=\d)/, '');
+  if (!leg) return null;
+  const callsign = `${operatorIcao.trim().toUpperCase()}${leg}`;
+  return /^[A-Z0-9]{2,8}$/.test(callsign) ? callsign : null;
+}
+
 function callsignsForFlight(key: string): Promise<string[]> {
   const cached = callsignCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.values);
@@ -109,12 +121,13 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
 
           let aircraft: IncomingAircraft | null = null;
           const registration = recent?.aircraft?.registration ?? null;
+          // Some providers' `report.number` already contains an IATA prefix (e.g. U26806).
+          // Pair their ICAO operator with the local leg number instead.
+          const reportCallsign = recent?.carrierIcao ? operatorCallsign(recent.carrierIcao, flightNumber) : null;
           if (registration) {
             aircraft = await loadTrackedAircraft({ registration });
-          } else if (recent?.carrierIcao && flightNumber) {
-            // Some providers' `report.number` already contains an IATA prefix (e.g. U26806).
-            // Pair their ICAO operator with the clean local numeric leg number instead.
-            aircraft = await loadTrackedAircraft({ callsign: `${recent.carrierIcao}${flightNumber}` });
+          } else if (reportCallsign) {
+            aircraft = await loadTrackedAircraft({ callsign: reportCallsign });
           } else {
             aircraft = await lookupByFlightNumber(key);
           }
