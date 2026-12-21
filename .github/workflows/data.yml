@@ -1,7 +1,7 @@
 # Monthly offline data release (J1b).
 #
 # Builds, from the latest Protomaps daily planet, OurAirports, Natural Earth and GeoNames:
-#   - the data bundled into the app (airports.db, world map z0–5, label fonts), role "app";
+#   - the data bundled into the app (airports.db, airlines.db, world map z0–5, label fonts), role "app";
 #   - world-z6.pmtiles, downloaded whole by the app (≤ 64 MiB, decision D10), role "pack";
 #   - world-z9 and world-z10-{west,east}, read by the app only through HTTP Range requests to
 #     extract each flight's corridor (J1c), role "source".
@@ -80,6 +80,7 @@ jobs:
         if: steps.build.outputs.skip != 'true'
         run: |
           node tools/data/build-airports.ts
+          node tools/data/build-airlines.ts
           node tools/data/build-world-map.ts ${{ steps.build.outputs.date }}
           node tools/data/build-pois.ts dist/pois
 
