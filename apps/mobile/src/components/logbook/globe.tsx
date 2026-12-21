@@ -12,10 +12,26 @@ import {
   type SkSize,
 } from '@shopify/react-native-skia';
 import {
+  createGlobeProjection,
+  findNearestGlobeRoute,
+  globeHorizonPoint,
+  globeRadius,
+  globeUnitVector,
+  GLOBE_RADIUS_RATIO,
+  projectGlobeVector,
+  type GlobeHitRoute,
+  type GlobeProjection,
+  type GlobeProjectionTransform,
+  type GlobeUnitVector,
+} from '@planar/stats';
+import {
   GestureDetector,
   GestureHandlerRootView,
+  useExclusiveGestures,
   usePanGesture,
+  useTapGesture,
 } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
 import {
   cancelAnimation,
   Easing,
@@ -27,8 +43,8 @@ import {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { useEffect, useMemo } from 'react';
-import { StyleSheet, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
 import { EARTH_LAND_RINGS } from './earth-land';
 
 const DEGREES = Math.PI / 180;
@@ -68,88 +84,23 @@ export interface GlobeProps {
   accessibilityLabel: string;
   /** Fixed height; the globe is square (full width) when omitted. */
   height?: number;
+  /**
+   * Called with the id of the route under the finger when a still globe is tapped. A touch on a
+   * globe that is still turning only stops it. Off while a screen reader runs.
+   */
+  onRoutePress?: (routeId: string) => void;
   style?: StyleProp<ViewStyle>;
 }
 
-interface Projection {
-  x: number;
-  y: number;
-  depth: number;
-}
-
-interface ProjectionTransform {
-  cx: number;
-  cy: number;
-  radius: number;
-  sinCenterLon: number;
-  cosCenterLon: number;
-  sinCenterLat: number;
-  cosCenterLat: number;
-}
-
-interface UnitVector {
-  x: number;
-  y: number;
-  z: number;
-}
+type Projection = GlobeProjection;
+type ProjectionTransform = GlobeProjectionTransform;
+type UnitVector = GlobeUnitVector;
 
 interface RoutePathGroup {
   color: string;
   /** Changes whenever the set of routes changes, so the animated path is rebuilt. */
   signature: string;
   routes: readonly (readonly UnitVector[])[];
-}
-
-/** Orthographic projection after rotating the globe's center to (centerLon, centerLat). */
-function project(
-  longitude: number,
-  latitude: number,
-  centerLon: number,
-  centerLat: number,
-  cx: number,
-  cy: number,
-  radius: number,
-): Projection {
-  'worklet';
-  const lat = latitude * DEGREES;
-  const dLon = (longitude * DEGREES) - centerLon;
-  const sinLat = Math.sin(lat);
-  const cosLat = Math.cos(lat);
-  const sinCenterLat = Math.sin(centerLat);
-  const cosCenterLat = Math.cos(centerLat);
-  const east = cosLat * Math.sin(dLon);
-  const north = cosCenterLat * sinLat - sinCenterLat * cosLat * Math.cos(dLon);
-  const depth = sinCenterLat * sinLat + cosCenterLat * cosLat * Math.cos(dLon);
-  return { x: cx + radius * east, y: cy - radius * north, depth };
-}
-
-function createProjectionTransform(
-  centerLon: number,
-  centerLat: number,
-  cx: number,
-  cy: number,
-  radius: number,
-): ProjectionTransform {
-  'worklet';
-  return {
-    cx,
-    cy,
-    radius,
-    sinCenterLon: Math.sin(centerLon),
-    cosCenterLon: Math.cos(centerLon),
-    sinCenterLat: Math.sin(centerLat),
-    cosCenterLat: Math.cos(centerLat),
-  };
-}
-
-function projectUnitVector(vector: UnitVector, transform: ProjectionTransform): Projection {
-  'worklet';
-  const centerPlane = vector.x * transform.cosCenterLon + vector.y * transform.sinCenterLon;
-  return {
-    x: transform.cx + transform.radius * (vector.y * transform.cosCenterLon - vector.x * transform.sinCenterLon),
-    y: transform.cy - transform.radius * (transform.cosCenterLat * vector.z - transform.sinCenterLat * centerPlane),
-    depth: transform.sinCenterLat * vector.z + transform.cosCenterLat * centerPlane,
-  };
 }
 
 /** Interpolates two geographic endpoints over the shorter great-circle arc. */
@@ -184,14 +135,7 @@ function greatCirclePoint(a: GlobeCoordinate, b: GlobeCoordinate, t: number): Gl
 
 /** Converts route coordinates to unit vectors once, before the animated path rebuilds. */
 function toUnitVector(coordinate: GlobeCoordinate): UnitVector {
-  const latitude = coordinate.latitude * DEGREES;
-  const longitude = coordinate.longitude * DEGREES;
-  const cosLatitude = Math.cos(latitude);
-  return {
-    x: cosLatitude * Math.cos(longitude),
-    y: cosLatitude * Math.sin(longitude),
-    z: Math.sin(latitude),
-  };
+  return globeUnitVector(coordinate.latitude, coordinate.longitude);
 }
 
 /** Samples every geodesic leg with a mobile-friendly, bounded number of points. */
@@ -216,19 +160,6 @@ function sampleRoute(coordinates: readonly GlobeCoordinate[]): readonly UnitVect
     }
   }
   return samples;
-}
-
-/** Returns the point where a projected segment crosses the sphere's circular horizon. */
-function horizonPoint(a: Projection, b: Projection, cx: number, cy: number, radius: number): { x: number; y: number } {
-  'worklet';
-  const denominator = a.depth - b.depth;
-  const t = denominator === 0 ? 0.5 : a.depth / denominator;
-  const rawX = a.x + (b.x - a.x) * t;
-  const rawY = a.y + (b.y - a.y) * t;
-  const dx = rawX - cx;
-  const dy = rawY - cy;
-  const length = Math.sqrt(dx * dx + dy * dy) || 1;
-  return { x: cx + (dx * radius) / length, y: cy + (dy * radius) / length };
 }
 
 function wrapAngle(angle: number): number {
@@ -263,7 +194,7 @@ function appendLandRing(
   const points: Projection[] = [];
   let firstEntry = -1;
   let anyVisible = false;
-  for (let index = 0; index < count; index += 1) points.push(projectUnitVector(ring[index]!, transform));
+  for (let index = 0; index < count; index += 1) points.push(projectGlobeVector(ring[index]!, transform));
   for (let index = 0; index < count; index += 1) {
     const current = points[index]!;
     const previous = points[(index - 1 + count) % count]!;
@@ -288,7 +219,7 @@ function appendLandRing(
     const previous = points[(index - 1 + count) % count]!;
     if (current.depth >= 0) {
       if (previous.depth < 0) {
-        const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+        const edge = globeHorizonPoint(previous, current, transform);
         if (!started) {
           builder.moveTo(edge.x, edge.y);
           started = true;
@@ -301,7 +232,7 @@ function appendLandRing(
       }
       if (step < count) builder.lineTo(current.x, current.y);
     } else if (previous.depth >= 0) {
-      const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+      const edge = globeHorizonPoint(previous, current, transform);
       builder.lineTo(edge.x, edge.y);
       exitAngle = Math.atan2(edge.y - transform.cy, edge.x - transform.cx);
     }
@@ -320,11 +251,11 @@ function appendRoute(
   let previous: Projection | null = null;
   for (let index = 0; index < samples.length; index += 1) {
     const sample = samples[index]!;
-    const current = projectUnitVector(sample, transform);
+    const current = projectGlobeVector(sample, transform);
     if (current.depth >= 0) {
       if (!open) {
         if (previous && previous.depth < 0) {
-          const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+          const edge = globeHorizonPoint(previous, current, transform);
           builder.moveTo(edge.x, edge.y);
         } else {
           builder.moveTo(current.x, current.y);
@@ -333,7 +264,7 @@ function appendRoute(
       }
       builder.lineTo(current.x, current.y);
     } else if (open && previous) {
-      const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+      const edge = globeHorizonPoint(previous, current, transform);
       builder.lineTo(edge.x, edge.y);
       open = false;
     }
@@ -366,8 +297,8 @@ function RouteArcs({ group, canvasSize, rotationLon, rotationLat }: {
   const path = usePathValue((builder) => {
     'worklet';
     const { width, height } = canvasSize.value;
-    const radius = Math.max(0, Math.min(width, height) * 0.405);
-    const transform = createProjectionTransform(rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
+    const radius = globeRadius(width, height);
+    const transform = createGlobeProjection(rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
     for (const route of group.routes) {
       appendRoute(builder, route, transform);
     }
@@ -387,20 +318,32 @@ function AirportDot({ airport, canvasSize, rotationLon, rotationLat }: {
   rotationLon: { value: number };
   rotationLat: { value: number };
 }) {
-  const position = useDerivedValue(() => {
+  const vector = globeUnitVector(airport.latitude, airport.longitude);
+  const point = useDerivedValue(() => {
     const { width, height } = canvasSize.value;
-    const radius = Math.max(0, Math.min(width, height) * 0.405);
-    const point = project(airport.longitude, airport.latitude, rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
-    return { x: point.x, y: point.y };
+    return projectGlobeVector(vector, createGlobeProjection(rotationLon.value, rotationLat.value, width / 2, height / 2, globeRadius(width, height)));
   });
-  const dotRadius = useDerivedValue(() => {
-    const { width, height } = canvasSize.value;
-    const radius = Math.max(0, Math.min(width, height) * 0.405);
-    const point = project(airport.longitude, airport.latitude, rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
-    return point.depth >= 0 ? 3.2 : 0;
-  });
+  const position = useDerivedValue(() => ({ x: point.value.x, y: point.value.y }));
+  const dotRadius = useDerivedValue(() => (point.value.depth >= 0 ? 3.2 : 0));
 
   return <Circle c={position} r={dotRadius} color={airport.color ?? '#FF9A3C'} />;
+}
+
+/** Follows VoiceOver / TalkBack being turned on or off. */
+function useScreenReaderEnabled(): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then((value) => {
+      if (active) setEnabled(value);
+    });
+    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setEnabled);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+  return enabled;
 }
 
 /**
@@ -414,6 +357,7 @@ export function Globe({
   autoRotate = true,
   accessibilityLabel,
   height,
+  onRoutePress,
   style,
 }: GlobeProps) {
   const reducedMotion = useReducedMotion();
@@ -421,17 +365,29 @@ export function Globe({
   const rotationLat = useSharedValue(Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, initialCenter.latitude * DEGREES)));
   const canvasSize = useSharedValue<SkSize>({ width: 0, height: 0 });
   const autoRotateEnabled = useSharedValue(autoRotate && !reducedMotion);
+  // Whether a fling or a turn to the centre is under way, per axis. The idle spin does not count:
+  // it is too slow to move a route away from the finger.
+  const lonMoving = useSharedValue(false);
+  const latMoving = useSharedValue(false);
+  // State at touch-down, read by the tap: the touch stops the globe, so this is where it stays.
+  const touchWasMoving = useSharedValue(false);
+  const touchLon = useSharedValue(0);
+  const touchLat = useSharedValue(0);
+  const panActive = useSharedValue(false);
+  const screenReader = useScreenReaderEnabled();
   const landVectors = useMemo(
     () => EARTH_LAND_RINGS.map((ring) => ring.map((coordinate) => toUnitVector({ longitude: coordinate[0], latitude: coordinate[1] }))),
     [],
   );
   const centerX = useDerivedValue(() => canvasSize.value.width / 2);
   const centerY = useDerivedValue(() => canvasSize.value.height / 2);
-  const radius = useDerivedValue(() => Math.max(0, Math.min(canvasSize.value.width, canvasSize.value.height) * 0.405));
+  const radius = useDerivedValue(() => globeRadius(canvasSize.value.width, canvasSize.value.height));
   const gradientCenter = useDerivedValue(() => vec(centerX.value - radius.value * 0.34, centerY.value - radius.value * 0.38));
   const gradientRadius = useDerivedValue(() => radius.value * 1.55);
-  const routeGroups = useMemo(() => {
+  // Each route is sampled once, both for drawing (grouped by colour) and for hit-testing taps.
+  const { routeGroups, hitRoutes } = useMemo(() => {
     const groups = new Map<string, { color: string; ids: string[]; routes: UnitVector[][] }>();
+    const hits: GlobeHitRoute[] = [];
     for (const route of routes) {
       const points = sampleRoute(route.coordinates);
       if (points.length < 2) continue;
@@ -442,44 +398,91 @@ export function Globe({
       }
       group.ids.push(route.id);
       group.routes.push([...points]);
+      hits.push({ id: route.id, points });
     }
-    return [...groups.values()].map(({ color, ids, routes: sampled }): RoutePathGroup => ({ color, signature: ids.join('|'), routes: sampled }));
+    return {
+      routeGroups: [...groups.values()].map(({ color, ids, routes: sampled }): RoutePathGroup => ({ color, signature: ids.join('|'), routes: sampled })),
+      hitRoutes: hits,
+    };
   }, [routes]);
 
   // Horizontal drags turn the globe; vertical ones are left to the scroll view around it.
   const pan = usePanGesture({
     activeOffsetX: [-8, 8],
     failOffsetY: [-12, 12],
+    // Touch-down stops any motion, like a scroll view, and remembers whether there was any.
+    onBegin: () => {
+      touchWasMoving.value = lonMoving.value || latMoving.value;
+      cancelAnimation(rotationLon);
+      cancelAnimation(rotationLat);
+      lonMoving.value = false;
+      latMoving.value = false;
+      touchLon.value = rotationLon.value;
+      touchLat.value = rotationLat.value;
+    },
     onActivate: () => {
+      panActive.value = true;
       cancelAnimation(rotationLon);
       cancelAnimation(rotationLat);
     },
     onUpdate: (event) => {
-      const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * 0.405);
+      const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * GLOBE_RADIUS_RATIO);
       rotationLon.value -= event.changeX / dragRadius;
       rotationLat.value = Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, rotationLat.value + event.changeY / dragRadius));
     },
     onDeactivate: (event) => {
-      const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * 0.405);
+      const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * GLOBE_RADIUS_RATIO);
       if (!event.canceled) {
+        lonMoving.value = true;
+        latMoving.value = true;
         rotationLon.value = withDecay(
           { velocity: -event.velocityX / dragRadius, deceleration: 0.994 },
           (finished) => {
-            if (finished && autoRotateEnabled.value) startIdleRotation(rotationLon);
+            if (!finished) return;
+            lonMoving.value = false;
+            if (autoRotateEnabled.value) startIdleRotation(rotationLon);
           },
         );
-        rotationLat.value = withDecay({ velocity: event.velocityY / dragRadius, deceleration: 0.994, clamp: [-ROTATION_LIMIT, ROTATION_LIMIT] });
+        rotationLat.value = withDecay(
+          { velocity: event.velocityY / dragRadius, deceleration: 0.994, clamp: [-ROTATION_LIMIT, ROTATION_LIMIT] },
+          (finished) => {
+            if (finished) latMoving.value = false;
+          },
+        );
       } else if (autoRotateEnabled.value) {
         startIdleRotation(rotationLon);
       }
     },
+    // A touch that never turned into a drag (a tap, or a vertical scroll) resumes the idle spin it stopped.
+    onFinalize: () => {
+      if (!panActive.value && autoRotateEnabled.value) startIdleRotation(rotationLon);
+      panActive.value = false;
+    },
   });
+
+  const openRouteAt = (x: number, y: number, width: number, height: number, centerLon: number, centerLat: number) => {
+    const id = findNearestGlobeRoute(x, y, { width, height, centerLonRad: centerLon, centerLatRad: centerLat }, hitRoutes);
+    if (id) onRoutePress?.(id);
+  };
+
+  // Runs only once the pan has failed, so a drag never opens a route. VoiceOver users get the
+  // list of flights instead: its synthetic touches must not open whichever route is in the middle.
+  const tap = useTapGesture({
+    enabled: onRoutePress !== undefined && hitRoutes.length > 0 && !screenReader,
+    maxDistance: 10,
+    onActivate: (event) => {
+      if (touchWasMoving.value) return;
+      scheduleOnRN(openRouteAt, event.x, event.y, canvasSize.value.width, canvasSize.value.height, touchLon.value, touchLat.value);
+    },
+  });
+
+  const gesture = useExclusiveGestures(pan, tap);
 
   const fillPath = usePathValue((fill) => {
     'worklet';
     const { width, height } = canvasSize.value;
-    const sphereRadius = Math.max(0, Math.min(width, height) * 0.405);
-    const transform = createProjectionTransform(rotationLon.value, rotationLat.value, width / 2, height / 2, sphereRadius);
+    const sphereRadius = globeRadius(width, height);
+    const transform = createGlobeProjection(rotationLon.value, rotationLat.value, width / 2, height / 2, sphereRadius);
     for (const ring of landVectors) {
       appendLandRing(fill, 'fill', ring, transform);
     }
@@ -488,8 +491,8 @@ export function Globe({
   const outlinePath = usePathValue((stroke) => {
     'worklet';
     const { width, height } = canvasSize.value;
-    const sphereRadius = Math.max(0, Math.min(width, height) * 0.405);
-    const transform = createProjectionTransform(rotationLon.value, rotationLat.value, width / 2, height / 2, sphereRadius);
+    const sphereRadius = globeRadius(width, height);
+    const transform = createGlobeProjection(rotationLon.value, rotationLat.value, width / 2, height / 2, sphereRadius);
     for (const ring of landVectors) {
       appendLandRing(stroke, 'stroke', ring, transform);
     }
@@ -498,9 +501,10 @@ export function Globe({
   useEffect(() => {
     autoRotateEnabled.value = autoRotate && !reducedMotion;
     cancelAnimation(rotationLon);
+    lonMoving.set(false);
     if (autoRotateEnabled.value) startIdleRotation(rotationLon);
     return () => cancelAnimation(rotationLon);
-  }, [autoRotate, autoRotateEnabled, reducedMotion, rotationLon]);
+  }, [autoRotate, autoRotateEnabled, lonMoving, reducedMotion, rotationLon]);
 
   // Turn to the requested centre when it changes (e.g. once the flights have loaded), by the short way round.
   const centerLat = initialCenter.latitude;
@@ -511,9 +515,19 @@ export function Globe({
     const current = rotationLon.get();
     const delta = ((((centerLon * DEGREES - current) % TWO_PI) + 3 * Math.PI) % TWO_PI) - Math.PI;
     const timing = { duration: reducedMotion ? 0 : 900, easing: Easing.out(Easing.cubic) };
-    rotationLon.set(withTiming(current + delta, timing));
-    rotationLat.set(withTiming(targetLat, timing));
-  }, [centerLat, centerLon, autoRotateEnabled, reducedMotion, rotationLat, rotationLon]);
+    lonMoving.set(true);
+    latMoving.set(true);
+    rotationLon.set(
+      withTiming(current + delta, timing, (finished) => {
+        if (finished) lonMoving.set(false);
+      }),
+    );
+    rotationLat.set(
+      withTiming(targetLat, timing, (finished) => {
+        if (finished) latMoving.set(false);
+      }),
+    );
+  }, [centerLat, centerLon, autoRotateEnabled, latMoving, lonMoving, reducedMotion, rotationLat, rotationLon]);
 
   const dark = useColorScheme() !== 'light';
   const oceanColors = dark ? ['#48BFE2', '#12618D', '#0A2340'] : ['#A6E5F0', '#3EA4C4', '#1D5882'];
@@ -522,7 +536,7 @@ export function Globe({
 
   return (
     <GestureHandlerRootView style={[styles.root, height === undefined ? styles.square : { height }, style]} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={gesture}>
         <Canvas style={styles.canvas} onSize={canvasSize}>
           <Circle cx={centerX} cy={centerY} r={radius} color={atmosphereColor} opacity={0.22}>
             <BlurMask blur={10} style="normal" />
