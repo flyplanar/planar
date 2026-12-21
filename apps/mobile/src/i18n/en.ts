@@ -289,6 +289,8 @@ export const en = {
     advanced: 'Advanced',
     recordRaw: 'Keep raw sensor readings',
     recordRawHint: 'Store GNSS fixes and cabin pressure for real tracks on this phone. Export or replay them at ×1, ×10, or ×60. The recording is deleted with its track.',
+    widgetBackgroundUpdates: 'Refresh the next-flight widget in the background',
+    widgetBackgroundUpdatesHint: 'The system decides when it can run; the refresh time is not guaranteed.',
     title: 'Settings',
     creditsTitle: 'Credits and licenses',
     privacyTitle: 'Data and privacy',

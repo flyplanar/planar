@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
 import { ALTITUDE_UNITS, SPEED_UNITS, type AltitudeUnit, type SpeedUnit } from '@planar/shared';
 import { useSettings } from '@/settings/store';
+import { syncBackgroundTasks } from '@/packs/background';
 import type { SettingsFormProps } from './settings-form.types';
 
 export type { DataStatus } from './settings-form.types';
@@ -63,7 +64,17 @@ function Row({ headline, supporting }: { headline: string; supporting: string })
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
-  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit, recordRaw, setRecordRaw } = useSettings();
+  const {
+    speedUnit,
+    altitudeUnit,
+    setSpeedUnit,
+    setAltitudeUnit,
+    recordRaw,
+    setRecordRaw,
+    autoPrepare,
+    widgetBackgroundUpdates,
+    setWidgetBackgroundUpdates,
+  } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
 
   return (
@@ -98,6 +109,23 @@ export function SettingsForm({ status }: SettingsFormProps) {
           </ListItem.SupportingContent>
           <ListItem.TrailingContent>
             <Switch value={recordRaw} onCheckedChange={setRecordRaw} />
+          </ListItem.TrailingContent>
+        </ListItem>
+        <ListItem>
+          <ListItem.HeadlineContent>
+            <Text>{t('settings.widgetBackgroundUpdates')}</Text>
+          </ListItem.HeadlineContent>
+          <ListItem.SupportingContent>
+            <Text>{t('settings.widgetBackgroundUpdatesHint')}</Text>
+          </ListItem.SupportingContent>
+          <ListItem.TrailingContent>
+            <Switch
+              value={widgetBackgroundUpdates}
+              onCheckedChange={(on) => {
+                setWidgetBackgroundUpdates(on);
+                void syncBackgroundTasks(autoPrepare, on);
+              }}
+            />
           </ListItem.TrailingContent>
         </ListItem>
         <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>

@@ -291,6 +291,8 @@ export const fr: Translations = {
     advanced: 'Avancé',
     recordRaw: 'Conserver les relevés bruts',
     recordRawHint: 'Garde les positions GNSS et la pression cabine des traces réelles sur ce téléphone. Tu peux les exporter ou les rejouer à ×1, ×10 ou ×60. Le fichier est supprimé avec la trace.',
+    widgetBackgroundUpdates: 'Actualiser le widget du prochain vol en arrière-plan',
+    widgetBackgroundUpdatesHint: 'Le système choisit le moment de l’actualisation, sans garantie d’horaire.',
     title: 'Réglages',
     creditsTitle: 'Crédits et licences',
     privacyTitle: 'Données et confidentialité',
