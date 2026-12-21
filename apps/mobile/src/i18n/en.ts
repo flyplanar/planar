@@ -163,7 +163,7 @@ export const en = {
     emptyTitle: 'Your flights will appear here',
     emptyBody: 'Track a flight from the In flight tab (or simulate one): it is saved here with its statistics.',
     import: 'Import',
-    importTrack: 'Import a GPX or KML track',
+    importTrack: 'Import a GPX, KML or CSV track',
     importError: 'This track could not be imported',
     totals: 'All flights',
     flights_one: '{{count}} flight',

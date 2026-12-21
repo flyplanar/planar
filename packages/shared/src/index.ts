@@ -9,5 +9,6 @@ export * from './adsbdb.ts';
 export * from './bcbp.ts';
 export * from './gpx-import.ts';
 export * from './kml-import.ts';
+export * from './csv-import.ts';
 export * from './aerodatabox.ts';
 export * from './raw-recording.ts';

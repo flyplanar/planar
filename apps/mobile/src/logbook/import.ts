@@ -3,7 +3,7 @@
  * vertical speed by the flight engine, stored as an ended track without a flight.
  */
 import { annotatePhases, initialPhaseState } from '@planar/flight-engine';
-import { parseGpx, parseKml } from '@planar/shared';
+import { parseCsvTrack, parseGpx, parseKml } from '@planar/shared';
 import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
 import { appendPoints, createTrack, endTrack } from '@/db/tracks';
@@ -12,12 +12,12 @@ export type TrackImportResult = { kind: 'ok'; trackId: string; points: number } 
 
 export async function importTrack(): Promise<TrackImportResult> {
   const picked = await File.pickFileAsync({
-    mimeTypes: ['application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/vnd.google-earth.kml', 'application/xml', 'text/xml', 'application/octet-stream'],
+    mimeTypes: ['application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/vnd.google-earth.kml', 'text/csv', 'application/csv', 'application/vnd.ms-excel', 'application/xml', 'text/xml', 'application/octet-stream'],
   });
   if (picked.canceled || !picked.result) return { kind: 'canceled' };
   try {
     const text = await picked.result.text();
-    const { points } = /<gpx\b/i.test(text) ? parseGpx(text) : parseKml(text);
+    const { points } = /<gpx\b/i.test(text) ? parseGpx(text) : /<kml\b/i.test(text) ? parseKml(text) : parseCsvTrack(text);
     const annotated = annotatePhases(initialPhaseState(), points).points;
     const id = Crypto.randomUUID();
     await createTrack(id, annotated[0]!.t, null);
