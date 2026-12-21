@@ -11,7 +11,7 @@ import { useTheme } from '@/theme/use-theme';
 import { flightNumber, withAlpha } from './flight-meta';
 import { Glyph } from './glyph';
 
-function PastRow({ flight, last }: { flight: FlightRow; last: boolean }) {
+export function PastFlightRow({ flight, last, testID }: { flight: FlightRow; last: boolean; testID?: string }) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const accent = routeColor(flight.dep_code, flight.arr_code);
@@ -22,6 +22,7 @@ function PastRow({ flight, last }: { flight: FlightRow; last: boolean }) {
   return (
     <Link href={{ pathname: '/flight/[id]', params: { id: flight.id } }} asChild>
       <Pressable
+        testID={testID}
         accessibilityRole="button"
         accessibilityLabel={[
           t('flights.routeLabel', {
@@ -36,7 +37,7 @@ function PastRow({ flight, last }: { flight: FlightRow; last: boolean }) {
           .join(', ')}
       >
         {({ pressed }) => (
-          <View style={[styles.row, pressed && { backgroundColor: colors.surfaceMuted }]}>
+          <View style={[styles.row, { backgroundColor: colors.surface }, pressed && { backgroundColor: colors.surfaceMuted }]}>
             <View style={[styles.swatch, { backgroundColor: withAlpha(accent, 0.2) }]}>
               <View style={[styles.swatchDot, { backgroundColor: accent }]} />
             </View>
@@ -75,7 +76,7 @@ export function PastFlights({ flights }: { flights: readonly FlightRow[] }) {
   return (
     <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       {flights.map((f, i) => (
-        <PastRow key={f.id} flight={f} last={i === flights.length - 1} />
+        <PastFlightRow key={f.id} flight={f} last={i === flights.length - 1} />
       ))}
     </View>
   );

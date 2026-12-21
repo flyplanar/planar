@@ -19,5 +19,7 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Translation key parity
+        run: npm run i18n:check
       - name: Lint
         run: npm run lint

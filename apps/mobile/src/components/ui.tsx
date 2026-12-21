@@ -9,7 +9,7 @@ export function AppText({ variant = 'body', muted, style, ...rest }: TextProps &
   const { colors } = useTheme();
   return (
     <Text
-      maxFontSizeMultiplier={variant === 'readout' || variant === 'display' ? 1.4 : 2}
+      maxFontSizeMultiplier={2}
       style={[type[variant], { color: muted ? colors.textMuted : colors.text }, style]}
       {...rest}
     />
@@ -49,6 +49,7 @@ export function PrimaryButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ ...rest.accessibilityState, disabled: !!rest.disabled }}
       style={(state) => [
         styles.button,
         { backgroundColor: bg, opacity: rest.disabled ? 0.5 : state.pressed ? 0.8 : 1 },

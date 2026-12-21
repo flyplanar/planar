@@ -21,10 +21,10 @@ export function Tag({ ios, fallback, label, value, tint, a11y }: { ios: SFSymbol
       <View style={[styles.eyelet, { backgroundColor: colors.surface, borderColor: withAlpha(tint, 0.6) }]} />
       <Glyph ios={ios} fallback={fallback} size={16} color={tint} />
       <View>
-        <AppText style={[styles.label, { color: tint }]} maxFontSizeMultiplier={1.6}>
+        <AppText style={[styles.label, { color: tint }]} maxFontSizeMultiplier={2}>
           {label}
         </AppText>
-        <AppText style={styles.value} maxFontSizeMultiplier={1.6}>
+        <AppText style={styles.value} maxFontSizeMultiplier={2}>
           {value}
         </AppText>
       </View>

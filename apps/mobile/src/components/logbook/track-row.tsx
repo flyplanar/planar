@@ -12,7 +12,7 @@ import { Glyph } from './glyph';
 import { tabular } from './palette';
 
 /** One recorded flight in the journal, with a per-route colour stripe. */
-export function TrackRow({ entry }: { entry: LogbookEntry }) {
+export function TrackRow({ entry, testID }: { entry: LogbookEntry; testID?: string }) {
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).format(entry.started_at);
@@ -25,7 +25,7 @@ export function TrackRow({ entry }: { entry: LogbookEntry }) {
 
   return (
     <Link href={{ pathname: '/logbook/track/[id]', params: { id: entry.id } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={label}>
+      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}>
         {({ pressed }) => (
           <View
             style={[

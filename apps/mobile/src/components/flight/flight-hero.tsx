@@ -32,18 +32,18 @@ export function FlightHero({ flight, report }: { flight: FlightRow; report: Flig
           {number ? (
             <View style={styles.pill} accessible accessibilityLabel={t('flightSheet.flightLabel', { number })}>
               <Glyph ios="airplane" fallback="✈" size={13} color={INK} />
-              <Text style={[styles.pillText, styles.tabular]} maxFontSizeMultiplier={1.6}>
+              <Text style={[styles.pillText, styles.tabular]} maxFontSizeMultiplier={2}>
                 {number}
               </Text>
             </View>
           ) : null}
-          <Text style={[styles.small, styles.flex]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
+          <Text style={[styles.small, styles.flex]} numberOfLines={3} maxFontSizeMultiplier={2}>
             {date}
           </Text>
           {status ? (
             <View style={[styles.pill, styles.statusPill]} accessible accessibilityLabel={status} accessibilityLiveRegion="polite">
               <View style={[styles.statusDot, { backgroundColor: brand[tone][1] }]} />
-              <Text style={[styles.pillText, styles.statusText]} maxFontSizeMultiplier={1.6}>
+              <Text style={[styles.pillText, styles.statusText]} maxFontSizeMultiplier={2}>
                 {status}
               </Text>
             </View>
@@ -57,19 +57,19 @@ export function FlightHero({ flight, report }: { flight: FlightRow; report: Flig
           style={styles.route}
         >
           <View style={styles.codesRow}>
-            <Text style={styles.code} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.3}>
+            <Text style={styles.code} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={2}>
               {flight.dep_code}
             </Text>
             <Track phase={phase} />
-            <Text style={[styles.code, styles.right]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.3}>
+            <Text style={[styles.code, styles.right]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={2}>
               {flight.arr_code}
             </Text>
           </View>
           <View style={styles.namesRow}>
-            <Text style={[styles.city, styles.flex]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
+            <Text style={[styles.city, styles.flex]} numberOfLines={3} maxFontSizeMultiplier={2}>
               {flight.dep_name}
             </Text>
-            <Text style={[styles.city, styles.flex, styles.right]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
+            <Text style={[styles.city, styles.flex, styles.right]} numberOfLines={3} maxFontSizeMultiplier={2}>
               {flight.arr_name}
             </Text>
           </View>
@@ -107,10 +107,10 @@ function HeroChip({ ios, fallback, label, value }: { ios: Parameters<typeof Glyp
     <View style={styles.chip} accessible accessibilityLabel={`${label}, ${value}`}>
       <Glyph ios={ios} fallback={fallback} size={15} color={INK} />
       <View>
-        <Text style={styles.chipLabel} maxFontSizeMultiplier={1.6}>
+        <Text style={styles.chipLabel} maxFontSizeMultiplier={2}>
           {label}
         </Text>
-        <Text style={[styles.chipValue, styles.tabular]} maxFontSizeMultiplier={1.6}>
+        <Text style={[styles.chipValue, styles.tabular]} maxFontSizeMultiplier={2}>
           {value}
         </Text>
       </View>

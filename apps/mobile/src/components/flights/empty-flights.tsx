@@ -19,7 +19,7 @@ export function EmptyFlights({ onAdd }: { onAdd: () => void }) {
         {t('flights.emptyTitle')}
       </AppText>
       <AppText style={{ color: INK }}>{t('flights.emptyBody')}</AppText>
-      <Pressable accessibilityRole="button" onPress={onAdd} style={({ pressed }) => [styles.button, { opacity: pressed ? 0.8 : 1 }]}>
+      <Pressable testID="flight-add" accessibilityRole="button" onPress={onAdd} style={({ pressed }) => [styles.button, { opacity: pressed ? 0.8 : 1 }]}>
         <Glyph ios="plus" fallback="+" size={16} color={INK} />
         <AppText variant="headline" style={{ color: INK }}>
           {t('flights.add')}

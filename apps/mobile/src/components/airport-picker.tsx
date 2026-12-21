@@ -39,10 +39,12 @@ export function AirportPicker({
   label,
   value,
   onChange,
+  testID,
 }: {
   label: string;
   value: AirportRow | null;
   onChange: (a: AirportRow | null) => void;
+  testID: string;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -91,6 +93,7 @@ export function AirportPicker({
         autoCapitalize="none"
         clearButtonMode="while-editing"
         accessibilityLabel={label}
+        testID={testID}
         style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
       />
       {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
@@ -100,6 +103,7 @@ export function AirportPicker({
           key={a.id}
           accessibilityRole="button"
           accessibilityLabel={`${airportCode(a)}, ${a.name}`}
+          testID={`airport-result-${airportCode(a)}`}
           onPress={() => onChange(a)}
           style={({ pressed }) => [styles.result, { borderColor: colors.border, opacity: pressed ? 0.6 : 1 }]}
         >
