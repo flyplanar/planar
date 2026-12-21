@@ -1,0 +1,19 @@
+{
+  "name": "@planar/backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/swagger": "^9.9.2",
+    "@planar/shared": "*",
+    "fastify": "^5.6.2"
+  }
+}
