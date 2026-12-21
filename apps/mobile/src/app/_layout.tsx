@@ -4,11 +4,14 @@ import * as Notifications from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
+import { findFlightByNumberDate } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
 import { syncBackgroundTasks } from '@/packs/background';
 import { useSettings } from '@/settings/store';
 import { restoreTracking } from '@/tracking/controller';
+import { refreshInstanceFlightStatus } from '@/providers/flight-status';
 import { useTheme } from '@/theme/use-theme';
 import { watchFlightActivity } from '@/widgets/live-activity';
 import { syncNextFlightWidget } from '@/widgets/sync';
@@ -35,14 +38,16 @@ export default function RootLayout() {
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
-    <ThemeProvider
-      value={{
-        ...base,
-        colors: { ...base.colors, background: colors.background, primary: colors.accent, card: colors.surface },
-      }}
-    >
-      <Stack screenOptions={{ headerShown: false }} />
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider
+        value={{
+          ...base,
+          colors: { ...base.colors, background: colors.background, primary: colors.accent, card: colors.surface },
+        }}
+      >
+        <Stack screenOptions={{ headerShown: false }} />
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -51,10 +56,26 @@ function useReminderLinks() {
   const last = Notifications.useLastNotificationResponse();
   useEffect(() => {
     const url = last?.notification.request.content.data?.url;
+    if (url === '/inflight') {
+      router.push('/inflight');
+      Notifications.clearLastNotificationResponse();
+      return;
+    }
     if (typeof url === 'string' && url.startsWith('/flight/')) {
       router.push({ pathname: '/flight/[id]', params: { id: url.slice('/flight/'.length) } });
       // Otherwise the same tap navigates again whenever the root layout mounts again.
       Notifications.clearLastNotificationResponse();
+      return;
     }
+    const data = last?.notification.request.content.data;
+    if (typeof data?.number !== 'string' || typeof data?.date !== 'string') return;
+    void findFlightByNumberDate(data.number, data.date)
+      .then((flight) => {
+        if (!flight) return;
+        router.push({ pathname: '/flight/[id]', params: { id: flight.id } });
+        void refreshInstanceFlightStatus(flight).catch(() => undefined).finally(() => syncNextFlightWidget());
+      })
+      .catch(() => undefined)
+      .finally(() => Notifications.clearLastNotificationResponse());
   }, [last]);
 }

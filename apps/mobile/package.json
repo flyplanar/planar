@@ -6,10 +6,12 @@
     "@expo/ui": "~58.2.0",
     "@maplibre/maplibre-react-native": "^11.5.2",
     "@planar/flight-engine": "*",
+    "@planar/planar-sensors": "*",
     "@planar/shared": "*",
     "@planar/stats": "*",
     "@planar/tiles": "*",
     "@protomaps/basemaps": "^5.7.2",
+    "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.4",
     "expo-asset": "~58.0.21",
     "expo-background-task": "~58.0.15",
@@ -68,5 +70,10 @@
     "typecheck": "tsc --noEmit",
     "eas-build-post-install": "node ../../tools/data/fetch-app-data.ts || npm run data --prefix ../.."
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "nativeModulesDir": "../../modules"
+    }
+  }
 }
