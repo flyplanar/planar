@@ -58,3 +58,15 @@ Les sources du Carnet et les traductions FR/EN ont été relues statiquement, et
 ## Commit prévu mais non créé — lot 11
 
 - `docs(readme): document current features and store preparation` — `README.md`, `docs/avancement.md`, `docs/blocages.md`, `docs/store-listings.md`, `apps/mobile/src/app/(tabs)/logbook/index.tsx`.
+
+## Compilation native — 2026-12-21
+
+Les dossiers `ios/` et `android/` ont été générés par `npx expo prebuild --no-install` dans `apps/mobile`. Android compile désormais : le premier build a révélé un import `BatteryManager` erroné (`android.hardware` au lieu de `android.os`) dans `modules/planar-sensors`; le code source a été corrigé puis `./gradlew :app:assembleDebug` a terminé avec `BUILD SUCCESSFUL`. Le build inclut Skia, le module capteurs, les widgets et les cibles natives de l’application.
+
+La compilation iOS reste bloquée dans cet environnement. `pod install` passe avec `CP_HOME_DIR` local et `RCT_SKIP_CACHES=1`; sans ce dernier, React Native tentait d’écrire dans `~/Library/Caches/ReactNative`, refusé par le sandbox. SwiftPM a d’abord échoué avec `sandbox_apply: sandbox_apply: Operation not permitted`; les options Xcode `-IDEPackageSupportDisableManifestSandbox=1` et `-IDEPackageSupportDisablePluginExecutionSandbox=1` ont permis de continuer. Cependant, Xcode 27.3 refuse le workspace CocoaPods généré avec `xcodebuild: error: '<path>/Planar.xcworkspace' is not a workspace file`, alors que `contents.xcworkspacedata` et `Pods/Pods.xcodeproj` existent. Le contournement par `-project Planar.xcodeproj` s’arrête sur des modules Pods absents, notamment `Expo/Expo.modulemap`. Le build de secours `Pods.xcodeproj` échoue aussi sur `Missing package product 'MapLibre'`; la résolution SwiftPM de ce projet ne retourne aucun package. Ces essais ne valident donc pas la compilation iOS. CoreSimulator signale une connexion invalide et l’ouverture de `~/Library/Logs/CoreSimulator/CoreSimulator.com.apple.dt.xcodebuild.log` est refusée.
+
+Le premier build Android ne pouvait pas écrire le cache du daemon Kotlin sous `~/Library/Application Support/kotlin/daemon` ni les préférences AGP dans `~/.android/analytics.settings`. Le build final a utilisé `GRADLE_USER_HOME` et `ANDROID_USER_HOME` dans le dépôt, avec `-Pkotlin.compiler.execution.strategy=in-process`; ces chemins locaux ont permis de compiler. Une tentative de vérifier le processus Gradle après nettoyage a été refusée (`ps -axo pid,command`: `zsh:1: operation not permitted: ps`); le cache local `apps/mobile/.cache/gradle` a donc été conservé. La génération native reste ignorée par Git et n’est pas à ajouter aux commits.
+
+## Vérification de l’image Docker — 2026-12-21
+
+Le Dockerfile a été inspecté, mais l’image n’a pas pu être construite localement : Docker répond `failed to connect to the docker API at unix:///Users/hugofnm/.docker/run/docker.sock ... no such file or directory`, donc aucun daemon n’est actif. Le lint Docker ne pouvait pas être lancé non plus, car `hadolint` n’est pas installé. Le job CI construit l’image sans la publier.
