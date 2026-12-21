@@ -157,6 +157,15 @@ test('downsampleByTime keeps the ends and both sides of long gaps', () => {
   }
 });
 
+test('downsampleByTime never turns sparse but continuous samples into a skipped gap', () => {
+  const start = Date.UTC(2026, 5, 21, 12);
+  // 59 s, then steps of 14.5 min: each one is under MAX_GAP_S, but 59 s + 14.5 min is not.
+  const sparse = [0, 59_000, 929_000, 1_799_000].map((dt, i) => ({ lat: PARIS.lat, lon: PARIS.lon + i * 0.5, t: start + dt, altMslM: 10_000 }));
+  const thin = downsampleByTime(sparse, 60_000);
+  for (let i = 1; i < thin.length; i++) assert.ok(thin[i]!.t - thin[i - 1]!.t <= 15 * 60_000);
+  assert.equal(Math.round(flightSolarExposure(sparse).totalS), 1_799);
+});
+
 test('flightSolarExposure gives the same split on a 1 Hz track and on its downsampled copy', () => {
   const start = Date.UTC(2026, 2, 20, 16, 0);
   const dense = Array.from({ length: 4 * 3_600 }, (_, i) => {
