@@ -28,6 +28,23 @@ type MonthSection = { key: string; title: string; data: JournalItem[] };
 /** Globe height: a hero, but short enough to leave the year's stats in view. */
 const GLOBE_HEIGHT = 300;
 
+/** Point facing the viewer: the spherical mean of the airports, or a default view of Europe and Africa. */
+function globeFocus(airports: readonly GlobeAirport[]): { latitude: number; longitude: number } {
+  if (!airports.length) return { latitude: 22, longitude: 8 };
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (const a of airports) {
+    const lat = (a.latitude * Math.PI) / 180;
+    const lon = (a.longitude * Math.PI) / 180;
+    x += Math.cos(lat) * Math.cos(lon);
+    y += Math.cos(lat) * Math.sin(lon);
+    z += Math.sin(lat);
+  }
+  const r = Math.hypot(x, y);
+  return { latitude: Math.round((Math.atan2(z, r) * 180) / Math.PI), longitude: Math.round((Math.atan2(y, x) * 180) / Math.PI) };
+}
+
 /** Every real flight of the selection as a route on the globe, plus the airports it joins. */
 function globeData(items: readonly JournalItem[], fallback: string, dot: string): { routes: GlobeRoute[]; airports: GlobeAirport[] } {
   const routes: GlobeRoute[] = [];
@@ -202,6 +219,8 @@ export default function LogbookScreen() {
       <Globe
         routes={globe.routes}
         airports={globe.airports}
+        initialCenter={globeFocus(globe.airports)}
+        autoRotate={!globe.routes.length}
         height={GLOBE_HEIGHT}
         accessibilityLabel={
           real.length

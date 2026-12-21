@@ -231,6 +231,26 @@ function horizonPoint(a: Projection, b: Projection, cx: number, cy: number, radi
   return { x: cx + (dx * radius) / length, y: cy + (dy * radius) / length };
 }
 
+function wrapAngle(angle: number): number {
+  'worklet';
+  return angle - TWO_PI * Math.floor((angle + Math.PI) / TWO_PI);
+}
+
+/** Follows the horizon circle from one angle by a signed sweep, in small steps. */
+function appendHorizonArc(builder: SkPathBuilder, transform: ProjectionTransform, from: number, sweep: number): void {
+  'worklet';
+  const steps = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 36)));
+  for (let step = 1; step <= steps; step += 1) {
+    const angle = from + (sweep * step) / steps;
+    builder.lineTo(transform.cx + transform.radius * Math.cos(angle), transform.cy + transform.radius * Math.sin(angle));
+  }
+}
+
+/**
+ * Land ring clipped to the visible hemisphere. For fills, each hidden stretch is replaced by the
+ * horizon arc it winds along (measured from the hidden points' screen directions), so a landmass
+ * that crosses the horizon is closed by the edge of the globe instead of a straight chord.
+ */
 function appendLandRing(
   builder: SkPathBuilder,
   mode: 'fill' | 'stroke',
@@ -238,38 +258,65 @@ function appendLandRing(
   transform: ProjectionTransform,
 ): void {
   'worklet';
-  if (ring.length < 3 || transform.radius <= 0) return;
-  let open = false;
-  for (let index = 0; index <= ring.length; index += 1) {
-    const a = ring[index % ring.length]!;
-    const b = ring[(index + 1) % ring.length]!;
-    const pa = projectUnitVector(a, transform);
-    const pb = projectUnitVector(b, transform);
-    const aVisible = pa.depth >= 0;
-    const bVisible = pb.depth >= 0;
+  const count = ring.length;
+  if (count < 3 || transform.radius <= 0) return;
+  const points: Projection[] = [];
+  let firstEntry = -1;
+  let anyVisible = false;
+  for (let index = 0; index < count; index += 1) points.push(projectUnitVector(ring[index]!, transform));
+  for (let index = 0; index < count; index += 1) {
+    const current = points[index]!;
+    const previous = points[(index - 1 + count) % count]!;
+    if (current.depth >= 0) anyVisible = true;
+    if (firstEntry < 0 && current.depth >= 0 && previous.depth < 0) firstEntry = index;
+  }
+  if (!anyVisible) return;
 
-    if (aVisible && bVisible) {
-      if (!open) {
-        builder.moveTo(pa.x, pa.y);
-        open = true;
+  if (firstEntry < 0) {
+    // Entirely visible.
+    builder.moveTo(points[0]!.x, points[0]!.y);
+    for (let index = 1; index < count; index += 1) builder.lineTo(points[index]!.x, points[index]!.y);
+    if (mode === 'fill') builder.close();
+    return;
+  }
+
+  const angleOf = (point: { x: number; y: number }) => Math.atan2(point.y - transform.cy, point.x - transform.cx);
+  let started = false;
+  let hiddenAngle = 0;
+  let hiddenSweep = 0;
+  for (let step = 0; step <= count; step += 1) {
+    const index = (firstEntry + step) % count;
+    const current = points[index]!;
+    const previous = points[(index - 1 + count) % count]!;
+    if (current.depth >= 0) {
+      if (previous.depth < 0) {
+        const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+        if (!started) {
+          builder.moveTo(edge.x, edge.y);
+          started = true;
+        } else if (mode === 'fill') {
+          hiddenSweep += wrapAngle(angleOf(edge) - hiddenAngle);
+          appendHorizonArc(builder, transform, angleOf(edge) - hiddenSweep, hiddenSweep);
+        } else {
+          builder.moveTo(edge.x, edge.y);
+        }
       }
-      builder.lineTo(pb.x, pb.y);
-    } else if (aVisible && !bVisible) {
-      const edge = horizonPoint(pa, pb, transform.cx, transform.cy, transform.radius);
-      if (!open) {
-        builder.moveTo(pa.x, pa.y);
-        open = true;
-      }
+      if (step < count) builder.lineTo(current.x, current.y);
+    } else if (previous.depth >= 0) {
+      const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
       builder.lineTo(edge.x, edge.y);
-      if (mode === 'fill') builder.close();
-      open = false;
-    } else if (!aVisible && bVisible) {
-      const edge = horizonPoint(pa, pb, transform.cx, transform.cy, transform.radius);
-      builder.moveTo(edge.x, edge.y).lineTo(pb.x, pb.y);
-      open = true;
+      hiddenAngle = angleOf(edge);
+      hiddenSweep = 0;
+      const angle = angleOf(current);
+      hiddenSweep += wrapAngle(angle - hiddenAngle);
+      hiddenAngle = angle;
+    } else {
+      const angle = angleOf(current);
+      hiddenSweep += wrapAngle(angle - hiddenAngle);
+      hiddenAngle = angle;
     }
   }
-  if (open && mode === 'fill') builder.close();
+  if (mode === 'fill') builder.close();
 }
 
 function appendRoute(
@@ -464,6 +511,19 @@ export function Globe({
     if (autoRotateEnabled.value) startIdleRotation(rotationLon);
     return () => cancelAnimation(rotationLon);
   }, [autoRotate, autoRotateEnabled, reducedMotion, rotationLon]);
+
+  // Turn to the requested centre when it changes (e.g. once the flights have loaded), by the short way round.
+  const centerLat = initialCenter.latitude;
+  const centerLon = initialCenter.longitude;
+  useEffect(() => {
+    if (autoRotateEnabled.get()) return;
+    const targetLat = Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, centerLat * DEGREES));
+    const current = rotationLon.get();
+    const delta = ((((centerLon * DEGREES - current) % TWO_PI) + 3 * Math.PI) % TWO_PI) - Math.PI;
+    const timing = { duration: reducedMotion ? 0 : 900, easing: Easing.out(Easing.cubic) };
+    rotationLon.set(withTiming(current + delta, timing));
+    rotationLat.set(withTiming(targetLat, timing));
+  }, [centerLat, centerLon, autoRotateEnabled, reducedMotion, rotationLat, rotationLon]);
 
   const dark = useColorScheme() !== 'light';
   const oceanColors = dark ? ['#48BFE2', '#12618D', '#0A2340'] : ['#A6E5F0', '#3EA4C4', '#1D5882'];
