@@ -79,6 +79,35 @@ test('calculates AGL only from compatible vertical datums', () => {
   assert.equal(aglForTrackPoint(point, null), null);
 });
 
+test('calculates AGL for a synthetic approach fix using its ellipsoid-to-MSL offset', () => {
+  const geoidUndulationM = 47;
+  const approachFix = {
+    lat: 40.64,
+    lon: -73.78,
+    altGnssM: 2_310,
+    altMslM: 2_263,
+  };
+  const terrainMslM = 310;
+  assert.equal(aglForTrackPoint(approachFix, terrainMslM, geoidUndulationM), 1_953);
+  assert.equal(aglForTrackPoint({ ...approachFix, altMslM: null }, terrainMslM), null);
+});
+
+test('samples terrain and calculates AGL along a synthetic JFK final-approach fixture', () => {
+  const approach = [
+    { lat: 40.8, lon: -74.2, altGnssM: 2_647, altMslM: 2_600 },
+    { lat: 40.7, lon: -73.9, altGnssM: 847, altMslM: 800 },
+    { lat: 40.6413, lon: -73.7781, altGnssM: 107, altMslM: 60 },
+  ];
+  const terrain = blankTile(8, 0, 0, 4);
+  const agl = approach.map((point) => {
+    const terrainMslM = sampleTerrainElevation(point.lat, point.lon, () => terrain);
+    return aglForTrackPoint(point, terrainMslM);
+  });
+
+  assert.deepEqual(agl, [2_596, 796, 56]);
+  assert.equal(radioAltitudeFeet(agl.at(-1)!), 184);
+});
+
 test('radio altitude is rounded in feet below 2,500 ft and clamped at the ground', () => {
   assert.equal(radioAltitudeFeet(100), 328);
   assert.equal(radioAltitudeFeet(0), 0);
