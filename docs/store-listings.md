@@ -9,7 +9,7 @@ Textes préparés pour l’App Store et Google Play. Les champs respectent les l
 - **Nom :** Planar
 - **Sous-titre :** Cartes hors ligne et carnet
 - **Texte promotionnel :** Prépare ton prochain vol, suis ta trace sans réseau et retrouve l’année sur un globe hors ligne.
-- **Mots-clés :** `aviation,vol,horsligne,carte,carnet,GNSS,AGL,simulation,aéroport`
+- **Mots-clés :** `aviation,vol,horsligne,carte,carnet,GNSS,AGL,suivi,aéroport`
 
 ### Google Play
 
@@ -25,7 +25,6 @@ Planar t’accompagne de la préparation du vol au carnet. Enregistre tes vols �
 - Affiche ta route, ta position GNSS, la distance restante et l’heure d’arrivée estimée.
 - Consulte la carte et les plans d’aéroport enregistrés sur le téléphone, même en mode avion.
 - Suis vitesse, altitude et vitesse verticale dans une vue instruments. L’AGL est affichée quand la hauteur GNSS et le relief utilisent un référentiel vertical compatible.
-- Lance une simulation pour découvrir l’écran En vol et enregistrer une trace de démonstration.
 
 **Dans le Carnet**
 
@@ -48,7 +47,7 @@ Planar est un outil d’information et de divertissement, pas un instrument de n
 - **Name:** Planar
 - **Subtitle:** Offline maps and flight log
 - **Promotional text:** Plan your next flight, record your route without a network, then revisit the year on an offline globe.
-- **Keywords:** `aviation,flight,offline,map,logbook,GNSS,AGL,simulation,airport`
+- **Keywords:** `aviation,flight,offline,map,logbook,GNSS,AGL,tracker,airport`
 
 ### Google Play
 
@@ -64,7 +63,6 @@ Planar takes you from flight preparation to your logbook. Save upcoming flights,
 - See your route, GNSS position, remaining distance and estimated arrival time.
 - Open saved maps and airport diagrams on your phone, including in airplane mode.
 - Follow speed, altitude and vertical speed in an instrument view. AGL is shown when GNSS height and terrain use compatible vertical references.
-- Start a simulation to explore the In flight screen and save a demonstration track.
 
 **In your logbook**
 
@@ -85,8 +83,8 @@ Planar is an information and entertainment tool, not an instrument for navigatio
 Les captures doivent venir de l’interface réellement installée, avec des données de démonstration et sans logo de compagnie. Prévoir des versions FR et EN pour les images contenant du texte :
 
 1. Préparation du vol et cartes hors ligne prêtes.
-2. Simulation sur CDG–NCE, vue Carte avec route et AGL.
-3. Instruments en simulation, vitesse, altitude, cap et phase.
+2. Vue Carte en vol sur CDG–NCE avec route et AGL (capturée depuis un build de debug, où la simulation reste disponible).
+3. Instruments en vol : vitesse, altitude, cap et phase.
 4. Carnet avec globe et routes de l’année.
 5. Fiche du vol avec météo, statut et source clairement visible.
 6. Récapitulatif annuel partageable.
