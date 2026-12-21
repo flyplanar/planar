@@ -106,6 +106,10 @@ export const en = {
     simulation: 'Simulation',
     speedup: 'Speed ×{{n}}',
     offRoute: '{{km}} km off route',
+    views: { pfd: 'PFD', map: 'Map' },
+    altitudeShort: 'Altitude',
+    noFlightShort: 'No flight followed',
+    pfdNote: 'Attitude estimated from the GPS path. Not a navigation instrument.',
   },
   scan: {
     title: 'Scan a boarding pass',

@@ -108,6 +108,10 @@ export const fr: Translations = {
     simulation: 'Simulation',
     speedup: 'Vitesse ×{{n}}',
     offRoute: '{{km}} km hors route',
+    views: { pfd: 'PFD', map: 'Carte' },
+    altitudeShort: 'Altitude',
+    noFlightShort: 'Aucun vol suivi',
+    pfdNote: 'Assiette estimée d’après la trajectoire GPS. Pas un instrument de navigation.',
   },
   scan: {
     title: 'Scanner une carte d’embarquement',

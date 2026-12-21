@@ -1,13 +1,14 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { circleRing, deadReckon, estimateArrival, M_PER_FT, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
-import { compassPoint, convertAltitude, convertSpeed, localDateString, unwrapLongitudes } from '@planar/shared';
+import { circleRing, deadReckon, estimateArrival, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
+import { convertAltitude, convertSpeed, localDateString, unwrapLongitudes } from '@planar/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatKm } from '@/components/format';
-import { Readout } from '@/components/readout';
+import { PFD } from '@/components/pfd/instruments';
+import { PfdView, type PfdData } from '@/components/pfd/pfd-view';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlight, nextFlight, type FlightRow } from '@/db/flights';
@@ -68,12 +69,12 @@ export default function InFlightScreen() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { flight, packs } = useFollowedFlight();
   const { style, error: mapError } = useBasemap(packs);
   const runways = useRunways();
   const plans = useAirportPlans(flight ? [flight.dep_ident, flight.arr_ident] : []);
-  const { speedUnit, altitudeUnit } = useSettings();
+  const { speedUnit, altitudeUnit, inflightView: view, setInflightView } = useSettings();
   const { status, mode, speedup, error, points, last, pressureHpa } = useTracking();
 
   // Live cabin pressure while this screen is visible, even before tracking starts.
@@ -153,10 +154,38 @@ export default function InFlightScreen() {
         zoom: 3,
       }
     : { center: [2.35, 48.85] as [number, number], zoom: 3 };
+  const recent = useMemo(() => points.slice(-30), [points]);
+  const pfdData: PfdData = {
+    last,
+    recent,
+    estimate,
+    simulating,
+    speedUnit,
+    altitudeUnit,
+    eta: eta ? timeFmt.format(eta) : null,
+    toGo: progress ? formatKm(progress.toGoM, i18n.language) : null,
+  };
+
+  const pfdWidth = width - 2 * spacing.md;
+  // What is left between the view switch and the panel for the attitude and tapes.
+  const pfdHeight = height - insets.top - insets.bottom - 44 - 40 - 52 - 24 - PANEL_H - 110;
+  const statusChip = (
+    <View style={[styles.chip, { backgroundColor: simulating || estimate ? colors.estimated : last ? colors.success : colors.surfaceMuted }]}>
+      <AppText variant="caption" style={{ color: last || simulating ? colors.accentText : colors.textMuted }} numberOfLines={1}>
+        {simulating
+          ? t('inflight.simulation')
+          : estimate
+            ? t('inflight.estimatedFor', { min: nf.format(estimate.ageS / 60), km: nf.format(estimate.uncertaintyM / 1000) })
+            : last
+              ? t('inflight.gnss')
+              : t('inflight.noFix')}
+      </AppText>
+    </View>
+  );
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      {style ? (
+    <View style={[styles.root, { backgroundColor: view === 'pfd' ? PFD.bg : colors.background }]}>
+      {view === 'map' && style ? (
         <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
           <Camera
             initialViewState={initialView}
@@ -165,14 +194,14 @@ export default function InFlightScreen() {
                   // Follow the aircraft above the panel, at a regional scale.
                   center: [here.lon, here.lat] as [number, number],
                   zoom: 5.5,
-                  padding: { top: insets.top, right: 0, bottom: height * 0.6, left: 0 },
+                  padding: { top: insets.top + 60, right: 0, bottom: PANEL_H + insets.bottom + 96, left: 0 },
                   duration: 800,
                 }
               : routeBounds
                 ? {
                     bounds: routeBounds,
-                    // Keep the route clear of the instrument panel at the bottom.
-                    padding: { top: insets.top + 40, right: 40, bottom: height * 0.66, left: 40 },
+                    // Keep the route clear of the view switch and the panel at the bottom.
+                    padding: { top: insets.top + 80, right: 40, bottom: PANEL_H + insets.bottom + 110, left: 40 },
                     duration: 600,
                   }
                 : {})}
@@ -232,7 +261,7 @@ export default function InFlightScreen() {
             />
           </GeoJSONSource>
         </Map>
-      ) : (
+      ) : view === 'map' ? (
         <View style={[StyleSheet.absoluteFill, styles.center]}>
           {mapError ? (
             <AppText style={{ color: colors.danger }}>{t('inflight.mapError', { message: mapError })}</AppText>
@@ -243,92 +272,78 @@ export default function InFlightScreen() {
             </>
           )}
         </View>
-      )}
+      ) : null}
+
+      <View style={[styles.top, { paddingTop: insets.top + spacing.xs }]} pointerEvents="box-none">
+        <View style={[styles.switch, { backgroundColor: view === 'pfd' ? PFD.grey : colors.surface }]} accessibilityRole="tablist">
+          {(['pfd', 'map'] as const).map((v) => {
+            const on = v === view;
+            return (
+              <Pressable
+                key={v}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setInflightView(v)}
+                style={[styles.switchItem, on ? { backgroundColor: colors.accent } : null]}
+                hitSlop={4}
+              >
+                <AppText variant="caption" style={{ color: on ? colors.accentText : view === 'pfd' ? '#FFFFFF' : colors.text }}>
+                  {t(`inflight.views.${v}`)}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+        {view === 'pfd' ? <PfdView width={pfdWidth} height={pfdHeight} data={pfdData} /> : null}
+      </View>
 
       <View style={[styles.panelWrap, { paddingBottom: insets.bottom + spacing.xxl * 2 }]} pointerEvents="box-none">
-        <Card style={styles.panel}>
-          <ScrollView contentContainerStyle={styles.panelContent}>
-            <View style={styles.statusRow}>
-              <View
-                style={[
-                  styles.chip,
-                  { backgroundColor: simulating || estimate ? colors.estimated : last ? colors.success : colors.surfaceMuted },
-                ]}
+        <Card style={[styles.panel, view === 'pfd' ? { backgroundColor: '#0E131C', borderColor: PFD.grey } : null]}>
+          <View style={styles.statusRow}>
+            {statusChip}
+            {simulating ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('inflight.speedup', { n: speedup })}
+                onPress={cycleSpeedup}
+                hitSlop={8}
+                style={[styles.chip, { backgroundColor: colors.surfaceMuted }]}
               >
-                <AppText variant="caption" style={{ color: last || simulating ? colors.accentText : colors.textMuted }}>
-                  {simulating
-                    ? t('inflight.simulation')
-                    : estimate
-                      ? t('inflight.estimatedFor', { min: nf.format(estimate.ageS / 60), km: nf.format(estimate.uncertaintyM / 1000) })
-                      : last
-                        ? t('inflight.gnss')
-                        : t('inflight.noFix')}
-                </AppText>
-              </View>
-              {simulating ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('inflight.speedup', { n: speedup })}
-                  onPress={cycleSpeedup}
-                  hitSlop={8}
-                  style={[styles.chip, { backgroundColor: colors.surfaceMuted }]}
-                >
-                  <AppText variant="caption">{t('inflight.speedup', { n: speedup })}</AppText>
-                </Pressable>
-              ) : null}
-              <AppText variant="caption" muted>
-                {t('inflight.points')} {nf.format(points.length)}
-              </AppText>
-            </View>
-            <AppText variant="callout" muted numberOfLines={1}>
-              {flight ? t('inflight.following', { route: `${flight.dep_code} → ${flight.arr_code}` }) : t('inflight.noFlight')}
-            </AppText>
-            <View style={styles.grid}>
-              <Readout
-                label={t('inflight.groundSpeed')}
-                value={last?.groundSpeedMps != null ? nf.format(convertSpeed(last.groundSpeedMps, speedUnit)) : dash}
-                unit={t(`units.${speedUnit}`)}
-              />
-              <Readout
-                label={t('inflight.track')}
-                value={last?.trackDeg != null ? `${nf.format(last.trackDeg)}° ${compassPoint(last.trackDeg)}` : dash}
-              />
-              <Readout label={t('inflight.phase')} value={last ? t(`inflight.phases.${last.phase}`) : dash} />
-              <Readout
-                label={t('inflight.verticalSpeed')}
-                value={last?.verticalSpeedMps != null ? `${last.verticalSpeedMps >= 0 ? '+' : '−'}${nf1.format(Math.abs(last.verticalSpeedMps))}` : dash}
-                unit="m/s"
-              />
-              <Readout
-                label={t('inflight.altitude')}
-                value={last?.altGnssM != null ? nf.format(convertAltitude(last.altGnssM, altitudeUnit)) : dash}
-                unit={t(`units.${altitudeUnit}`)}
-              />
-              {flight ? (
-                <>
-                  <Readout label={t('inflight.toGo')} value={progress ? formatKm(progress.toGoM, i18n.language) : dash} />
-                  <Readout label={t('inflight.eta')} value={eta ? timeFmt.format(eta) : dash} />
-                </>
-              ) : null}
-              <Readout
-                label={t('inflight.cabin')}
-                value={cabinAltM !== null ? nf.format(convertAltitude(cabinAltM, altitudeUnit)) : dash}
-                unit={t(`units.${altitudeUnit}`)}
-              />
-              <Readout label={t('inflight.pressure')} value={pressureHpa && !simulating ? nf1.format(pressureHpa) : dash} unit="hPa" />
-              <Readout
-                label={t('inflight.accuracy')}
-                value={last?.horizontalAccuracyM != null ? `±${nf.format(last.horizontalAccuracyM)}` : dash}
-                unit="m"
-              />
-            </View>
-            {progress && Math.abs(progress.crossTrackM) > 50_000 ? (
-              <AppText variant="caption" style={{ color: colors.warning }}>
-                {t('inflight.offRoute', { km: nf.format(Math.abs(progress.crossTrackM) / 1000) })}
-              </AppText>
+                <AppText variant="caption">{t('inflight.speedup', { n: speedup })}</AppText>
+              </Pressable>
             ) : null}
-            {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
+            <AppText variant="caption" muted numberOfLines={1} style={styles.flex}>
+              {flight ? `${flight.dep_code} → ${flight.arr_code}` : t('inflight.noFlightShort')}
+            </AppText>
+          </View>
+          {view === 'map' ? (
+            <View style={styles.values}>
+              <Compact label={t('inflight.groundSpeed')} value={last?.groundSpeedMps != null ? nf.format(convertSpeed(last.groundSpeedMps, speedUnit)) : dash} unit={t(`units.${speedUnit}`)} />
+              <Compact label={t('inflight.altitudeShort')} value={last?.altGnssM != null ? nf.format(convertAltitude(last.altGnssM, altitudeUnit)) : dash} unit={t(`units.${altitudeUnit}`)} />
+              <Compact label={t('inflight.toGo')} value={progress ? formatKm(progress.toGoM, i18n.language) : dash} />
+              <Compact label={t('inflight.eta')} value={eta ? timeFmt.format(eta) : dash} />
+            </View>
+          ) : (
+            <View style={styles.values}>
+              <Compact dark label={t('inflight.cabin')} value={cabinAltM !== null ? nf.format(convertAltitude(cabinAltM, altitudeUnit)) : dash} unit={t(`units.${altitudeUnit}`)} />
+              <Compact dark label={t('inflight.pressure')} value={pressureHpa && !simulating ? nf1.format(pressureHpa) : dash} unit="hPa" />
+              <Compact dark label={t('inflight.accuracy')} value={last?.horizontalAccuracyM != null ? `±${nf.format(last.horizontalAccuracyM)}` : dash} unit="m" />
+            </View>
+          )}
+          {progress && Math.abs(progress.crossTrackM) > 50_000 ? (
+            <AppText variant="caption" style={{ color: colors.warning }}>
+              {t('inflight.offRoute', { km: nf.format(Math.abs(progress.crossTrackM) / 1000) })}
+            </AppText>
+          ) : null}
+          {tracking && !last && !simulating ? (
+            <AppText variant="caption" muted>
+              {t('inflight.windowTip')}
+            </AppText>
+          ) : null}
+          {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
+          <View style={styles.actions}>
             <PrimaryButton
+              style={styles.flex}
               label={tracking ? t('inflight.stop') : status === 'starting' ? t('inflight.starting') : t('inflight.start')}
               tone={tracking ? 'danger' : 'accent'}
               disabled={status === 'starting'}
@@ -339,32 +354,45 @@ export default function InFlightScreen() {
                 <AppText style={{ color: colors.accent }}>{t('inflight.simulate')}</AppText>
               </Pressable>
             ) : null}
-            <AppText variant="caption" muted>
-              {t('inflight.cabinNote')} {t('inflight.windowTip')}
-            </AppText>
-            <AppText variant="caption" muted>
-              {t('inflight.disclaimer')}
-            </AppText>
-            {cabinAltM !== null ? (
-              <AppText variant="caption" muted accessibilityElementsHidden importantForAccessibility="no">
-                ≈ {nf.format(cabinAltM / M_PER_FT)} ft
-              </AppText>
-            ) : null}
-          </ScrollView>
+          </View>
         </Card>
       </View>
     </View>
   );
 }
 
+/** Small value for the panel. */
+function Compact({ label, value, unit, dark }: { label: string; value: string; unit?: string; dark?: boolean }) {
+  return (
+    <View style={styles.compact} accessible accessibilityLabel={`${label}, ${value}${unit ? ` ${unit}` : ''}`}>
+      <AppText variant="caption" muted numberOfLines={1} adjustsFontSizeToFit style={dark ? { color: '#8A93A3' } : null}>
+        {label}
+      </AppText>
+      <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit style={[styles.mono, dark ? { color: PFD.green } : null]}>
+        {value}
+        {unit ? <AppText variant="caption" muted style={dark ? { color: '#8A93A3' } : null}>{` ${unit}`}</AppText> : null}
+      </AppText>
+    </View>
+  );
+}
+
+/** Height of the bottom panel, kept out of the map's camera padding and the PFD. */
+const PANEL_H = 170;
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl },
+  top: { paddingHorizontal: spacing.md, gap: spacing.sm },
+  switch: { flexDirection: 'row', alignSelf: 'center', borderRadius: radius.pill, padding: 3, gap: 2 },
+  switchItem: { borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: 6, minWidth: 72, alignItems: 'center' },
   panelWrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: spacing.md },
-  panel: { maxHeight: '58%', borderRadius: radius.lg, padding: 0 },
-  panelContent: { padding: spacing.lg, gap: spacing.md },
-  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  chip: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md, columnGap: spacing.lg },
-  link: { alignSelf: 'center', paddingVertical: spacing.sm },
+  panel: { borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  chip: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, flexShrink: 1 },
+  values: { flexDirection: 'row', gap: spacing.md },
+  compact: { flex: 1, gap: 1 },
+  mono: { fontVariant: ['tabular-nums'] },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  link: { paddingVertical: spacing.sm },
 });
