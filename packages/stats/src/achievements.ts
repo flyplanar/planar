@@ -17,6 +17,11 @@ export interface LoggedFlight {
   /** Departure and arrival airport codes when the flight is known. */
   from: string | null;
   to: string | null;
+  airline?: string | null;
+  aircraftType?: string | null;
+  departureCountry?: string | null;
+  arrivalCountry?: string | null;
+  countriesFlown?: readonly string[];
 }
 
 export type BadgeId =
@@ -86,8 +91,8 @@ const RULES: Rule[] = [
   { id: 'time-traveller', target: 1e-6, measure: (a) => a.dilationS },
 ];
 
-/** Departure between midnight and 5 a.m., local time. */
-const isNight = (f: LoggedFlight) => f.localHour >= 0 && f.localHour < 5;
+/** A departure from 22:00 through 04:59 at the origin airport is a night flight. */
+const isNight = (f: LoggedFlight) => f.localHour >= 22 || f.localHour < 5;
 
 export function computeBadges(flights: readonly LoggedFlight[]): Badge[] {
   const ordered = [...flights].sort((a, b) => a.startedAt - b.startedAt);
@@ -138,6 +143,13 @@ export interface YearRecap {
   earthLaps: number;
   /** Badges first earned this year. */
   badges: BadgeId[];
+  countriesFlown: number;
+  countriesVisited: number;
+  nightFlights: number;
+  companies: string[];
+  aircraftTypes: string[];
+  shortest: LoggedFlight | null;
+  favoriteAirport: { code: string; count: number } | null;
 }
 
 export function yearsWithFlights(flights: readonly LoggedFlight[]): number[] {
@@ -148,19 +160,38 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
   const mine = flights.filter((f) => f.year === year);
   const airports = new Set<string>();
   const routes = new Map<string, number>();
+  const visited = new Map<string, number>();
+  const companies = new Set<string>();
+  const aircraftTypes = new Set<string>();
+  const countriesFlown = new Set<string>();
   let longest: LoggedFlight | null = null;
+  let shortest: LoggedFlight | null = null;
+  let nightFlights = 0;
   for (const f of mine) {
     if (f.from) airports.add(f.from);
     if (f.to) airports.add(f.to);
+    if (f.from) visited.set(f.from, (visited.get(f.from) ?? 0) + 1);
+    if (f.to) visited.set(f.to, (visited.get(f.to) ?? 0) + 1);
+    if (f.departureCountry) countriesFlown.add(f.departureCountry);
+    if (f.arrivalCountry) countriesFlown.add(f.arrivalCountry);
+    for (const code of f.countriesFlown ?? []) countriesFlown.add(code);
+    if (f.airline?.trim()) companies.add(f.airline.trim());
+    if (f.aircraftType?.trim()) aircraftTypes.add(f.aircraftType.trim());
+    if (isNight(f)) nightFlights++;
     if (f.from && f.to) {
       const key = [f.from, f.to].sort().join('–');
       routes.set(key, (routes.get(key) ?? 0) + 1);
     }
     if (!longest || f.distanceM > longest.distanceM) longest = f;
+    if (!shortest || f.distanceM < shortest.distanceM) shortest = f;
   }
   let topRoute: YearRecap['topRoute'] = null;
   for (const [route, count] of routes) if (!topRoute || count > topRoute.count || (count === topRoute.count && route < topRoute.route)) topRoute = { route, count };
   const distanceM = mine.reduce((s, f) => s + f.distanceM, 0);
+  let favoriteAirport: YearRecap['favoriteAirport'] = null;
+  for (const [code, count] of visited) {
+    if (!favoriteAirport || count > favoriteAirport.count || (count === favoriteAirport.count && code < favoriteAirport.code)) favoriteAirport = { code, count };
+  }
   // Badges are earned across all years: keep those whose earning flight is in this year.
   const inYear = new Set(mine.map((f) => f.startedAt));
   const badges = computeBadges(flights)
@@ -176,5 +207,12 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
     longest,
     earthLaps: distanceM / EARTH_EQUATOR_CIRCUMFERENCE.value,
     badges,
+    countriesFlown: countriesFlown.size,
+    countriesVisited: new Set(mine.flatMap((f) => [f.departureCountry, f.arrivalCountry].filter((code): code is string => !!code))).size,
+    nightFlights,
+    companies: [...companies].sort((a, b) => a.localeCompare(b)),
+    aircraftTypes: [...aircraftTypes].sort((a, b) => a.localeCompare(b)),
+    shortest,
+    favoriteAirport,
   };
 }

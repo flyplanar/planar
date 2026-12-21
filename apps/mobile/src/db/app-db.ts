@@ -74,6 +74,29 @@ export const MIGRATIONS: readonly string[] = [
      json TEXT NOT NULL,
      fetched_at INTEGER NOT NULL
    );`,
+  // v5 (J2): coarse battery snapshots for the local per-track drain estimate.
+  `CREATE TABLE track_battery_samples (
+     track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+     t INTEGER NOT NULL,
+     level REAL NOT NULL,
+     charging INTEGER NOT NULL,
+     PRIMARY KEY (track_id, t)
+   ) WITHOUT ROWID;`,
+  // v6 (J5): user-imported flight diary fields, kept with the manual flight rows without geometry.
+  `ALTER TABLE flights ADD COLUMN airline_name TEXT;
+   ALTER TABLE flights ADD COLUMN aircraft_type TEXT;
+   ALTER TABLE flights ADD COLUMN duration_min INTEGER;
+   ALTER TABLE flights ADD COLUMN departure_at INTEGER;
+   ALTER TABLE flights ADD COLUMN external_key TEXT;
+   CREATE UNIQUE INDEX flights_external_key ON flights (external_key) WHERE external_key IS NOT NULL;`,
+  // v7 (J6): indexes for the logbook lists and notification lookup.
+  `DROP INDEX flights_by_date;
+   CREATE INDEX flights_by_date_created ON flights (departure_date, created_at);
+   CREATE INDEX flights_by_source_date ON flights (source COLLATE NOCASE, departure_date, created_at);
+   CREATE INDEX flights_by_number_date ON flights (
+     upper(coalesce(carrier, '') || coalesce(number, '')), departure_date, created_at DESC
+   );
+   CREATE INDEX tracks_ended_by_started_at ON tracks (started_at DESC) WHERE ended_at IS NOT NULL;`,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {

@@ -17,11 +17,13 @@ export function YearHero({
   years,
   onPickYear,
   onShare,
+  onShareImage,
 }: {
   recap: YearRecap;
   years: number[];
   onPickYear: (year: number) => void;
   onShare: () => void;
+  onShareImage: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
@@ -103,9 +105,20 @@ export function YearHero({
         <HeroStat label={t('logbook.heroDistance')} value={distance} accent={brand.lagoon[0]} />
         <HeroStat label={t('logbook.heroAirborne')} value={airborne} accent={brand.meadow[0]} />
         <HeroStat label={t('logbook.recapAirports')} value={nf.format(recap.airports)} accent={brand.sunset[0]} />
+        <HeroStat label={t('logbook.recapCountriesFlown')} value={nf.format(recap.countriesFlown)} accent={brand.lagoon[1]} />
       </View>
 
-      {recap.topRoute || longest || recap.badges.length ? (
+      <AppText variant="caption" style={{ color: ink.soft }}>
+        {t('logbook.recapCountriesVisited')}: {nf.format(recap.countriesVisited)} · {t('logbook.recapNightFlights')}: {nf.format(recap.nightFlights)}
+        {recap.favoriteAirport ? ` · ${t('logbook.recapFavoriteAirport')}: ${recap.favoriteAirport.code}` : ''}
+      </AppText>
+      {recap.companies.length || recap.aircraftTypes.length ? (
+        <AppText variant="caption" style={{ color: ink.soft }}>
+          {[recap.companies.length ? `${t('logbook.recapCompanies')}: ${recap.companies.slice(0, 3).join(', ')}` : '', recap.aircraftTypes.length ? `${t('logbook.recapAircraftTypes')}: ${recap.aircraftTypes.slice(0, 3).join(', ')}` : ''].filter(Boolean).join(' · ')}
+        </AppText>
+      ) : null}
+
+      {recap.topRoute || longest || recap.shortest || recap.badges.length ? (
         <View style={styles.stickers}>
           {recap.topRoute ? (
             <Sticker
@@ -119,6 +132,15 @@ export function YearHero({
           {longest ? (
             <Sticker tone="meadow" tilt="2deg" emoji="📏" text={longest} label={`${t('logbook.recapLongest')}: ${longest}`} />
           ) : null}
+          {recap.shortest ? (
+            <Sticker
+              tone="lagoon"
+              tilt="-2deg"
+              emoji="🛫"
+              text={`${recap.shortest.from && recap.shortest.to ? `${recap.shortest.from}–${recap.shortest.to} · ` : ''}${formatKm(recap.shortest.distanceM, i18n.language)}`}
+              label={`${t('logbook.recapShortest')}: ${formatKm(recap.shortest.distanceM, i18n.language)}`}
+            />
+          ) : null}
           {recap.badges.length ? (
             <Sticker
               tone="lagoon"
@@ -130,17 +152,30 @@ export function YearHero({
         </View>
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('logbook.shareRecap')}
-        onPress={onShare}
-        style={({ pressed }) => [styles.share, { opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
-      >
-        <Glyph name="square.and.arrow.up" fallback="↗" size={17} color={brand.night[0]} />
-        <AppText variant="headline" style={{ color: brand.night[0] }}>
-          {t('logbook.shareRecap')}
-        </AppText>
-      </Pressable>
+      <View style={styles.shareRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('logbook.shareRecap')}
+          onPress={onShare}
+          style={({ pressed }) => [styles.share, { opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+        >
+          <Glyph name="square.and.arrow.up" fallback="↗" size={17} color={brand.night[0]} />
+          <AppText variant="headline" style={{ color: brand.night[0] }}>
+            {t('logbook.shareRecap')}
+          </AppText>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('logbook.shareRecapImage')}
+          onPress={onShareImage}
+          style={({ pressed }) => [styles.share, styles.imageShare, { opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Glyph name="photo" fallback="▧" size={17} color={ink.text} />
+          <AppText variant="headline" style={{ color: ink.text }}>
+            {t('logbook.shareRecapImage')}
+          </AppText>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -174,11 +209,11 @@ function Sticker({
 }) {
   return (
     <View accessible accessibilityLabel={label} style={[styles.sticker, gradientBg(tone, 120), { transform: [{ rotate: tilt }] }]}>
-      <AppText variant="callout" maxFontSizeMultiplier={1.6}>
+      <AppText variant="callout" maxFontSizeMultiplier={2}>
         {emoji}
       </AppText>
       {text ? (
-        <AppText variant="callout" maxFontSizeMultiplier={1.6} style={[styles.stickerText, tabular, { color: inkOn[tone].text }]}>
+        <AppText variant="callout" maxFontSizeMultiplier={2} style={[styles.stickerText, tabular, { color: inkOn[tone].text }]}>
           {text}
         </AppText>
       ) : null}
@@ -257,4 +292,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.xl,
   },
+  shareRow: { gap: spacing.sm },
+  imageShare: { marginTop: 0, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.32)' },
 });

@@ -14,6 +14,7 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@photostructure/tz-lookup": "^11.8.0",
     "@planar/shared": "*"
   }
 }
