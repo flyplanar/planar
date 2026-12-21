@@ -67,6 +67,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
             <Text>{Constants.expoConfig?.version ?? '—'}</Text>
           </LabeledContent>
           <Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.disclaimer')}</Text>
+          <Button label={t('settings.creditsTitle')} onPress={() => router.push('/settings/credits')} />
         </Section>
       </Form>
     </Host>
