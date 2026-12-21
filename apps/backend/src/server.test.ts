@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildServer, normaliseFlightNumber } from './server.ts';
 import { FakeNetwork, HOUR, flightBody, flightDate, jsonResponse, testConfig, token } from './testing.ts';
@@ -188,3 +190,120 @@ test('an expired cache entry is served as STALE while the provider quota is exha
     await app.close();
   }
 });
+
+test('the full server persists a watch across restart and sends a fake Expo notification', async () => {
+  const start = Date.parse('2026-12-19T09:00:00Z');
+  const departureAt = Date.parse('2026-12-21T09:00:00Z');
+  const clock = { now: start };
+  const network = new FakeNetwork();
+  let gate = '10';
+  network.provider = () => jsonResponse(flightBody({ departureAt, gate }));
+  const directory = mkdtempSync(join(process.cwd(), '.test-server-'));
+  const databasePath = join(directory, 'server.sqlite');
+  const payload = {
+    number: 'TP123', date: flightDate, from: 'LIS', to: 'OPO',
+    expoPushToken: 'ExponentPushToken[abc123456789]', locale: 'fr',
+  };
+  let app = await buildServer({
+    config: testConfig(), databasePath, now: () => clock.now,
+    fetcher: network.fetch, startWatcher: true, watchIntervalMs: 2,
+  });
+
+  try {
+    const created = await app.inject({ method: 'POST', url: '/v1/watches', headers: auth, payload });
+    assert.equal(created.statusCode, 201);
+    const id = created.json().id as string;
+    assert.equal(network.providerCalls, 1);
+
+    gate = '12';
+    clock.now = departureAt - 24 * HOUR;
+    await waitFor(() => network.pushes.length === 1);
+    assert.equal(network.pushes[0]?.to, payload.expoPushToken);
+    assert.match(String(network.pushes[0]?.body), /porte de départ/);
+    assert.equal(network.providerCalls, 2);
+
+    await app.close();
+    app = await buildServer({
+      config: testConfig(), databasePath, now: () => clock.now, fetcher: network.fetch,
+      startWatcher: true, watchIntervalMs: 2,
+    });
+    const duplicate = await app.inject({ method: 'POST', url: '/v1/watches', headers: auth, payload });
+    assert.equal(duplicate.statusCode, 200);
+    assert.equal(duplicate.json().id, id);
+    assert.equal(network.providerCalls, 2, 'restart keeps the watch and status cache in SQLite');
+
+    gate = '14';
+    clock.now = departureAt - 3 * HOUR;
+    await waitFor(() => network.pushes.length === 2);
+    assert.match(String(network.pushes[1]?.body), /porte de départ/);
+    assert.equal(network.providerCalls, 3, 'the restarted watcher refreshes at the next checkpoint');
+  } finally {
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('server security headers cover success and error responses, and oversized JSON is rejected', async () => {
+  const app = await buildServer({ config: testConfig(), fetcher: async () => jsonResponse([]) });
+  try {
+    for (const response of [
+      await app.inject({ method: 'GET', url: '/health' }),
+      await app.inject({ method: 'GET', url: '/v1/flights/TP123/2026-12-21?from=LIS&to=OPO' }),
+    ]) {
+      assert.equal(response.headers['x-content-type-options'], 'nosniff');
+      assert.equal(response.headers['x-frame-options'], 'DENY');
+      assert.equal(response.headers['referrer-policy'], 'no-referrer');
+      assert.equal(response.headers['cross-origin-resource-policy'], 'same-origin');
+      assert.equal(response.headers['cache-control'], 'no-store');
+    }
+
+    const oversized = await app.inject({
+      method: 'POST', url: '/v1/watches', headers: { ...auth, 'content-type': 'application/json' },
+      payload: `{"padding":"${'x'.repeat(17 * 1024)}"}`,
+    });
+    assert.equal(oversized.statusCode, 413);
+    assert.equal(oversized.headers['x-content-type-options'], 'nosniff');
+  } finally {
+    await app.close();
+  }
+});
+
+test('watch error logs do not include provider credentials or push tokens', async () => {
+  const start = Date.parse('2026-12-19T09:00:00Z');
+  const departureAt = Date.parse('2026-12-21T09:00:00Z');
+  const clock = { now: start };
+  const network = new FakeNetwork();
+  network.provider = () => jsonResponse(flightBody({ departureAt }));
+  const errors: string[] = [];
+  const secretKey = 'provider-secret-key-for-log-test';
+  const pushToken = 'ExponentPushToken[private-device-token]';
+  const app = await buildServer({
+    config: testConfig({ aeroDataBoxKey: secretKey }), now: () => clock.now, fetcher: network.fetch,
+    startWatcher: true, watchIntervalMs: 2, onWatchError: (message) => errors.push(message),
+  });
+  try {
+    const created = await app.inject({
+      method: 'POST', url: '/v1/watches', headers: auth,
+      payload: { number: 'TP123', date: flightDate, from: 'LIS', to: 'OPO', expoPushToken: pushToken },
+    });
+    assert.equal(created.statusCode, 201);
+    const nextCheckAt = departureAt - 24 * HOUR;
+    clock.now = nextCheckAt;
+    network.provider = () => { throw new Error(`request failed: ${secretKey}, ${pushToken}`); };
+    await waitFor(() => errors.length > 0);
+    const logText = errors.join('\n');
+    assert.match(logText, /Flight watch check failed \(network\)/);
+    assert.doesNotMatch(logText, new RegExp(secretKey));
+    assert.doesNotMatch(logText, new RegExp(pushToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  } finally {
+    await app.close();
+  }
+});
+
+async function waitFor(predicate: () => boolean): Promise<void> {
+  const deadline = Date.now() + 1_000;
+  while (!predicate() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  assert.equal(predicate(), true, 'condition should become true within one second');
+}

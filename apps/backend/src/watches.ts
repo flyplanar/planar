@@ -181,8 +181,10 @@ export class WatchService {
         if (pass.deadTokens.has(watch.expoPushToken)) continue;
         await this.check(watch, now, pass);
       }
-    } catch (error) {
-      this.onError(`Flight watch pass failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+    } catch {
+      // Third-party fetch/SQLite errors can contain URLs or request details. Keep diagnostics
+      // useful without copying any exception text (or embedded credentials) into the logs.
+      this.onError('Flight watch pass failed');
     }
   }
 
@@ -238,10 +240,10 @@ export class WatchService {
           if (outcome.kind === 'token_invalid') {
             pass.deadTokens.add(watch.expoPushToken);
             const removed = this.database.deleteWatchesForToken(watch.expoPushToken);
-            this.onError(`${outcome.reason}; removed ${removed} watch(es) for this device`);
+            this.onError(`Expo Push Service rejected an invalid token; removed ${removed} watch(es) for this device`);
             return;
           }
-          if (outcome.kind !== 'delivered') this.onError(`Flight watch notification failed: ${outcome.reason}`);
+          if (outcome.kind !== 'delivered') this.onError(`Flight watch notification failed (${outcome.kind})`);
           // A transient failure keeps the old baseline, so the change is sent again at the next check.
           if (outcome.kind !== 'transient') {
             progress.notified = report;

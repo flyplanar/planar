@@ -69,7 +69,7 @@ test('a dead push token removes every watch of that device without polling again
     assert.equal(h.network.pushes.filter((push) => push.to === device(1)).length, 1);
     assert.equal(h.database.countWatchesForToken(device(1)), 0);
     assert.ok(h.database.getWatch(other.id));
-    assert.ok(h.errors.some((message) => /DeviceNotRegistered/.test(message)));
+    assert.ok(h.errors.some((message) => /invalid token; removed 2 watch\(es\)/.test(message)));
 
     const calls = h.network.providerCalls;
     h.clock.now += 10 * MINUTE;
