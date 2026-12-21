@@ -34,13 +34,13 @@ export class NoKeyError extends Error {
   override name = 'NoKeyError';
 }
 
-/** GET with a timeout that also covers reading the body; the body is parsed for 2xx only. */
+/** GET with a timeout that also covers reading the body; an error body is kept when it is JSON. */
 const get = async (url: string, init: { headers: Record<string, string> }) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, { headers: init.headers, signal: controller.signal });
-    const body: unknown = res.ok && res.status !== 204 ? await res.json() : null;
+    const body: unknown = res.status === 204 ? null : res.ok ? await res.json() : await res.json().catch(() => null);
     return { status: res.status, json: async () => body };
   } finally {
     clearTimeout(timer);

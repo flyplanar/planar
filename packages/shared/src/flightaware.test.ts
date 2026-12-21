@@ -82,8 +82,9 @@ test('parse returns null for another route or date, and rejects odd bodies', () 
 
 test('status: cancellation only when the text says so, diversion and arrival', () => {
   const s = (over: object) => parseFlightAware({ flights: [{ ...AF6, ...over }] }, { date: '2026-12-20' })!;
-  assert.equal(s({ cancelled: true, status: 'Cancelled' }).status, 'cancelled');
-  const untracked = s({ cancelled: true, status: 'Unknown' });
+  const ground = { actual_out: null, actual_off: null };
+  assert.equal(s({ ...ground, cancelled: true, status: 'Cancelled' }).status, 'cancelled');
+  const untracked = s({ ...ground, cancelled: true, status: 'Unknown' });
   assert.equal(untracked.status, 'unknown');
   assert.equal(untracked.mayBeCancelled, true);
   assert.equal(s({ diverted: true }).status, 'diverted');
@@ -103,4 +104,19 @@ test('fetch maps HTTP errors and skips the call outside the window', async () =>
   assert.equal(await fetchFlightAwareStatus({ ...q, date: '2027-01-15' }, async () => ((called = true), { status: 200, json: async () => ({ flights: [] }) })), null);
   assert.equal(called, false);
   assert.equal((await fetchFlightAwareStatus(q, reply(200, { flights: [AF6] })))?.status, 'airborne');
+});
+
+test('a flight that took off stays airborne when FlightAware stops tracking it', () => {
+  const r = parseFlightAware({ flights: [{ ...AF6, cancelled: true, status: 'Result Unknown' }] }, { date: '2026-12-20' })!;
+  assert.equal(r.status, 'airborne');
+  assert.equal(r.mayBeCancelled, false);
+});
+
+test('runway times stand in for missing gate times', () => {
+  const runwayOnly = { ...AF6, scheduled_out: null, estimated_out: null, actual_out: null, scheduled_off: '2026-12-20T09:45:00Z', estimated_off: '2026-12-20T10:20:00Z', actual_off: null, departure_delay: 2100, status: 'Scheduled / Delayed' };
+  const r = parseFlightAware({ flights: [runwayOnly] }, { date: '2026-12-20' })!;
+  assert.equal(r.departure.scheduledLocal, '10:45');
+  assert.equal(r.departure.estimatedLocal, '11:20');
+  assert.equal(r.departure.gateTime.scheduled, '2026-12-20T09:45:00.000Z');
+  assert.equal(r.departure.gateTime.estimated, '2026-12-20T10:20:00.000Z');
 });

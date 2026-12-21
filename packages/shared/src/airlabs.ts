@@ -25,6 +25,8 @@ interface RawAirLabs {
   dep_time_utc?: string | null;
   dep_estimated?: string | null;
   dep_estimated_utc?: string | null;
+  dep_actual?: string | null;
+  dep_actual_utc?: string | null;
   arr_iata?: string | null;
   arr_icao?: string | null;
   arr_terminal?: string | null;
@@ -34,6 +36,8 @@ interface RawAirLabs {
   arr_time_utc?: string | null;
   arr_estimated?: string | null;
   arr_estimated_utc?: string | null;
+  arr_actual?: string | null;
+  arr_actual_utc?: string | null;
   dep_delayed?: number | null;
   arr_delayed?: number | null;
   status?: string | null;
@@ -83,7 +87,7 @@ const same = (codes: (string | null | undefined)[], code: string | null | undefi
 function endpoint(
   icao: string | null | undefined,
   iata: string | null | undefined,
-  times: { local?: string | null; utc?: string | null; estLocal?: string | null; estUtc?: string | null },
+  times: { local?: string | null; utc?: string | null; estLocal?: string | null; estUtc?: string | null; actLocal?: string | null; actUtc?: string | null },
   extra: { terminal?: string | null; gate?: string | null; belt?: string | null },
 ): ProviderEndpoint {
   return {
@@ -94,10 +98,10 @@ function endpoint(
     gate: blank(extra.gate),
     checkInDesk: null,
     baggageBelt: blank(extra.belt),
-    gateTime: { scheduled: utc(times.utc), estimated: utc(times.estUtc), actual: null },
+    gateTime: { scheduled: utc(times.utc), estimated: utc(times.estUtc), actual: utc(times.actUtc) },
     runwayTime: { scheduled: null, estimated: null, actual: null },
     scheduledLocal: clock(times.local),
-    estimatedLocal: clock(times.estLocal),
+    estimatedLocal: clock(times.actLocal) ?? clock(times.estLocal),
   };
 }
 
@@ -127,11 +131,11 @@ export function parseAirLabs(body: unknown, match: { date: string; from?: string
     airline: null,
     status,
     rawStatus: f.status ?? '',
-    departure: endpoint(f.dep_icao, f.dep_iata, { local: f.dep_time, utc: f.dep_time_utc, estLocal: f.dep_estimated, estUtc: f.dep_estimated_utc }, { terminal: f.dep_terminal, gate: f.dep_gate }),
+    departure: endpoint(f.dep_icao, f.dep_iata, { local: f.dep_time, utc: f.dep_time_utc, estLocal: f.dep_estimated, estUtc: f.dep_estimated_utc, actLocal: f.dep_actual, actUtc: f.dep_actual_utc }, { terminal: f.dep_terminal, gate: f.dep_gate }),
     arrival: endpoint(
       f.arr_icao,
       f.arr_iata,
-      { local: f.arr_time, utc: f.arr_time_utc, estLocal: f.arr_estimated, estUtc: f.arr_estimated_utc },
+      { local: f.arr_time, utc: f.arr_time_utc, estLocal: f.arr_estimated, estUtc: f.arr_estimated_utc, actLocal: f.arr_actual, actUtc: f.arr_actual_utc },
       { terminal: f.arr_terminal, gate: f.arr_gate, belt: f.arr_baggage },
     ),
     aircraft: f.reg_number || f.model || f.aircraft_icao ? { registration: blank(f.reg_number), modelName: blank(f.model) ?? blank(f.aircraft_icao) } : null,
@@ -150,6 +154,11 @@ export async function fetchAirLabsStatus(
 ): Promise<FlightStatusReport | null> {
   const { url, headers } = airLabsRequest(options.key, options.flightNumber);
   const res = await get(url, { headers });
+  // AirLabs explains its errors in the body: its code is more precise than the HTTP status.
+  if (res.status < 200 || res.status >= 300) {
+    const body = await res.json().catch(() => null);
+    if (body && typeof body === 'object' && 'error' in body) return parseAirLabs(body, { date: options.date }, options.now ?? Date.now());
+  }
   if (res.status === 401 || res.status === 403) throw new ProviderError('auth', `AirLabs rejected the key (HTTP ${res.status})`);
   if (res.status === 429) throw new ProviderError('quota', 'AirLabs rate limit reached (HTTP 429)');
   if (res.status === 404) return null;

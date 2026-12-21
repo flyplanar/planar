@@ -75,3 +75,19 @@ test('fetch maps HTTP statuses', async () => {
   await assert.rejects(fetchAirLabsStatus(q, reply(429)), (e: ProviderError) => e.kind === 'quota');
   assert.equal((await fetchAirLabsStatus(q, reply(200, U2)))?.number, 'U26806');
 });
+
+test('actual times win over estimates', () => {
+  const landed = { response: { ...U2.response, status: 'landed', arr_estimated: null, arr_estimated_utc: null, arr_actual: '2026-12-20 15:41', arr_actual_utc: '2026-12-20 15:41' } };
+  const r = parseAirLabs(landed, { date: '2026-12-20' })!;
+  assert.equal(r.status, 'landed');
+  assert.equal(r.arrival.estimatedLocal, '15:41');
+  assert.equal(r.arrival.gateTime.actual, '2026-12-20T15:41:00.000Z');
+});
+
+test('an error body sent with an HTTP error keeps its precise meaning', async () => {
+  const reply = (status: number, body: unknown): StatusFetch => async () => ({ status, json: async () => body });
+  const q = { key: 'k', flightNumber: 'U26806', date: '2026-12-20' };
+  await assert.rejects(fetchAirLabsStatus(q, reply(400, { error: { code: 'month_limit_exceeded' } })), (e: ProviderError) => e.kind === 'quota');
+  assert.equal(await fetchAirLabsStatus(q, reply(404, { error: { code: 'not_found' } })), null);
+  await assert.rejects(fetchAirLabsStatus(q, reply(500, null)), (e: ProviderError) => e.kind === 'http');
+});
