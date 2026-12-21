@@ -15,11 +15,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Check translation key parity
+        run: npm run i18n:check
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests
         run: npm test
-      - name: Translation key parity
-        run: npm run i18n:check
       - name: Lint
         run: npm run lint

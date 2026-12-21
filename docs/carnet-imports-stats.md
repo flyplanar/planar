@@ -6,7 +6,9 @@ Les contours nationaux viennent de Natural Earth 1:110m Admin 0 Countries. Le je
 
 Les fuseaux sont cherchés hors ligne avec `@photostructure/tz-lookup` 11.8.0, sous licence CC0. Sa base provient de timezone-boundary-builder et vise une petite taille : les zones proches d’une frontière et les lieux inhabités sont approximatifs. Les calculs d’heure locale utilisent les règles IANA disponibles dans `Intl.DateTimeFormat`.
 
-Les « pays survolés » sont obtenus en simplifiant les traces GNSS à 0,1° puis en échantillonnant tous les 25 km. Pour un vol importé sans trace, le calcul suit l’orthodromie entre les deux aéroports. « Pays visités » compte seulement les pays des aéroports de départ et d’arrivée. La représentation ne tient pas compte des frontières maritimes.
+La fiche d’une trace liste aussi les fuseaux horaires traversés, dans l’ordre de première rencontre, avec la même méthode : trace simplifiée à 0,1°, puis un échantillon tous les 25 km recherché dans `tz-lookup`. Au-dessus des océans, la bibliothèque renvoie les zones nautiques `Etc/GMT±N`, dont le signe POSIX est inversé par rapport à la convention est/ouest. Ce résultat est une statistique de carnet, pas une donnée de navigation.
+
+Les « pays survolés » sont obtenus en simplifiant les traces GNSS à 0,1° puis en échantillonnant tous les 25 km. Pour un vol importé sans trace, le calcul suit l’orthodromie entre les deux aéroports. « Pays visités » compte seulement les pays des aéroports de départ et d’arrivée. La représentation ne tient pas compte des frontières maritimes. La fiche d’une trace affiche ces pays avec leur drapeau, et leur nom dans la langue de l’appareil quand le moteur JavaScript fournit `Intl.DisplayNames` ; sinon, le nom anglais de Natural Earth.
 
 Un départ de nuit est un départ entre 22 h et 4 h 59, heure locale de l’aéroport d’origine. Un import sans heure connue ne compte pas comme départ de nuit.
 

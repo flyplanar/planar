@@ -12,7 +12,7 @@ GeoNames propose ses données sous CC BY 4.0 et demande de créditer GeoNames av
 
 Le workflow mensuel télécharge et publie les fragments Natural Earth/GeoNames comme sources du manifeste, à côté des archives PMTiles. Chaque vol sélectionne les cellules qui croisent son orthodromie. Le plan commence à 80 km de part et d’autre et rétrécit à 50, 25 puis 0 km si la somme des fragments dépasse le budget de 64 Mio. Les features sont ensuite filtrées par distance exacte à la route et enregistrées dans `Documents/packs/poi-<flight-id>.json`. Le fichier local et le total estimé des fragments restent chacun sous 64 Mio.
 
-La projection de chaque point sur les petits segments de l’orthodromie fournit son ordre le long de la route, son écart à la ligne et son côté relatif à la direction du vol. Dans la vue Carte, la liste « Ce que tu survoles » donne le prochain lieu de chaque côté ; les noms sont aussi dessinés sur la carte. Ces informations viennent du pack local, sans requête réseau pendant le vol.
+La projection de chaque point sur les petits segments de l’orthodromie fournit son ordre le long de la route, son écart à la ligne et son côté relatif à la direction du vol. Dans la vue Carte, la liste « Lieux près du trajet » donne les trois lieux les plus proches de l’avion le long de la route (dans une fenêtre de 200 km), avec leur côté et leur écart à la ligne ; les vingt plus proches sont aussi pointés et nommés sur la carte. Ces informations viennent du pack local, sans requête réseau pendant le vol.
 
 Pour régénérer les données :
 

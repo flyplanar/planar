@@ -1,4 +1,7 @@
 import { poiCellId, type PoiFeature } from '@planar/flight-engine';
+import { distanceM } from '@planar/shared';
+
+const DUPLICATE_DISTANCE_M = 3_000;
 
 export interface PoiShard {
   schema: 1;
@@ -23,19 +26,36 @@ export function parseGeoNamesCities15000(text: string): PoiFeature[] {
   return out;
 }
 
-/** Deduplicate features, route them into stable 20° shards, and sort for deterministic releases. */
+/** Accent-, case- and punctuation-insensitive name, so "São Paulo" and "Sao Paulo" match. */
+function nameKey(name: string): string {
+  return name.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/**
+ * Deduplicate features, route them into stable 20° shards, and sort for deterministic releases.
+ * A feature of the same kind and name within 3 km of an earlier one is the same place listed by
+ * both Natural Earth and GeoNames: the first record is kept, with the larger population.
+ */
 export function buildPoiShards(features: readonly PoiFeature[]): Map<string, PoiShard> {
   const shards = new Map<string, PoiShard>();
-  const seen = new Set<string>();
+  const byName = new Map<string, PoiFeature[]>();
   for (const feature of features) {
     const name = feature.name.trim().replace(/\s+/g, ' ');
     if (!name || !Number.isFinite(feature.lat) || !Number.isFinite(feature.lon)) continue;
-    const key = `${feature.kind}|${name.toLocaleLowerCase('en')}|${feature.lat.toFixed(2)}|${feature.lon.toFixed(2)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const key = `${feature.kind}|${nameKey(name) || name.toLocaleLowerCase('en')}`;
+    const namesakes = byName.get(key) ?? [];
+    const duplicate = namesakes.find((kept) => distanceM(kept, feature) <= DUPLICATE_DISTANCE_M);
+    if (duplicate) {
+      const population = Math.max(duplicate.population ?? 0, feature.population ?? 0);
+      if (population > 0) duplicate.population = population;
+      continue;
+    }
+    const kept: PoiFeature = { ...feature, name };
+    namesakes.push(kept);
+    byName.set(key, namesakes);
     const id = poiCellId(feature.lat, feature.lon);
     const shard = shards.get(id) ?? { schema: 1 as const, features: [] };
-    shard.features.push({ ...feature, name });
+    shard.features.push(kept);
     shards.set(id, shard);
   }
   for (const shard of shards.values()) {

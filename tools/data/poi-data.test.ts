@@ -22,3 +22,15 @@ test('features are grouped into stable, sorted corridor shards and duplicates ar
   assert.deepEqual(shards.values().next().value?.features.map((feature) => feature.name), ['Paris', 'Lake Geneva']);
   assert.equal(shards.values().next().value?.features.length, 2);
 });
+
+test('the same place from Natural Earth and GeoNames is kept once, with the larger population', () => {
+  const shards = buildPoiShards([
+    { id: 'natural-earth:places:1', name: 'São Paulo', kind: 'city', lat: -23.55, lon: -46.63, population: 18_000_000 },
+    { id: 'geonames:3448439', name: 'Sao Paulo', kind: 'city', lat: -23.5475, lon: -46.6361, population: 22_000_000 },
+    { id: 'geonames:1', name: 'Sao Paulo', kind: 'city', lat: -20, lon: -46.63 },
+    { id: 'lake', name: 'São Paulo', kind: 'lake', lat: -23.55, lon: -46.63 },
+  ]);
+  const features = [...shards.values()].flatMap((shard) => shard.features);
+  assert.deepEqual(features.map((feature) => feature.id).sort(), ['geonames:1', 'lake', 'natural-earth:places:1']);
+  assert.equal(features.find((feature) => feature.id === 'natural-earth:places:1')?.population, 22_000_000);
+});

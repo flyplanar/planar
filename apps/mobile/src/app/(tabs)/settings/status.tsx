@@ -63,6 +63,7 @@ export default function StatusSettingsScreen() {
   }, [provider, setStatusProvider]);
 
   const name = STATUS_PROVIDER_INFO[provider].name;
+  const instanceSaveDisabled = busy || (!instanceToken.trim() && !saved) || !instanceUrl.trim();
   const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
 
   const save = async () => {
@@ -186,6 +187,7 @@ export default function StatusSettingsScreen() {
               <Pressable
                 key={p}
                 accessibilityRole="radio"
+                accessibilityLabel={`${t('settings.statusProvider')}: ${STATUS_PROVIDER_INFO[p].name}`}
                 accessibilityState={{ selected: on, disabled: busy }}
                 onPress={() => chooseProvider(p)}
                 disabled={busy}
@@ -220,6 +222,7 @@ export default function StatusSettingsScreen() {
                 <Pressable
                   key={g}
                   accessibilityRole="radio"
+                  accessibilityLabel={`${t('settings.statusGateway')}: ${t(`settings.statusGateways.${g}`)}`}
                   accessibilityState={{ selected: on, disabled: busy }}
                   onPress={() => chooseGateway(g)}
                   disabled={busy}
@@ -274,14 +277,29 @@ export default function StatusSettingsScreen() {
             style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
           />
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" onPress={() => void save()} disabled={busy || (!instanceToken.trim() && !saved) || !instanceUrl.trim()} hitSlop={8} style={styles.textButton}>
-              <AppText style={{ color: colors.accent, opacity: busy || (!instanceToken.trim() && !saved) || !instanceUrl.trim() ? 0.4 : 1 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ busy, disabled: instanceSaveDisabled }}
+              onPress={() => void save()}
+              disabled={instanceSaveDisabled}
+              hitSlop={8}
+              style={styles.textButton}
+            >
+              <AppText style={{ color: colors.accent, opacity: instanceSaveDisabled ? 0.4 : 1 }}>
                 {busy ? t('settings.statusChecking') : t('settings.statusSave')}
               </AppText>
             </Pressable>
-            {saved ? <Pressable accessibilityRole="button" onPress={() => void remove()} hitSlop={8} style={styles.textButton}><AppText style={{ color: colors.danger }}>{t('settings.statusRemove')}</AppText></Pressable> : null}
+            {saved ? (
+              <Pressable accessibilityRole="button" onPress={() => void remove()} hitSlop={8} style={styles.textButton}>
+                <AppText style={{ color: colors.danger }}>{t('settings.statusRemove')}</AppText>
+              </Pressable>
+            ) : null}
           </View>
-          {result ? <AppText variant="callout" style={{ color: result.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">{result.text}</AppText> : null}
+          {result ? (
+            <AppText variant="callout" style={{ color: result.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">
+              {result.text}
+            </AppText>
+          ) : null}
         </Card>
       ) : (
       <Card style={styles.card}>
@@ -302,11 +320,18 @@ export default function StatusSettingsScreen() {
           autoCorrect={false}
           secureTextEntry
           textContentType="none"
-          accessibilityLabel={t('settings.statusKey')}
+          accessibilityLabel={`${name} ${t('settings.statusKey')}`}
           style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
         />
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" onPress={() => void save()} disabled={busy || !key.trim()} hitSlop={8} style={styles.textButton}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy, disabled: busy || !key.trim() }}
+            onPress={() => void save()}
+            disabled={busy || !key.trim()}
+            hitSlop={8}
+            style={styles.textButton}
+          >
             <AppText
               style={{
                 color: colors.accent,

@@ -15,11 +15,48 @@ import { useBasemap } from '@/map/use-basemap';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { batteryDrainPerHour, type TrackSummary } from '@planar/stats';
+import {
+  batteryDrainPerHour,
+  countriesAlongPath,
+  NATURAL_EARTH_COUNTRIES,
+  simplifyPath,
+  timeZonesAlongPath,
+  type TrackSummary,
+} from '@planar/stats';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { deleteRaw, rawSize, shareRaw } from '@/tracking/recorder';
 import { startReplay } from '@/tracking/replay';
 import { SPEEDUPS } from '@/tracking/simulator';
+
+interface TrackDetail {
+  track: LoggedTrack;
+  points: TrackPoint[];
+  stats: TrackSummary;
+  batteryDrain: number | null;
+  /** ISO 3166-1 alpha-2 codes crossed, in route order. */
+  countries: string[];
+  timeZones: string[];
+}
+
+const COUNTRY_NAMES: Readonly<Record<string, string>> = Object.fromEntries(NATURAL_EARTH_COUNTRIES.map((country) => [country.code, country.name]));
+
+/** Regional-indicator flag for an ISO 3166-1 alpha-2 code, or an empty string for other codes. */
+function countryFlag(code: string): string {
+  return /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65)) : '';
+}
+
+/** Localized country name when the runtime provides region display names, else the bundled Natural Earth name. */
+function countryName(code: string, language: string): string {
+  try {
+    const displayNames = (Intl as { DisplayNames?: new (locales: string[], options: { type: 'region' }) => { of(code: string): string | undefined } })
+      .DisplayNames;
+    const localized = displayNames ? new displayNames([language], { type: 'region' }).of(code) : undefined;
+    if (localized && localized !== code) return localized;
+  } catch {
+    // Fall back to the bundled name below.
+  }
+  return COUNTRY_NAMES[code] ?? code;
+}
 
 export default function TrackScreen() {
   const clearance = useTabBarClearance();
@@ -28,9 +65,7 @@ export default function TrackScreen() {
   const { speedUnit, altitudeUnit } = useSettings();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { style } = useBasemap();
-  const [data, setData] = useState<
-    { track: LoggedTrack; points: TrackPoint[]; stats: TrackSummary; batteryDrain: number | null } | null | undefined
-  >(undefined);
+  const [data, setData] = useState<TrackDetail | null | undefined>(undefined);
   /** Size of the track's raw sensor recording (J1e), null when it has none. */
   const [raw, setRaw] = useState<number | null>(null);
 
@@ -39,7 +74,16 @@ export default function TrackScreen() {
       const track = await getLoggedTrack(id);
       if (!track) return setData(null);
       const [points, stats, batterySamples] = await Promise.all([loadPoints(id), summaryOf(track), loadBatterySamples(id)]);
-      setData({ track, points, stats, batteryDrain: batteryDrainPerHour(batterySamples) });
+      // Offline bundled lookups on a lightly simplified path: fast, and the same path the logbook uses.
+      const route = simplifyPath(points, 0.1);
+      setData({
+        track,
+        points,
+        stats,
+        batteryDrain: batteryDrainPerHour(batterySamples),
+        countries: countriesAlongPath(route, NATURAL_EARTH_COUNTRIES),
+        timeZones: timeZonesAlongPath(route),
+      });
       setRaw(rawSize(id));
     })();
   }, [id]);
@@ -57,7 +101,8 @@ export default function TrackScreen() {
       </View>
     );
   }
-  const { track, stats, batteryDrain } = data;
+  const { track, stats, batteryDrain, timeZones } = data;
+  const countries = data.countries.map((code) => ({ code, name: countryName(code, i18n.language), flag: countryFlag(code) }));
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
   const exportFormats = [
@@ -120,6 +165,46 @@ export default function TrackScreen() {
             <Stat label={t('logbook.points')} value={nf.format(stats.points)} />
             <Stat label={t('logbook.batteryUsage')} value={batteryDrain === null ? '—' : `${nf.format(batteryDrain)} %/h`} />
           </View>
+        </Card>
+        <Card style={styles.card}>
+          <AppText variant="caption" muted>
+            {t('logbook.countriesTitle')}
+          </AppText>
+          {countries.length === 0 ? (
+            <AppText variant="callout" muted>{t('logbook.countriesNone')}</AppText>
+          ) : (
+            <View style={styles.chips}>
+              {countries.map((country) => (
+                <View
+                  key={country.code}
+                  accessible
+                  accessibilityLabel={country.name}
+                  style={[styles.chip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                >
+                  {country.flag ? (
+                    <AppText accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{country.flag}</AppText>
+                  ) : null}
+                  <AppText variant="callout">{country.name}</AppText>
+                </View>
+              ))}
+            </View>
+          )}
+        </Card>
+        <Card style={styles.card}>
+          <AppText variant="caption" muted>
+            {t('logbook.timezonesTitle')}
+          </AppText>
+          {timeZones.length === 0 ? (
+            <AppText variant="callout" muted>{t('logbook.timezonesNone')}</AppText>
+          ) : (
+            <View style={styles.zoneList}>
+              {timeZones.map((zone) => (
+                <AppText key={zone} variant="body" selectable>
+                  {zone.replaceAll('_', ' ')}
+                </AppText>
+              ))}
+            </View>
+          )}
         </Card>
         <Card style={styles.card}>
           <AppText variant="caption" muted>
@@ -186,6 +271,17 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   map: { height: 260, borderRadius: radius.md, overflow: 'hidden' },
   card: { gap: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  zoneList: { gap: spacing.xs },
   exports: { flexDirection: 'row', gap: spacing.md },
   flex: { flex: 1 },
   exportFormat: { paddingHorizontal: spacing.sm },

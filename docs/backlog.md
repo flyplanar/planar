@@ -1,6 +1,6 @@
 # Backlog
 
-> Liste de travail ordonnée (décembre 2026). Chaque lot se termine par des commits conventionnels en anglais, `npm run typecheck`, `npm test` et `npx expo lint` verts, et une mise à jour de `docs/avancement.md`. Le cadrage reste `docs/J0-cadrage.md` : gratuit, open source, hors ligne d'abord, BYOK ou instance auto-hébergée.
+> Liste de travail ordonnée (décembre 2026). Les lots 1 à 11 sont livrés puis fusionnés avec la refonte d’interface ; ce qui reste à faire, surtout des vérifications sur appareil, est suivi dans `docs/avancement.md`. Chaque lot se termine par des commits conventionnels en anglais, `npm run typecheck`, `npm test` et `npx expo lint` verts, et une mise à jour de `docs/avancement.md`. Le cadrage reste `docs/J0-cadrage.md` : gratuit, open source, hors ligne d'abord, BYOK ou instance auto-hébergée.
 
 ## Règles communes
 
@@ -45,17 +45,14 @@ Le serveur `apps/backend` existe : `GET /v1/flights/{number}/{date}`, `POST /v1/
 
 ## 3. Relief et AGL dans l'interface
 
-Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`.
+Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`. L’AGL compact en vue Carte et le radioaltimètre PFD sous 2 500 ft sont livrés.
 
-- PFD : afficher la hauteur au-dessus du sol façon radioaltimètre (« RA 2 350 ») sous l'horizon quand l'AGL est sous 2 500 ft, et la mettre en évidence près du sol.
-- Mode Carte : ajouter l'AGL dans le bandeau compact.
-- Fiche vol : indiquer si le relief est prêt dans « Prêt pour le vol ✅ ».
+- Fiche vol : l’état « Prêt pour le vol ✅ » inclut le pack relief.
 
 ## 4. POI hors ligne : « Ce que tu survoles » (J1b)
 
-- Jeux de données Natural Earth (villes, lacs, montagnes ; domaine public) et GeoNames cities15000 (CC BY 4.0, attribution). Les filtrer et les découper par corridor de vol dans `tools/data`, publiés comme les autres données, chaque pack ≤ 64 Mo.
-- En vol : une liste « Ce que tu survoles » (ville, distance, côté gauche ou droit selon la route), avec des noms sur la carte.
-- Tests du découpage et du calcul gauche/droite.
+- **Livré** : villes, lacs et points de relief Natural Earth et villes GeoNames cities15000 découpés en fragments par `tools/data/build-pois.ts`, pack filtré par corridor pour chaque vol, liste « Lieux près du trajet » avec côté et écart à la route, noms sur la carte, crédits dans l’app. Voir [`docs/poi-hors-ligne.md`](poi-hors-ligne.md).
+- Reste : les résumés Wikipedia du cadrage.
 
 ## 5. Module natif `planar-sensors` (J2)
 
@@ -68,15 +65,12 @@ Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`.
 
 ## 6. Statistiques et partage (J5)
 
-- Pays survolés et visités : recherche hors ligne pays et fuseau, sans dépendance native ; vérifier la licence des données.
-- Compagnies, types d'avion, vols de nuit (calcul solaire NOAA déjà prévu dans `packages/stats`), vol le plus court ou le plus long, aéroport favori.
-- Récap annuel partageable en **image** (instantané Skia si le lot 1 l'ajoute, sinon un vrai rendu de vue), en plus du texte.
-- Imports CSV d'autres apps à partir de formats documentés : export « My Flights » de Flightradar24, OpenFlights, App in the Air. Une fixture et un test par format. Gérer les fuseaux et les unités.
+- **Livré** : pays survolés et visités (Natural Earth 1:110m, domaine public) et fuseaux IANA hors ligne (`@photostructure/tz-lookup`, CC0), affichés aussi dans le détail d’une trace ; compagnies, types d'avion, vols de nuit, vol le plus court ou le plus long, aéroport favori ; récap annuel partageable en texte et en image Skia ; imports myFlightradar24, OpenFlights et App in the Air avec fixtures et tests. Détails : [`docs/carnet-imports-stats.md`](carnet-imports-stats.md).
 
 ## 7. Météo et avion entrant (J3)
 
-- METAR et TAF d'aviationweather.gov (sans clé, User-Agent dédié, cache) pour le départ et l'arrivée sur la fiche vol, décodés en langage clair FR/EN.
-- « Où est mon avion ? » avant le vol avec adsb.lol (ODbL, attribution) : position de l'avion entrant quand l'immatriculation est connue par le statut. Pas de fusion avec les données FlightAware (contrainte de licence).
+- **Livré** : METAR et TAF de l’API Aviation Weather Center (sans clé, User-Agent dédié, cache) pour le départ et l’arrivée sur la fiche vol, décodés en langage clair FR/EN, présentés en accordéon et crédités dans l’app.
+- **Livré** : « Où est mon avion ? » avant le vol avec adsb.lol (ODbL, attribution) : position de l'avion entrant quand l'immatriculation est connue par le statut. Pas de fusion avec les données FlightAware (contrainte de licence). Voir [`docs/meteo-et-avion-entrant.md`](meteo-et-avion-entrant.md).
 
 ## 8. Android au niveau d'iOS (J4)
 

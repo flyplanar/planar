@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Scripts that build and publish the offline data (airports, world map, fonts, map packs).",
+  "description": "Scripts that build and publish the offline data (airports, places, countries, world map, fonts, map packs).",
   "scripts": {
     "airports": "node build-airports.ts",
-    "world-map": "node build-world-map.ts",
     "pois": "node build-pois.ts",
+    "world-map": "node build-world-map.ts",
     "countries": "node build-countries.ts",
     "build": "npm run airports && npm run world-map && npm run pois",
     "typecheck": "tsc --noEmit -p .",

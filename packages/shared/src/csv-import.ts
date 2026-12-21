@@ -1,7 +1,7 @@
 /**
  * Flight-track CSV import (J5): Planar exports and common aviation track logs such as
- * ForeFlight's timestamp/latitude/longitude rows. Delimited text is parsed without a runtime
- * dependency so the same importer works in Node and on Hermes.
+ * ForeFlight's timestamp/latitude/longitude rows and CloudAhoy CA_CSV.3. Delimited text is
+ * parsed without a runtime dependency so the same importer works in Node and on Hermes.
  */
 import { normalizeImportedPoints, MAX_IMPORTED_TRACK_POINTS, type ImportedTrack } from './gpx-import.ts';
 import type { TrackPoint } from './model.ts';
@@ -121,6 +121,8 @@ type SpeedUnit = 'mps' | 'kmh' | 'knots' | 'mph' | 'fpm';
  * than stored as if it were SI.
  */
 function speedUnit(header: string, base: RegExp, bare: SpeedUnit): SpeedUnit | null {
+  if (/^knots? gs$/.test(header)) return 'knots';
+  if (/^fpm vs$/.test(header)) return 'fpm';
   const suffix = header.replace(base, '').trim();
   if (!suffix) return bare;
   if (/^(?:mps|m s|ms)$/.test(suffix)) return 'mps';
@@ -140,14 +142,15 @@ export function parseCsvTrack(csv: string): ImportedTrack {
   const text = csv.replace(/^\uFEFF/, '');
   const rows = rowsFromCsv(text, detectDelimiter(text));
   const delimiter = detectDelimiter(text);
+  const cloudAhoy = normalizeHeader(rows[0]?.[0] ?? '') === 'metadata' && rows[0]?.[1]?.trim().toUpperCase() === 'CA_CSV.3';
   let headerIndex = -1;
   let columns: { time: number; lat: number; lon: number } | null = null;
 
   for (let i = 0; i < rows.length; i++) {
     const headers = rows[i]!.map(normalizeHeader);
-    const time = column(headers, ['time', 'timestamp', 'date time', 'datetime', 'epoch time']);
-    const lat = column(headers, ['lat', 'latitude']);
-    const lon = column(headers, ['lon', 'lng', 'long', 'longitude']);
+    const time = column(headers, ['time', 'timestamp', 'date time', 'datetime', 'epoch time', ...(cloudAhoy ? ['seconds t'] : [])]);
+    const lat = column(headers, ['lat', 'latitude', ...(cloudAhoy ? ['degrees lat'] : [])]);
+    const lon = column(headers, ['lon', 'lng', 'long', 'longitude', ...(cloudAhoy ? ['degrees lon'] : [])]);
     if (time >= 0 && lat >= 0 && lon >= 0) {
       headerIndex = i;
       columns = { time, lat, lon };
@@ -157,10 +160,14 @@ export function parseCsvTrack(csv: string): ImportedTrack {
   if (headerIndex < 0 || !columns) throw new CsvTrackError('CSV needs time, latitude and longitude columns');
 
   const headers = rows[headerIndex]!.map(normalizeHeader);
-  const altitude = column(headers, ['alt gnss m', 'altitude m', 'altitude meters', 'altitude ft', 'altitude feet', 'altitude', 'alt']);
-  const speed = column(headers, ['ground speed mps', 'speed mps', 'ground speed km h', 'speed km h', 'ground speed knots', 'ground speed kts', 'speed knots', 'speed kts', 'ground speed', 'groundspeed', 'speed']);
-  const track = column(headers, ['track deg', 'course true', 'course', 'track', 'heading']);
-  const verticalSpeed = column(headers, ['vertical speed mps', 'vertical speed']);
+  const relativeTime = cloudAhoy && headers[columns.time] === 'seconds t';
+  const gmtRow = relativeTime ? rows.find((row) => normalizeHeader(row[0] ?? '') === 'gmt') : undefined;
+  const gmtBaseMs = gmtRow ? timestampCell(gmtRow[1], delimiter, false) : null;
+  if (relativeTime && gmtBaseMs === null) throw new CsvTrackError('CloudAhoy CSV needs a GMT metadata row');
+  const altitude = column(headers, ['alt gnss m', 'altitude m', 'altitude meters', 'altitude ft', 'altitude feet', 'feet alt gps', 'ft alt gps', 'alt gps', 'altitude', 'alt']);
+  const speed = column(headers, ['ground speed mps', 'speed mps', 'ground speed km h', 'speed km h', 'ground speed knots', 'ground speed kts', 'speed knots', 'speed kts', 'ground speed', 'groundspeed', 'speed', 'knots gs']);
+  const track = column(headers, ['track deg', 'degrees trk', 'course true', 'course', 'track', 'heading']);
+  const verticalSpeed = column(headers, ['vertical speed mps', 'vertical speed', 'fpm vs']);
   const pressure = column(headers, ['pressure hpa', 'pressure']);
   const accuracy = column(headers, ['h accuracy m', 'horizontal error', 'horizontal accuracy']);
   const altitudeHeader = altitude < 0 ? '' : headers[altitude]!;
@@ -177,7 +184,11 @@ export function parseCsvTrack(csv: string): ImportedTrack {
 
   for (const row of rows.slice(headerIndex + 1)) {
     if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new CsvTrackError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
-    const t = timestampCell(get(row, columns.time), delimiter, localTime);
+    const timeValue = get(row, columns.time);
+    const relativeSeconds = relativeTime ? numberCell(timeValue, delimiter) : null;
+    const t = relativeTime
+      ? relativeSeconds === null || gmtBaseMs === null ? null : gmtBaseMs + relativeSeconds * 1000
+      : timestampCell(timeValue, delimiter, localTime);
     const lat = numberCell(get(row, columns.lat), delimiter);
     const lon = numberCell(get(row, columns.lon), delimiter);
     if (t === null || lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;

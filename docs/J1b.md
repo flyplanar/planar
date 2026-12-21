@@ -72,5 +72,5 @@ Pourquoi ce choix :
 
 ## Reste à faire
 
-- **POI** : les points inclus dans les tuiles Protomaps ont maintenant un marqueur visible et gardent leur nom hors ligne. Il reste à ajouter les jeux de données Natural Earth et GeoNames prévus au cadrage.
+- **POI** : les points Protomaps gardent leur nom hors ligne. Les villes Natural Earth et GeoNames, les lacs et points de relief Natural Earth sont publiés chaque mois en fragments de 20° (sources du manifeste) ; la préparation d’un vol télécharge ceux qui croisent sa route et garde un pack POI filtré, classé à gauche, à droite ou à la verticale. La vue Carte en vol montre les lieux proches sur la carte et dans la liste « Lieux près du trajet ». Détails dans [poi-hors-ligne.md](poi-hors-ligne.md). Reste : les résumés Wikipedia prévus au cadrage.
 - Éventuellement, un miroir Overpass sur l'instance auto-hébergée.
