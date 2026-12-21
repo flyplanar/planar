@@ -502,19 +502,21 @@ export function Globe({
     }
   }, Skia.Path.Make());
 
+  // Decided on the JS thread: reading the shared value back right after writing it can still return the old value.
+  const spinWhileIdle = autoRotate && !reducedMotion;
   useEffect(() => {
-    autoRotateEnabled.value = autoRotate && !reducedMotion;
+    autoRotateEnabled.set(spinWhileIdle);
     cancelAnimation(rotationLon);
     lonMoving.set(false);
-    if (autoRotateEnabled.value) startIdleRotation(rotationLon);
+    if (spinWhileIdle) startIdleRotation(rotationLon);
     return () => cancelAnimation(rotationLon);
-  }, [autoRotate, autoRotateEnabled, lonMoving, reducedMotion, rotationLon]);
+  }, [spinWhileIdle, autoRotateEnabled, lonMoving, rotationLon]);
 
   // Turn to the requested centre when it changes (e.g. once the flights have loaded), by the short way round.
   const centerLat = initialCenter.latitude;
   const centerLon = initialCenter.longitude;
   useEffect(() => {
-    if (autoRotateEnabled.get()) return;
+    if (spinWhileIdle) return;
     const targetLat = Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, centerLat * DEGREES));
     const current = rotationLon.get();
     const delta = ((((centerLon * DEGREES - current) % TWO_PI) + 3 * Math.PI) % TWO_PI) - Math.PI;
@@ -531,7 +533,7 @@ export function Globe({
         if (finished) latMoving.set(false);
       }),
     );
-  }, [centerLat, centerLon, autoRotateEnabled, latMoving, lonMoving, reducedMotion, rotationLat, rotationLon]);
+  }, [centerLat, centerLon, spinWhileIdle, latMoving, lonMoving, reducedMotion, rotationLat, rotationLon]);
 
   const dark = useColorScheme() !== 'light';
   const oceanColors = dark ? ['#48BFE2', '#12618D', '#0A2340'] : ['#A6E5F0', '#3EA4C4', '#1D5882'];
