@@ -5,6 +5,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'rea
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, Card } from '@/components/ui';
 import { clearStatusKey, getStatusKey, setStatusKey, testStatusKey } from '@/providers/flight-status';
+import { clearPlanarInstanceCredentials, getPlanarInstanceCredentials, savePlanarInstanceCredentials, testPlanarInstance } from '@/providers/instance';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -25,12 +26,30 @@ export default function StatusSettingsScreen() {
   const [gateway, setGateway] = useState<AeroDataBoxGateway>(statusGateway);
   const [saved, setSaved] = useState<string | null>(null);
   const [key, setKey] = useState('');
+  const [instanceUrl, setInstanceUrl] = useState('');
+  const [instanceToken, setInstanceToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   // The key shown is the selected provider's; one that already has a key becomes active at once.
   useEffect(() => {
     let active = true;
+    if (provider === 'instance') {
+      void getPlanarInstanceCredentials()
+        .then((credentials) => {
+          if (!active) return;
+          setInstanceUrl(credentials?.url ?? '');
+          setSaved(credentials?.token ?? null);
+          setInstanceToken('');
+          if (credentials) setStatusProvider(provider);
+        })
+        .catch(() => {
+          if (active) setSaved(null);
+        });
+      return () => {
+        active = false;
+      };
+    }
     void getStatusKey(provider)
       .catch(() => null)
       .then((k) => {
@@ -47,6 +66,33 @@ export default function StatusSettingsScreen() {
   const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
 
   const save = async () => {
+    if (provider === 'instance') {
+      const token = instanceToken.trim() || saved;
+      if (!token || !instanceUrl.trim()) return;
+      setBusy(true);
+      setResult(null);
+      try {
+        const outcome = await testPlanarInstance(instanceUrl, token);
+        if (outcome === 'auth') {
+          setResult({ ok: false, text: t('settings.instanceAuth') });
+          return;
+        }
+        if (outcome === 'error') {
+          setResult({ ok: false, text: t('settings.instanceUnavailable') });
+          return;
+        }
+        await savePlanarInstanceCredentials(instanceUrl, token);
+        setStatusProvider(provider);
+        setSaved(token);
+        setInstanceToken('');
+        setResult({ ok: true, text: t('settings.instanceConfigured') });
+      } catch (e) {
+        setResult({ ok: false, text: t('settings.statusSaveError', { message: e instanceof Error ? e.message : String(e) }) });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const value = key.trim();
     if (!value) return;
     setBusy(true);
@@ -80,8 +126,10 @@ export default function StatusSettingsScreen() {
 
   const remove = async () => {
     try {
-      await clearStatusKey(provider);
+      if (provider === 'instance') await clearPlanarInstanceCredentials();
+      else await clearStatusKey(provider);
       setSaved(null);
+      setInstanceToken('');
       setResult(null);
       // The removed key was in use: fall back to another provider that still has one.
       if (useSettings.getState().statusProvider === provider) {
@@ -108,6 +156,7 @@ export default function StatusSettingsScreen() {
     setProvider(p);
     setSaved(null);
     setKey('');
+    setInstanceToken('');
     setResult(null);
   };
 
@@ -152,7 +201,7 @@ export default function StatusSettingsScreen() {
         <AppText variant="callout" muted>
           {t(`settings.statusProviderHints.${provider}`)}
         </AppText>
-        {provider !== 'aerodatabox' ? (
+        {provider !== 'aerodatabox' && provider !== 'instance' ? (
           <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(signup)} hitSlop={8} style={styles.textButton}>
             <AppText style={{ color: colors.accent }}>{t('settings.statusSignupAt', { name })}</AppText>
           </Pressable>
@@ -194,6 +243,47 @@ export default function StatusSettingsScreen() {
         </Card>
       ) : null}
 
+      {provider === 'instance' ? (
+        <Card style={styles.card}>
+          <AppText variant="headline" accessibilityRole="header">
+            {t('settings.instanceName')}
+          </AppText>
+          <AppText variant="callout" muted>{t('settings.instanceHint')}</AppText>
+          <TextInput
+            value={instanceUrl}
+            onChangeText={setInstanceUrl}
+            placeholder={t('settings.instanceUrlPlaceholder')}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            accessibilityLabel={t('settings.instanceUrl')}
+            style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
+          />
+          {saved ? <AppText variant="callout" muted>{t('settings.statusKeySaved', { last: saved.slice(-4) })}</AppText> : null}
+          <TextInput
+            value={instanceToken}
+            onChangeText={setInstanceToken}
+            placeholder={t('settings.instanceTokenPlaceholder')}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            textContentType="none"
+            accessibilityLabel={t('settings.instanceToken')}
+            style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
+          />
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" onPress={() => void save()} disabled={busy || (!instanceToken.trim() && !saved) || !instanceUrl.trim()} hitSlop={8} style={styles.textButton}>
+              <AppText style={{ color: colors.accent, opacity: busy || (!instanceToken.trim() && !saved) || !instanceUrl.trim() ? 0.4 : 1 }}>
+                {busy ? t('settings.statusChecking') : t('settings.statusSave')}
+              </AppText>
+            </Pressable>
+            {saved ? <Pressable accessibilityRole="button" onPress={() => void remove()} hitSlop={8} style={styles.textButton}><AppText style={{ color: colors.danger }}>{t('settings.statusRemove')}</AppText></Pressable> : null}
+          </View>
+          {result ? <AppText variant="callout" style={{ color: result.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">{result.text}</AppText> : null}
+        </Card>
+      ) : (
       <Card style={styles.card}>
         <AppText variant="headline" accessibilityRole="header">
           {t('settings.statusKeyOf', { name })}
@@ -238,6 +328,7 @@ export default function StatusSettingsScreen() {
           </AppText>
         ) : null}
       </Card>
+      )}
 
       <AppText variant="caption" muted>
         {t('settings.statusUsage')}

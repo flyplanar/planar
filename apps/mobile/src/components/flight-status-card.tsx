@@ -109,12 +109,12 @@ export function FlightStatusCard({ flight, state }: { flight: FlightRow; state: 
             // Each report keeps the attribution of the provider it came from, even after a switch.
             <Pressable
               accessibilityRole="link"
-              onPress={() => void Linking.openURL(STATUS_PROVIDER_INFO[report.provider]?.url ?? STATUS_PROVIDER_INFO.aerodatabox.url)}
+              onPress={() => void Linking.openURL(report.attribution?.url ?? STATUS_PROVIDER_INFO[report.provider]?.url ?? STATUS_PROVIDER_INFO.aerodatabox.url)}
               hitSlop={10}
               style={styles.attribution}
             >
               <AppText variant="caption" muted style={styles.underline}>
-                {t('status.attribution', { name: STATUS_PROVIDER_INFO[report.provider]?.name ?? 'AeroDataBox' })}
+                {t('status.attribution', { name: report.attribution?.name ?? STATUS_PROVIDER_INFO[report.provider]?.name ?? 'AeroDataBox' })}
               </AppText>
             </Pressable>
           ) : null}
@@ -180,18 +180,18 @@ function Movement({
           <View style={styles.times}>
             <AppText
               style={[styles.bigTime, { color: toneColor }, cancelled ? styles.struck : null]}
-              maxFontSizeMultiplier={1.4}
+              maxFontSizeMultiplier={2}
             >
               {shown ?? '—'}
             </AppText>
             {changed ? (
-              <AppText style={[styles.oldTime, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+              <AppText style={[styles.oldTime, { color: colors.textMuted }]} maxFontSizeMultiplier={2}>
                 {m.scheduledLocal}
               </AppText>
             ) : null}
             {delayText ? (
               <View style={[styles.delayChip, { backgroundColor: toneColor }]}>
-                <AppText style={[styles.delayText, { color: colors.surface }]} maxFontSizeMultiplier={1.4}>
+                <AppText style={[styles.delayText, { color: colors.surface }]} maxFontSizeMultiplier={2}>
                   {delayText}
                 </AppText>
               </View>

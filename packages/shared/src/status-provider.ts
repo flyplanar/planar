@@ -2,8 +2,8 @@
  * Flight-status providers the user can bring a key for (J3, BYOK). One provider per flight, shown
  * with its attribution: FlightAware forbids merging its data with another real-time source.
  */
-export type StatusProviderId = 'aerodatabox' | 'flightaware' | 'airlabs';
-export const STATUS_PROVIDERS: readonly StatusProviderId[] = ['aerodatabox', 'flightaware', 'airlabs'];
+export type StatusProviderId = 'aerodatabox' | 'flightaware' | 'airlabs' | 'instance';
+export const STATUS_PROVIDERS: readonly StatusProviderId[] = ['aerodatabox', 'flightaware', 'airlabs', 'instance'];
 
 export interface StatusProviderInfo {
   /** Display name, also the attribution text. */
@@ -30,4 +30,6 @@ export const STATUS_PROVIDER_INFO: Record<StatusProviderId, StatusProviderInfo> 
   },
   // No published retention terms: same 7 days.
   airlabs: { name: 'AirLabs', url: 'https://airlabs.co', signupUrl: 'https://airlabs.co/signup?package=free', maxCacheMs: 7 * DAY },
+  // The actual provider attribution is supplied by the self-hosted instance in each report.
+  instance: { name: 'Planar Instance', url: 'https://github.com/metrixmedia/planar', signupUrl: '', maxCacheMs: 7 * DAY },
 };
