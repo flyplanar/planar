@@ -1,4 +1,4 @@
-import { flightIcaoCallsigns, type IncomingAircraft, type JsonFetch } from '@planar/shared';
+import { createFlightCallsignTracker, flightIcaoCallsigns, type IncomingAircraft, type JsonFetch } from '@planar/shared';
 import { useNetworkState } from 'expo-network';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -14,17 +14,21 @@ const REFRESH_MS = 90_000;
 const CALLSIGN_CACHE_MS = 24 * 60 * 60 * 1000;
 const callsignCache = new Map<string, { expiresAt: number; values: string[] }>();
 const callsignRequests = new Map<string, Promise<string[]>>();
+const callsignTracker = createFlightCallsignTracker({ load: (callsign) => loadTrackedAircraft({ callsign }) });
 
 const getJson: JsonFetch = async (url) => {
   const response = await fetch(url, { headers: { Accept: 'application/json' } });
   return { status: response.status, json: () => response.json() as Promise<unknown> };
 };
 
-function callsignsForFlight(flight: FlightRow): Promise<string[]> {
-  const carrier = flight.carrier?.trim().toUpperCase();
-  const number = flight.number?.trim().toUpperCase();
-  if (!carrier || !number) return Promise.resolve([]);
-  const key = `${carrier}${number}`;
+/** Normalized `carrier + number` key of a flight, or null when either part is missing. */
+function flightKey(carrier: string | null | undefined, number: string | null | undefined): string | null {
+  const c = carrier?.trim().toUpperCase();
+  const n = number?.trim().toUpperCase();
+  return c && n ? `${c}${n}` : null;
+}
+
+function callsignsForFlight(key: string): Promise<string[]> {
   const cached = callsignCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.values);
   const pending = callsignRequests.get(key);
@@ -40,12 +44,9 @@ function callsignsForFlight(flight: FlightRow): Promise<string[]> {
   return request;
 }
 
-async function lookupByFlightNumber(flight: FlightRow): Promise<IncomingAircraft | null> {
-  for (const callsign of await callsignsForFlight(flight)) {
-    const aircraft = await loadTrackedAircraft({ callsign });
-    if (aircraft) return aircraft;
-  }
-  return null;
+function lookupByFlightNumber(key: string | null): Promise<IncomingAircraft | null> {
+  if (!key) return Promise.resolve(null);
+  return callsignTracker.lookup(key, () => callsignsForFlight(key));
 }
 
 export interface CurrentAircraftState {
@@ -60,6 +61,8 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
   const network = useNetworkState();
   const online = network.isInternetReachable === true;
   const flightId = flight?.id ?? null;
+  const flightNumber = flight?.number ?? null;
+  const key = flightKey(flight?.carrier, flightNumber);
   const [state, setState] = useState<CurrentAircraftState & { flightId: string | null }>({
     aircraft: null,
     online: false,
@@ -97,21 +100,23 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
         try {
           const report = await getFlightStatus(flightId);
           if (!active) return;
-          const recent = report && Date.now() - report.fetchedAt <= STATUS_MAX_AGE_MS ? report : null;
           // FlightAware status terms disallow this secondary position lookup.
-          if (recent?.provider === 'flightaware') {
+          if (report?.provider === 'flightaware') {
             setState({ aircraft: null, online, refreshing: false, error: false, flightId });
             return;
           }
+          const recent = report && Date.now() - report.fetchedAt <= STATUS_MAX_AGE_MS ? report : null;
 
           let aircraft: IncomingAircraft | null = null;
           const registration = recent?.aircraft?.registration ?? null;
           if (registration) {
             aircraft = await loadTrackedAircraft({ registration });
-          } else if (recent?.carrierIcao && recent.number) {
-            aircraft = await loadTrackedAircraft({ callsign: `${recent.carrierIcao}${recent.number}` });
+          } else if (recent?.carrierIcao && flightNumber) {
+            // Some providers' `report.number` already contains an IATA prefix (e.g. U26806).
+            // Pair their ICAO operator with the clean local numeric leg number instead.
+            aircraft = await loadTrackedAircraft({ callsign: `${recent.carrierIcao}${flightNumber}` });
           } else {
-            aircraft = await lookupByFlightNumber(flight!);
+            aircraft = await lookupByFlightNumber(key);
           }
           if (active) setState({ aircraft, online, refreshing: false, error: false, flightId });
         } catch {
@@ -131,7 +136,7 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
         active = false;
         clearInterval(timer);
       };
-    }, [enabled, flightId, online]),
+    }, [enabled, flightId, flightNumber, key, online]),
   );
 
   return { ...state, aircraft: state.flightId === flightId ? state.aircraft : null, online };
