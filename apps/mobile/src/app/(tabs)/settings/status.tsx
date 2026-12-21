@@ -1,4 +1,4 @@
-import { AERODATABOX_GATEWAYS, AERODATABOX_URL, type AeroDataBoxGateway } from '@planar/shared';
+import { AERODATABOX_GATEWAYS, AERODATABOX_URL, STATUS_PROVIDER_INFO, STATUS_PROVIDERS, type AeroDataBoxGateway, type StatusProviderId } from '@planar/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -20,18 +20,31 @@ export default function StatusSettingsScreen() {
   const clearance = useTabBarClearance();
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { statusGateway, setStatusGateway } = useSettings();
+  const { statusProvider, setStatusProvider, statusGateway, setStatusGateway } = useSettings();
+  const [provider, setProvider] = useState<StatusProviderId>(statusProvider);
   const [gateway, setGateway] = useState<AeroDataBoxGateway>(statusGateway);
   const [saved, setSaved] = useState<string | null>(null);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // The key shown is the selected provider's; one that already has a key becomes active at once.
   useEffect(() => {
-    void getStatusKey()
-      .then(setSaved)
-      .catch(() => setSaved(null));
-  }, []);
+    let active = true;
+    void getStatusKey(provider)
+      .catch(() => null)
+      .then((k) => {
+        if (!active) return;
+        setSaved(k);
+        if (k) setStatusProvider(provider);
+      });
+    return () => {
+      active = false;
+    };
+  }, [provider, setStatusProvider]);
+
+  const name = STATUS_PROVIDER_INFO[provider].name;
+  const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
 
   const save = async () => {
     const value = key.trim();
@@ -39,13 +52,14 @@ export default function StatusSettingsScreen() {
     setBusy(true);
     setResult(null);
     try {
-      const outcome = await testStatusKey(value, gateway);
+      const outcome = await testStatusKey(value, provider, gateway);
       if (outcome === 'auth') {
         setResult({ ok: false, text: t('settings.statusAuth') });
         return;
       }
-      await setStatusKey(value);
-      setStatusGateway(gateway);
+      await setStatusKey(value, provider);
+      setStatusProvider(provider);
+      if (provider === 'aerodatabox') setStatusGateway(gateway);
       setSaved(value);
       setKey('');
       setResult({
@@ -53,7 +67,12 @@ export default function StatusSettingsScreen() {
         text: t(outcome === 'ok' ? 'settings.statusOk' : outcome === 'quota' ? 'settings.statusQuota' : 'settings.statusUnchecked'),
       });
     } catch (e) {
-      setResult({ ok: false, text: t('settings.statusSaveError', { message: e instanceof Error ? e.message : String(e) }) });
+      setResult({
+        ok: false,
+        text: t('settings.statusSaveError', {
+          message: e instanceof Error ? e.message : String(e),
+        }),
+      });
     } finally {
       setBusy(false);
     }
@@ -61,12 +80,24 @@ export default function StatusSettingsScreen() {
 
   const remove = async () => {
     try {
-      await clearStatusKey();
+      await clearStatusKey(provider);
       setSaved(null);
       setResult(null);
     } catch (e) {
-      setResult({ ok: false, text: t('settings.statusSaveError', { message: e instanceof Error ? e.message : String(e) }) });
+      setResult({
+        ok: false,
+        text: t('settings.statusSaveError', {
+          message: e instanceof Error ? e.message : String(e),
+        }),
+      });
     }
+  };
+
+  const chooseProvider = (p: StatusProviderId) => {
+    setProvider(p);
+    setSaved(null);
+    setKey('');
+    setResult(null);
   };
 
   // With a key already saved, a gateway change applies to it at once (it may have been the
@@ -85,34 +116,73 @@ export default function StatusSettingsScreen() {
 
       <Card style={styles.card}>
         <AppText variant="headline" accessibilityRole="header">
-          {t('settings.statusGateway')}
+          {t('settings.statusProvider')}
         </AppText>
         <View style={styles.chips} accessibilityRole="radiogroup">
-          {AERODATABOX_GATEWAYS.map((g) => {
-            const on = g === gateway;
+          {STATUS_PROVIDERS.map((p) => {
+            const on = p === provider;
             return (
               <Pressable
-                key={g}
+                key={p}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
-                onPress={() => chooseGateway(g)}
+                onPress={() => chooseProvider(p)}
                 style={[styles.chip, { backgroundColor: on ? colors.accent : colors.surfaceMuted }]}
               >
                 <AppText variant="callout" style={{ color: on ? colors.accentText : colors.text }}>
-                  {t(`settings.statusGateways.${g}`)}
+                  {STATUS_PROVIDER_INFO[p].name}
                 </AppText>
               </Pressable>
             );
           })}
         </View>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(SIGNUP[gateway])} hitSlop={8} style={styles.textButton}>
-          <AppText style={{ color: colors.accent }}>{t('settings.statusSignup')}</AppText>
-        </Pressable>
+        <AppText variant="callout" muted>
+          {t(`settings.statusProviderHints.${provider}`)}
+        </AppText>
+        {provider !== 'aerodatabox' ? (
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(signup)} hitSlop={8} style={styles.textButton}>
+            <AppText style={{ color: colors.accent }}>{t('settings.statusSignupAt', { name })}</AppText>
+          </Pressable>
+        ) : null}
       </Card>
+
+      {provider === 'aerodatabox' ? (
+        <Card style={styles.card}>
+          <AppText variant="headline" accessibilityRole="header">
+            {t('settings.statusGateway')}
+          </AppText>
+          <View style={styles.chips} accessibilityRole="radiogroup">
+            {AERODATABOX_GATEWAYS.map((g) => {
+              const on = g === gateway;
+              return (
+                <Pressable
+                  key={g}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => chooseGateway(g)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: on ? colors.accent : colors.surfaceMuted,
+                    },
+                  ]}
+                >
+                  <AppText variant="callout" style={{ color: on ? colors.accentText : colors.text }}>
+                    {t(`settings.statusGateways.${g}`)}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(signup)} hitSlop={8} style={styles.textButton}>
+            <AppText style={{ color: colors.accent }}>{t('settings.statusSignup')}</AppText>
+          </Pressable>
+        </Card>
+      ) : null}
 
       <Card style={styles.card}>
         <AppText variant="headline" accessibilityRole="header">
-          {t('settings.statusKey')}
+          {t('settings.statusKeyOf', { name })}
         </AppText>
         {saved ? (
           <AppText variant="callout" muted>
@@ -133,7 +203,12 @@ export default function StatusSettingsScreen() {
         />
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" onPress={() => void save()} disabled={busy || !key.trim()} hitSlop={8} style={styles.textButton}>
-            <AppText style={{ color: colors.accent, opacity: busy || !key.trim() ? 0.4 : 1 }}>
+            <AppText
+              style={{
+                color: colors.accent,
+                opacity: busy || !key.trim() ? 0.4 : 1,
+              }}
+            >
               {busy ? t('settings.statusChecking') : t('settings.statusSave')}
             </AppText>
           </Pressable>
@@ -161,8 +236,23 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   card: { gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 36, justifyContent: 'center' },
-  input: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 15 },
+  chip: {
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  input: {
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    fontSize: 15,
+  },
   actions: { flexDirection: 'row', gap: spacing.lg },
-  textButton: { paddingVertical: spacing.xs, minHeight: 44, justifyContent: 'center' },
+  textButton: {
+    paddingVertical: spacing.xs,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
 });

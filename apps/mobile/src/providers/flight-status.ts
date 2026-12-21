@@ -1,24 +1,34 @@
 /**
- * Today's status of a flight from the user's own AeroDataBox key (BYOK). The key is kept in the
- * OS keychain / keystore (not in the settings file) and only sent to the gateway the user chose
- * (RapidAPI, API.Market or AeroDataBox itself).
+ * Today's status of a flight from the user's own key (BYOK): AeroDataBox, FlightAware AeroAPI or
+ * AirLabs. Each key is kept in the OS keychain / keystore (not in the settings file) and only sent
+ * to its provider (for AeroDataBox, to the gateway the user chose: RapidAPI, API.Market or
+ * AeroDataBox itself).
  */
-import { fetchAeroDataBoxStatus, localDateString, ProviderError, type AeroDataBoxGateway, type FlightStatusReport } from '@planar/shared';
+import {
+  fetchFlightStatus,
+  localDateString,
+  ProviderError,
+  type AeroDataBoxGateway,
+  type FlightStatusReport,
+  type StatusProviderId,
+} from '@planar/shared';
 import * as SecureStore from 'expo-secure-store';
 import type { FlightRow } from '@/db/flights';
 import { saveFlightStatus } from '@/db/flight-status';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
 
-const KEY_NAME = 'planar.aerodatabox.key';
+/** One secure-store entry per provider, so switching provider keeps the other keys. */
+const keyName = (provider: StatusProviderId) => `planar.${provider}.key`;
+const current = () => useSettings.getState().statusProvider;
 const TIMEOUT_MS = 20_000;
 /** Automatic refreshes per flight: at most one attempt this often, longer after a quota error. */
 export const AUTO_REFRESH_MS = 15 * 60_000;
 const QUOTA_BACKOFF_MS = 60 * 60_000;
 
-export const getStatusKey = () => SecureStore.getItemAsync(KEY_NAME);
-export const setStatusKey = (key: string) => SecureStore.setItemAsync(KEY_NAME, key.trim());
-export const clearStatusKey = () => SecureStore.deleteItemAsync(KEY_NAME);
+export const getStatusKey = (provider: StatusProviderId = current()) => SecureStore.getItemAsync(keyName(provider));
+export const setStatusKey = (key: string, provider: StatusProviderId = current()) => SecureStore.setItemAsync(keyName(provider), key.trim());
+export const clearStatusKey = (provider: StatusProviderId = current()) => SecureStore.deleteItemAsync(keyName(provider));
 
 export class NoKeyError extends Error {
   override name = 'NoKeyError';
@@ -50,13 +60,15 @@ export function mayAutoRefresh(flightId: string, storedFetchedAt: number | null)
 /** Fetch and store the status of a flight; null when the provider does not know it that day. */
 export async function refreshFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
   if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
-  const key = await getStatusKey();
-  if (!key) throw new NoKeyError('no AeroDataBox key');
+  const { statusProvider: provider, statusGateway: gateway } = useSettings.getState();
+  const key = await getStatusKey(provider);
+  if (!key) throw new NoKeyError(`no ${provider} key`);
   nextAutoAttempt.set(flight.id, Date.now() + AUTO_REFRESH_MS);
   try {
-    const report = await fetchAeroDataBoxStatus(
+    const report = await fetchFlightStatus(
+      provider,
       {
-        gateway: useSettings.getState().statusGateway,
+        gateway,
         key,
         flightNumber: `${flight.carrier}${flight.number}`,
         date: flight.departure_date,
@@ -77,9 +89,9 @@ export async function refreshFlightStatus(flight: FlightRow): Promise<FlightStat
 }
 
 /** Check a key against a well-known flight number on today's date (any answer but auth is fine). */
-export async function testStatusKey(key: string, gateway: AeroDataBoxGateway): Promise<'ok' | 'auth' | 'quota' | 'error'> {
+export async function testStatusKey(key: string, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<'ok' | 'auth' | 'quota' | 'error'> {
   try {
-    await fetchAeroDataBoxStatus({ gateway, key, flightNumber: 'AF6', date: localDateString(new Date()) }, get);
+    await fetchFlightStatus(provider, { gateway, key, flightNumber: 'AF6', date: localDateString(new Date()) }, get);
     return 'ok';
   } catch (e) {
     if (e instanceof ProviderError && (e.kind === 'auth' || e.kind === 'quota')) return e.kind;

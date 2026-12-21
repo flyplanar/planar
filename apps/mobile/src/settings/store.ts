@@ -1,4 +1,4 @@
-import type { AeroDataBoxGateway, AltitudeUnit, SpeedUnit } from '@planar/shared';
+import type { AeroDataBoxGateway, AltitudeUnit, SpeedUnit, StatusProviderId } from '@planar/shared';
 import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -23,6 +23,9 @@ interface SettingsState {
   /** Only download automatically on Wi-Fi (or another unmetered network). */
   wifiOnly: boolean;
   setWifiOnly: (on: boolean) => void;
+  /** Flight-status provider the user has a key for (each key is in the secure store). */
+  statusProvider: StatusProviderId;
+  setStatusProvider: (p: StatusProviderId) => void;
   /** Gateway of the user's AeroDataBox key (the key itself is in the secure store). */
   statusGateway: AeroDataBoxGateway;
   setStatusGateway: (g: AeroDataBoxGateway) => void;
@@ -48,6 +51,8 @@ export const useSettings = create<SettingsState>()(
       setWidgetBackgroundUpdates: (widgetBackgroundUpdates) => set({ widgetBackgroundUpdates }),
       wifiOnly: true,
       setWifiOnly: (wifiOnly) => set({ wifiOnly }),
+      statusProvider: 'aerodatabox',
+      setStatusProvider: (statusProvider) => set({ statusProvider }),
       statusGateway: 'rapidapi',
       setStatusGateway: (statusGateway) => set({ statusGateway }),
       recordRaw: false,
@@ -63,7 +68,7 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusGateway, recordRaw }) => ({
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, recordRaw }) => ({
         speedUnit,
         altitudeUnit,
         dataBaseUrl,
@@ -71,6 +76,7 @@ export const useSettings = create<SettingsState>()(
         autoPrepare,
         widgetBackgroundUpdates,
         wifiOnly,
+        statusProvider,
         statusGateway,
         recordRaw,
       }),

@@ -1,7 +1,7 @@
 import type { FlightStatusReport } from '@planar/shared';
 import { getAppDb } from './app-db';
 
-/** AeroDataBox terms: provider content may be kept 7 days at most. */
+/** Provider content is kept 7 days at most (AeroDataBox terms; the strictest of the providers). */
 export const STATUS_MAX_AGE_MS = 7 * 86_400_000;
 
 export async function getFlightStatus(flightId: string): Promise<FlightStatusReport | null> {
