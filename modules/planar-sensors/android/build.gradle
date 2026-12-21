@@ -1,0 +1,14 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'fr.metrixmedia.planarsensors'
+version = '0.1.0'
+
+android {
+  namespace 'fr.metrixmedia.planarsensors'
+  defaultConfig {
+    minSdkVersion 29
+  }
+}

@@ -7,7 +7,10 @@ import { annotatePhases, filterFixes, filterStateAfter, phaseStateAfter, toTrack
 import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { appendPoints, findOpenTrack, loadPoints } from '@/db/tracks';
+import { sampleBattery } from './battery';
 import { recordLocations } from './recorder';
+import { acquireBarometer } from './barometer';
+import { publishAndroidTrackingNotification } from './android-notification';
 import { LOCATION_TASK, updateSampling } from './sampling';
 import { pushPoints, useTracking } from './store';
 
@@ -21,8 +24,11 @@ const PRESSURE_MAX_AGE_MS = 10_000;
  * in memory is a straggler of that recording, not a headless relaunch to recover.
  */
 let stoppedHere = false;
+let recoveredBarometerRelease: (() => void) | null = null;
 export const markTrackingStopped = () => {
   stoppedHere = true;
+  recoveredBarometerRelease?.();
+  recoveredBarometerRelease = null;
 };
 
 async function recoverOpenTrack(): Promise<string | null> {
@@ -40,6 +46,7 @@ async function recoverOpenTrack(): Promise<string | null> {
     filter: filterStateAfter(points),
     phaseState: phaseStateAfter(points),
   });
+  recoveredBarometerRelease ??= await acquireBarometer();
   return open.id;
 }
 
@@ -66,7 +73,12 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
   useTracking.setState((s) => ({ filter, phaseState, rejected: s.rejected + rejected }));
   pushPoints(points);
   await appendPoints(trackId, points);
-  if (!simulated) void updateSampling(points);
+  if (!simulated) {
+    await sampleBattery(trackId).catch(() => undefined);
+    void updateSampling(points);
+    const last = points.at(-1);
+    if (last) await publishAndroidTrackingNotification(last, state.flightId).catch(() => undefined);
+  }
 }
 
 /**
