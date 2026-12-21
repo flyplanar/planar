@@ -38,14 +38,12 @@
   "submit": {
     "preprod": {
       "ios": {
-        "appName": "Planar – Suivi de vol",
-        "language": "fr-FR"
+        "ascAppId": "6850387390"
       }
     },
     "production": {
       "ios": {
-        "appName": "Planar – Suivi de vol",
-        "language": "fr-FR"
+        "ascAppId": "6850387390"
       }
     }
   }
