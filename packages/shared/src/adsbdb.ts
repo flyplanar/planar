@@ -73,15 +73,21 @@ export async function airlineIcaoCodes(code: string, get: JsonFetch, base = ADSB
   return Array.isArray(list.response) ? list.response.map((a) => a.icao).filter((c): c is string => !!c) : [];
 }
 
+/** Exact ICAO callsigns for a flight number, in the same provider order used by route lookup. */
+export async function flightIcaoCallsigns(flightNumber: string, get: JsonFetch, base = ADSBDB_BASE_URL): Promise<string[]> {
+  const parsed = parseFlightNumber(flightNumber);
+  if (!parsed) return [];
+  const codes = await airlineIcaoCodes(parsed.carrier, get, base);
+  return codes.slice(0, 4).map((icao) => `${icao}${parsed.number}`);
+}
+
 /**
  * Route of a flight number such as "AF 6", "AFR6" or "BA117": null when no airline using that
  * code has a known route for that number.
  */
 export async function lookupRoute(flightNumber: string, get: JsonFetch, base = ADSBDB_BASE_URL): Promise<FlightRoute | null> {
-  const parsed = parseFlightNumber(flightNumber);
-  if (!parsed) return null;
-  for (const icao of (await airlineIcaoCodes(parsed.carrier, get, base)).slice(0, 4)) {
-    const res = await get(`${base}/callsign/${encodeURIComponent(`${icao}${parsed.number}`)}`);
+  for (const callsign of await flightIcaoCallsigns(flightNumber, get, base)) {
+    const res = await get(`${base}/callsign/${encodeURIComponent(callsign)}`);
     if (res.status === 404 || res.status === 400) continue;
     if (res.status !== 200) throw new Error(`adsbdb HTTP ${res.status}`);
     const route = parseFlightRoute(await res.json());

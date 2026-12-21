@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lookupRoute, type JsonFetch } from './adsbdb.ts';
+import { flightIcaoCallsigns, lookupRoute, type JsonFetch } from './adsbdb.ts';
 
 const AFR6 = {
   response: {
@@ -34,6 +34,13 @@ test('lookupRoute resolves an IATA flight number through the airline ICAO codes'
   assert.equal(route?.destination.iata, 'JFK');
   assert.equal(route?.airline?.name, 'Air France');
   assert.deepEqual(calls.map((c) => c.split('/v0/')[1]), ['airline/AF', 'callsign/AFN6', 'callsign/AFR6']);
+});
+
+test('flightIcaoCallsigns resolves the same exact candidates as route lookup', async () => {
+  const { get, calls } = fake({});
+  assert.deepEqual(await flightIcaoCallsigns('AF 006', get), ['AFN6', 'AFR6']);
+  assert.deepEqual(calls.map((url) => url.split('/v0/')[1]), ['airline/AF']);
+  assert.deepEqual(await flightIcaoCallsigns('not a flight', get), []);
 });
 
 test('lookupRoute accepts ICAO callsigns directly and returns null when unknown', async () => {
