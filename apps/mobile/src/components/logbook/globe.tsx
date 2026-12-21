@@ -424,6 +424,9 @@ export function Globe({
       panActive.value = true;
       cancelAnimation(rotationLon);
       cancelAnimation(rotationLat);
+      // A turn to the centre started during the touch is cancelled here, without its completion.
+      lonMoving.value = false;
+      latMoving.value = false;
     },
     onUpdate: (event) => {
       const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * GLOBE_RADIUS_RATIO);
@@ -471,7 +474,8 @@ export function Globe({
     enabled: onRoutePress !== undefined && hitRoutes.length > 0 && !screenReader,
     maxDistance: 10,
     onActivate: (event) => {
-      if (touchWasMoving.value) return;
+      // Also skipped when a turn to the centre started during the touch: the routes have moved.
+      if (touchWasMoving.value || lonMoving.value || latMoving.value) return;
       scheduleOnRN(openRouteAt, event.x, event.y, canvasSize.value.width, canvasSize.value.height, touchLon.value, touchLat.value);
     },
   });
