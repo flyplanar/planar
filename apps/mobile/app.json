@@ -80,7 +80,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Planar uses the camera to read the barcode of your boarding pass.",
+          "cameraPermission": "Planar uses the camera to read a boarding pass barcode.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

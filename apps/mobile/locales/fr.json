@@ -1,5 +1,8 @@
 {
   "CFBundleDisplayName": "Planar",
+  "ios": {
+    "NSCameraUsageDescription": "Planar utilise l’appareil photo pour lire le code-barres d’une carte d’embarquement."
+  },
   "NSLocationWhenInUseUsageDescription": "Planar utilise votre position pour afficher votre avion sur la carte pendant le vol, même en mode avion et écran verrouillé. Votre position ne quitte jamais votre téléphone.",
   "NSLocationAlwaysAndWhenInUseUsageDescription": "Planar ne suit votre position que pendant un vol que vous avez démarré. Votre position ne quitte jamais votre téléphone.",
   "NSMotionUsageDescription": "Planar lit le baromètre et les capteurs de mouvement pour détecter le décollage, la montée, la descente et les turbulences. Rien ne quitte votre téléphone."
