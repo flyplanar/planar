@@ -68,6 +68,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
           </LabeledContent>
           <Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.disclaimer')}</Text>
           <Button label={t('settings.creditsTitle')} onPress={() => router.push('/settings/credits')} />
+          <Button label={t('settings.privacyTitle')} onPress={() => router.push('/settings/privacy')} />
         </Section>
       </Form>
     </Host>
