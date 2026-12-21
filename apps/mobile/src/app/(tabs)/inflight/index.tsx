@@ -289,7 +289,7 @@ export default function InFlightScreen() {
   if (progress && Math.abs(progress.crossTrackM) > 50_000)
     notices.push({ key: 'offRoute', tone: 'warning', text: t('inflight.offRoute', { km: nf.format(Math.abs(progress.crossTrackM) / 1000) }) });
   if (tracking && !last && !simulating) notices.push({ key: 'window', tone: 'muted', text: t('inflight.windowTip') });
-  if (mode === 'gnss' && adsbCorrelation?.fresh) notices.push({ key: 'adsbAttribution', tone: 'muted', text: t('inflight.adsbAttribution') });
+  if (mode === 'gnss' && adsbPositionFresh) notices.push({ key: 'adsbAttribution', tone: 'muted', text: t('inflight.adsbAttribution') });
   if (!flight && !tracking) notices.push({ key: 'noFlight', tone: 'muted', text: t('inflight.noFlight') });
   if (error) notices.push({ key: 'error', tone: 'danger', text: error });
 
