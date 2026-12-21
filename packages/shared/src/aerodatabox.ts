@@ -5,6 +5,7 @@
  * content requires attribution with a link to AeroDataBox, and may be cached at most 7 days.
  */
 import type { FlightEndpoint, FlightStatus } from './model.ts';
+import type { StatusProviderId } from './status-provider.ts';
 
 export type AeroDataBoxGateway = 'rapidapi' | 'apimarket' | 'direct';
 export const AERODATABOX_GATEWAYS: readonly AeroDataBoxGateway[] = ['rapidapi', 'apimarket', 'direct'];
@@ -28,7 +29,7 @@ export interface ProviderEndpoint extends FlightEndpoint {
 }
 
 export interface FlightStatusReport {
-  provider: 'aerodatabox';
+  provider: StatusProviderId;
   number: string;
   carrierIata: string | null;
   carrierIcao: string | null;

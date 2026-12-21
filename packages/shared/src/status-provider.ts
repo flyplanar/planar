@@ -1,0 +1,33 @@
+/**
+ * Flight-status providers the user can bring a key for (J3, BYOK). One provider per flight, shown
+ * with its attribution: FlightAware forbids merging its data with another real-time source.
+ */
+export type StatusProviderId = 'aerodatabox' | 'flightaware' | 'airlabs';
+export const STATUS_PROVIDERS: readonly StatusProviderId[] = ['aerodatabox', 'flightaware', 'airlabs'];
+
+export interface StatusProviderInfo {
+  /** Display name, also the attribution text. */
+  name: string;
+  /** Link shown with the attribution. */
+  url: string;
+  /** Where to get a key. */
+  signupUrl: string;
+  /** Longest time the provider's raw content may be kept (ms). */
+  maxCacheMs: number;
+}
+
+const DAY = 24 * 3600_000;
+
+export const STATUS_PROVIDER_INFO: Record<StatusProviderId, StatusProviderInfo> = {
+  // Free-plan terms: visible link to AeroDataBox, raw cache ≤ 7 days.
+  aerodatabox: { name: 'AeroDataBox', url: 'https://aerodatabox.com', signupUrl: 'https://rapid.aerodatabox.com/pricing', maxCacheMs: 7 * DAY },
+  // AeroAPI Personal tier: personal use only, raw data ≤ 30 days; kept to 7 days like the others.
+  flightaware: {
+    name: 'FlightAware',
+    url: 'https://www.flightaware.com',
+    signupUrl: 'https://www.flightaware.com/commercial/aeroapi/',
+    maxCacheMs: 7 * DAY,
+  },
+  // No published retention terms: same 7 days.
+  airlabs: { name: 'AirLabs', url: 'https://airlabs.co', signupUrl: 'https://airlabs.co/signup?package=free', maxCacheMs: 7 * DAY },
+};
