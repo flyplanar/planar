@@ -15,6 +15,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import type { FlightRow } from '@/db/flights';
 import { saveFlightStatus } from '@/db/flight-status';
+import { getPlanarInstanceCredentials } from './instance';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
 
@@ -61,8 +62,21 @@ export function mayAutoRefresh(flightId: string, storedFetchedAt: number | null)
 export async function refreshFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
   if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
   const { statusProvider: provider, statusGateway: gateway } = useSettings.getState();
-  const key = await getStatusKey(provider);
-  if (!key) throw new NoKeyError(`no ${provider} key`);
+  return refreshFromProvider(flight, provider, gateway);
+}
+
+/** Refreshes a watched flight through its configured instance after a push notification. */
+export function refreshInstanceFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
+  return refreshFromProvider(flight, 'instance', useSettings.getState().statusGateway);
+}
+
+async function refreshFromProvider(flight: FlightRow, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<FlightStatusReport | null> {
+  if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
+  const [key, instance] = await Promise.all([
+    getStatusKey(provider),
+    provider === 'instance' ? getPlanarInstanceCredentials() : Promise.resolve(null),
+  ]);
+  if (!key || (provider === 'instance' && !instance)) throw new NoKeyError(`no ${provider} key`);
   nextAutoAttempt.set(flight.id, Date.now() + AUTO_REFRESH_MS);
   try {
     const report = await fetchFlightStatus(
@@ -74,6 +88,7 @@ export async function refreshFlightStatus(flight: FlightRow): Promise<FlightStat
         date: flight.departure_date,
         from: flight.dep_code,
         to: flight.arr_code,
+        instanceUrl: instance?.url,
       },
       get,
     );
@@ -89,7 +104,7 @@ export async function refreshFlightStatus(flight: FlightRow): Promise<FlightStat
 }
 
 /** Check a key against a well-known flight number on today's date (any answer but auth is fine). */
-export async function testStatusKey(key: string, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<'ok' | 'auth' | 'quota' | 'error'> {
+export async function testStatusKey(key: string, provider: Exclude<StatusProviderId, 'instance'>, gateway: AeroDataBoxGateway): Promise<'ok' | 'auth' | 'quota' | 'error'> {
   try {
     await fetchFlightStatus(provider, { gateway, key, flightNumber: 'AF6', date: localDateString(new Date()) }, get);
     return 'ok';

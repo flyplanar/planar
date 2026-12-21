@@ -30,6 +30,8 @@ export interface ProviderEndpoint extends FlightEndpoint {
 
 export interface FlightStatusReport {
   provider: StatusProviderId;
+  /** Attribution supplied by a self-hosted instance, when it proxies a data provider. */
+  attribution?: { name: string; url: string };
   number: string;
   carrierIata: string | null;
   carrierIcao: string | null;

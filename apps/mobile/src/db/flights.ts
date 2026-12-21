@@ -1,5 +1,6 @@
 import type { AirportRow } from './airports';
 import { getAppDb } from './app-db';
+import type { ImportedFlightLog } from '@planar/shared';
 
 export interface FlightRow {
   id: string;
@@ -20,6 +21,11 @@ export interface FlightRow {
   source: string;
   created_at: number;
   updated_at: number;
+  airline_name: string | null;
+  aircraft_type: string | null;
+  duration_min: number | null;
+  departure_at: number | null;
+  external_key: string | null;
 }
 
 export interface NewFlight {
@@ -65,6 +71,35 @@ export async function createFlight(f: NewFlight): Promise<void> {
   );
 }
 
+/** Add a historical row from a local diary file; exact duplicate imports are ignored. */
+export async function importLoggedFlight(flight: ImportedFlightLog, departure: AirportRow, arrival: AirportRow): Promise<boolean> {
+  const db = await getAppDb();
+  const codeMatch = /^([A-Z0-9]{2,3})(\d{1,5}[A-Z]?)$/i.exec(flight.flightNumber ?? '');
+  const carrier = codeMatch?.[1]?.toUpperCase() ?? null;
+  const number = codeMatch?.[2]?.toUpperCase() ?? flight.flightNumber;
+  const key = [flight.source, flight.departureDate, departure.ident, arrival.ident, flight.flightNumber ?? '', flight.seat ?? ''].join('|').toUpperCase();
+  const result = await db.runAsync(
+    `INSERT OR IGNORE INTO flights (id, carrier, number, departure_date,
+       dep_ident, dep_code, dep_name, dep_lat, dep_lon,
+       arr_ident, arr_code, arr_name, arr_lat, arr_lon, seat, source, created_at, updated_at,
+       airline_name, aircraft_type, duration_min, departure_at, external_key)
+     VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      carrier, number, flight.departureDate,
+      departure.ident, airportCode(departure), departure.name, departure.lat, departure.lon,
+      arrival.ident, airportCode(arrival), arrival.name, arrival.lat, arrival.lon,
+      flight.seat, `import:${flight.source}`, Date.now(), Date.now(), flight.airline,
+      flight.aircraftType, flight.durationMinutes, flight.departureAt, key,
+    ],
+  );
+  return result.changes > 0;
+}
+
+export async function listImportedFlights(): Promise<FlightRow[]> {
+  const db = await getAppDb();
+  return db.getAllAsync<FlightRow>("SELECT * FROM flights WHERE source LIKE 'import:%' ORDER BY departure_date, created_at");
+}
+
 /** Upcoming flights first (today included), then past ones, most recent first. */
 export async function listFlights(today: string): Promise<{ upcoming: FlightRow[]; past: FlightRow[] }> {
   const db = await getAppDb();
@@ -82,6 +117,18 @@ export async function listFlights(today: string): Promise<{ upcoming: FlightRow[
 export async function getFlight(id: string): Promise<FlightRow | null> {
   const db = await getAppDb();
   return db.getFirstAsync<FlightRow>('SELECT * FROM flights WHERE id = ?', [id]);
+}
+
+/** Finds a planned flight from the number and local departure date in a watch notification. */
+export async function findFlightByNumberDate(number: string, date: string): Promise<FlightRow | null> {
+  const db = await getAppDb();
+  const normalized = number.replace(/\s+/g, '').toUpperCase();
+  return db.getFirstAsync<FlightRow>(
+    `SELECT * FROM flights
+      WHERE upper(coalesce(carrier, '') || coalesce(number, '')) = ? AND departure_date = ?
+      ORDER BY created_at DESC LIMIT 1`,
+    [normalized, date],
+  );
 }
 
 export async function deleteFlight(id: string): Promise<void> {

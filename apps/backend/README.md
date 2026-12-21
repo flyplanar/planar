@@ -48,6 +48,12 @@ Node ne charge pas automatiquement le fichier `.env` dans ce mode : exportez les
 
 Le service compare les jetons d’instance avec une comparaison à temps constant. Il ne journalise ni les jetons ni les clés fournisseur. Le volume SQLite contient les jetons Expo des surveillances : protégez-le ainsi que ses sauvegardes. `/health` et `/openapi.json` sont publics ; les routes `/v1` exigent `Authorization: Bearer <PLANAR_INSTANCE_TOKEN>`. Le contrôle de débit est en mémoire et s’applique par jeton d’instance : comme tous les utilisateurs partagent ce jeton, c’est une limite globale de l’instance.
 
+## Connexion de l’application
+
+Dans Planar, ouvre **Réglages → Statut des vols**, sélectionne **Mon instance Planar**, puis saisis l’adresse HTTPS du reverse proxy et le même `PLANAR_INSTANCE_TOKEN` que sur le serveur. Le bouton de vérification appelle d’abord `/health`, puis une requête authentifiée de statut. L’adresse et le jeton sont conservés dans le stockage sécurisé du téléphone.
+
+Après l’ajout d’un vol avec un numéro, l’application demande l’autorisation de notifications, récupère un jeton Expo associé au `projectId` présent dans `app.json`, puis crée une surveillance sur l’instance. Les données de vol et le jeton Expo sont donc transmis au serveur choisi. Pour supprimer une surveillance après l’effacement d’un vol, l’application appelle `DELETE /v1/watches/{id}` quand elle peut joindre la même instance ; en cas d’absence de réseau ou de changement du jeton, la surveillance distante expire automatiquement après l’arrivée. Les notifications à distance demandent un build de développement avec les identifiants de notifications configurés.
+
 ## API
 
 La spécification OpenAPI est disponible à `GET /openapi.json`.

@@ -14,6 +14,7 @@ import { syncNextFlightWidget } from '@/widgets/sync';
 import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { findRoute } from '@/providers/route-lookup';
+import { watchFlightOnInstance } from '@/providers/instance';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -44,7 +45,7 @@ function Field({
 }
 
 export default function AddFlightScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const [number, setNumber] = useState('');
   const [date, setDate] = useState(localDateString(new Date()));
@@ -173,7 +174,16 @@ export default function AddFlightScreen() {
       router.dismiss();
       router.push({ pathname: '/flight/[id]', params: { id } });
       void requestReminderPermission().then((ok) => (ok ? syncReminders() : syncNextFlightWidget()));
-      void getFlight(id).then((f) => (f ? autoPrepare(f) : undefined));
+      void getFlight(id).then(async (flight) => {
+        if (!flight) return;
+        void autoPrepare(flight);
+        try {
+          const result = await watchFlightOnInstance(flight, i18n.language.toLowerCase().startsWith('fr') ? 'fr' : 'en');
+          if (result === 'permission-denied') Alert.alert(t('flights.instanceWatchPermission'));
+        } catch {
+          Alert.alert(t('flights.instanceWatchError'));
+        }
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -200,6 +210,7 @@ export default function AddFlightScreen() {
         </View>
         <Field
           label={t('flights.flightNumber')}
+          testID="flight-number-input"
           value={number}
           onChangeText={(v) => {
             setNumber(v);
@@ -223,11 +234,12 @@ export default function AddFlightScreen() {
             ) : null}
           </View>
         ) : null}
-        <AirportPicker label={t('flights.departure')} value={departure} onChange={setDeparture} />
-        <AirportPicker label={t('flights.arrival')} value={arrival} onChange={setArrival} />
+        <AirportPicker testID="flight-departure-airport" label={t('flights.departure')} value={departure} onChange={setDeparture} />
+        <AirportPicker testID="flight-arrival-airport" label={t('flights.arrival')} value={arrival} onChange={setArrival} />
         {sameAirport ? <AppText style={{ color: colors.danger }}>{sameAirport}</AppText> : null}
         <Field
           label={t('flights.date')}
+          testID="flight-date-input"
           value={date}
           onChangeText={setDate}
           placeholder={t('flights.datePlaceholder')}
@@ -236,6 +248,7 @@ export default function AddFlightScreen() {
         />
         <Field
           label={t('flights.seat')}
+          testID="flight-seat-input"
           value={seat}
           onChangeText={setSeat}
           placeholder={t('flights.seatPlaceholder')}
@@ -243,7 +256,7 @@ export default function AddFlightScreen() {
           autoCorrect={false}
         />
         {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
-        <PrimaryButton label={t('flights.save')} disabled={!canSave} onPress={() => void save()} />
+        <PrimaryButton testID="save-flight" label={t('flights.save')} disabled={!canSave} onPress={() => void save()} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

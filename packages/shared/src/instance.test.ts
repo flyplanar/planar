@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ProviderError } from './aerodatabox.ts';
+import { fetchPlanarInstanceStatus, normalisePlanarInstanceUrl } from './instance.ts';
+import type { StatusFetch } from './aerodatabox.ts';
+
+const report = {
+  provider: 'aerodatabox',
+  number: 'AF6',
+  carrierIata: 'AF',
+  carrierIcao: 'AFR',
+  airline: 'Air France',
+  status: 'scheduled',
+  rawStatus: 'Expected',
+  departure: { airportCode: 'CDG', gateTime: { scheduled: null, estimated: null, actual: null }, terminal: null, gate: null, baggageBelt: null },
+  arrival: { airportCode: 'JFK', gateTime: { scheduled: null, estimated: null, actual: null }, terminal: null, gate: null, baggageBelt: null },
+  aircraft: null,
+  delayMinutes: 0,
+  arrivalDelayMinutes: null,
+  mayBeCancelled: false,
+  updatedAt: '2026-12-21T00:00:00Z',
+  fetchedAt: 1,
+};
+
+function response(status: number, body: unknown) {
+  return { status, json: async () => body };
+}
+
+test('instance URLs require HTTPS and discard trailing slashes', () => {
+  assert.equal(normalisePlanarInstanceUrl(' https://flight.example/planar/// '), 'https://flight.example/planar');
+  assert.throws(() => normalisePlanarInstanceUrl('http://flight.example'), ProviderError);
+  assert.throws(() => normalisePlanarInstanceUrl('https://user:pass@flight.example'), ProviderError);
+});
+
+test('instance status sends a bearer token and keeps backend attribution', async () => {
+  let requestUrl = '';
+  let auth = '';
+  const get: StatusFetch = async (url, init) => {
+    requestUrl = url;
+    auth = init.headers.Authorization ?? '';
+    return response(200, { report, attribution: { name: 'AeroDataBox', url: 'https://aerodatabox.com' } });
+  };
+  const result = await fetchPlanarInstanceStatus(
+    { instanceUrl: 'https://flight.example/', key: 'secret-token', flightNumber: 'af 6', date: '2026-12-21', from: 'cdg', to: 'jfk' },
+    get,
+  );
+  assert.equal(requestUrl, 'https://flight.example/v1/flights/AF6/2026-12-21?from=CDG&to=JFK');
+  assert.equal(auth, 'Bearer secret-token');
+  assert.equal(result?.provider, 'instance');
+  assert.deepEqual(result?.attribution, { name: 'AeroDataBox', url: 'https://aerodatabox.com' });
+});
+
+test('instance status maps not found, authentication, rate limiting, and invalid reports', async () => {
+  const query = { instanceUrl: 'https://flight.example', key: 'token', flightNumber: 'AF6', date: '2026-12-21', from: 'CDG', to: 'JFK' };
+  const notFound = await fetchPlanarInstanceStatus(query, async () => response(404, {}));
+  assert.equal(notFound, null);
+  await assert.rejects(() => fetchPlanarInstanceStatus(query, async () => response(401, {})), (error: unknown) => error instanceof ProviderError && error.kind === 'auth');
+  await assert.rejects(() => fetchPlanarInstanceStatus(query, async () => response(429, {})), (error: unknown) => error instanceof ProviderError && error.kind === 'quota');
+  await assert.rejects(() => fetchPlanarInstanceStatus(query, async () => response(200, { report, attribution: { name: 'AeroDataBox', url: 'http://insecure.example' } })), (error: unknown) => error instanceof ProviderError && error.kind === 'format');
+});
