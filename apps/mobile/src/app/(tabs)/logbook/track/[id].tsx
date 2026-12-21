@@ -1,9 +1,9 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { convertAltitude, convertSpeed, formatDuration, unwrapLongitudes, type TrackPoint } from '@planar/shared';
+import { convertAltitude, convertSpeed, distanceM, formatDuration, unwrapLongitudes, type LatLon, type TrackPoint } from '@planar/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { formatKm, formatMegabytes } from '@/components/format';
 import {
   LogbookActionRow,
@@ -17,6 +17,7 @@ import {
 import { LogbookStatGrid, LogbookStatTile } from '@/components/kit/logbook-stats';
 import { logbookIcons } from '@/components/kit/logbook-symbol';
 import { AppText } from '@/components/ui';
+import { getAirportByCode, getAirportByIata, type AirportRow } from '@/db/airports';
 import { deleteTrack, getLoggedTrack, loadBatterySamples, loadPoints, type LoggedTrack } from '@/db/tracks';
 import { shareTrack } from '@/logbook/export';
 import { summaryOf } from '@/logbook/summaries';
@@ -29,9 +30,16 @@ import { useTheme } from '@/theme/use-theme';
 import {
   batteryDrainPerHour,
   countriesAlongPath,
+  countryAt,
+  DESNZ_2026_URL,
+  estimateFlightEmissions,
+  flightSolarExposure,
   NATURAL_EARTH_COUNTRIES,
+  NOAA_SOLAR_URL,
   simplifyPath,
   timeZonesAlongPath,
+  type FlightEmissions,
+  type FlightSolarExposure,
   type TrackSummary,
 } from '@planar/stats';
 import { useTabBarClearance } from '@/components/tab-clearance';
@@ -43,6 +51,9 @@ interface TrackDetail {
   track: LoggedTrack;
   points: TrackPoint[];
   stats: TrackSummary;
+  /** Null for simulated tracks and when no distance is known. */
+  emissions: FlightEmissions | null;
+  solar: FlightSolarExposure;
   batteryDrain: number | null;
   /** ISO 3166-1 alpha-2 codes crossed, in route order. */
   countries: string[];
@@ -64,6 +75,32 @@ function countryName(code: string, language: string): string {
   return COUNTRY_NAMES[code] ?? code;
 }
 
+/** An end of the flight: stored coordinates first, else the bundled airport database. */
+function endpoint(lat: number | null, lon: number | null, airport: AirportRow | null): { point: LatLon | null; country: string | null } {
+  const point = lat !== null && lon !== null ? { lat, lon } : airport ? { lat: airport.lat, lon: airport.lon } : null;
+  // The airport's own country is exact; the 1:110m country shapes miss small islands (Jersey, Malé…).
+  const country = airport?.country ?? (point ? (countryAt(point, NATURAL_EARTH_COUNTRIES)?.code ?? null) : null);
+  return { point, country };
+}
+
+/** Flight codes are IATA when they have three letters: look those up by IATA so a same-named small-field ident cannot win. */
+const airportOrNull = (code: string | null): Promise<AirportRow | null> =>
+  code ? (/^[A-Za-z]{3}$/.test(code.trim()) ? getAirportByIata(code) : getAirportByCode(code)).catch(() => null) : Promise.resolve(null);
+
+function trackEmissions(track: LoggedTrack, stats: TrackSummary, depAirport: AirportRow | null, arrAirport: AirportRow | null): FlightEmissions | null {
+  if (track.simulated) return null;
+  const dep = endpoint(track.dep_lat, track.dep_lon, depAirport);
+  const arr = endpoint(track.arr_lat, track.arr_lon, arrAirport);
+  const greatCircle = dep.point && arr.point ? distanceM(dep.point, arr.point) : 0;
+  const emissions = estimateFlightEmissions({
+    distanceM: greatCircle > 0 ? greatCircle : stats.distanceM,
+    distanceBasis: greatCircle > 0 ? 'great-circle' : 'recorded-track',
+    departureCountry: dep.country,
+    arrivalCountry: arr.country,
+  });
+  return emissions.distanceKm > 0 ? emissions : null;
+}
+
 export default function TrackScreen() {
   const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
@@ -79,13 +116,22 @@ export default function TrackScreen() {
     void (async () => {
       const track = await getLoggedTrack(id);
       if (!track) return setData(null);
-      const [points, stats, batterySamples] = await Promise.all([loadPoints(id), summaryOf(track), loadBatterySamples(id)]);
+      const [points, stats, batterySamples, depAirport, arrAirport] = await Promise.all([
+        loadPoints(id),
+        summaryOf(track),
+        loadBatterySamples(id),
+        airportOrNull(track.dep_code),
+        airportOrNull(track.arr_code),
+      ]);
       // Offline bundled lookups on a lightly simplified path: fast, and the same path the logbook uses.
       const route = simplifyPath(points, 0.1);
       setData({
         track,
         points,
         stats,
+        emissions: trackEmissions(track, stats, depAirport, arrAirport),
+        // Thins the track to about one point a minute itself, so this stays cheap on long flights.
+        solar: flightSolarExposure(points),
         batteryDrain: batteryDrainPerHour(batterySamples),
         countries: countriesAlongPath(route, NATURAL_EARTH_COUNTRIES),
         timeZones: timeZonesAlongPath(route),
@@ -107,7 +153,7 @@ export default function TrackScreen() {
       </View>
     );
   }
-  const { track, stats, batteryDrain, timeZones } = data;
+  const { track, stats, emissions, solar, batteryDrain, timeZones } = data;
   const countries = data.countries.map((code) => ({ code, name: countryName(code, i18n.language) }));
   // The flight's route colour, as on the globe and in the list; grey for simulations.
   const lineColor = track.simulated
@@ -116,6 +162,29 @@ export default function TrackScreen() {
       ? routeColor(track.dep_code, track.arr_code)
       : colors.accent;
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
+  const nfFactor = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 5, maximumFractionDigits: 5 });
+  const nfRatio = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const timeFmt = new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+  const emissionsFooter = emissions
+    ? [
+        emissions.distanceBasis === 'great-circle'
+          ? t('logbook.emissionsHowGreatCircle', { distance: nf.format(emissions.distanceKm), uplift: emissions.includesUpliftPct })
+          : t('logbook.emissionsHowTrack', {
+              recorded: nf.format(emissions.inputDistanceKm),
+              distance: nf.format(emissions.distanceKm),
+              uplift: emissions.includesUpliftPct,
+            }),
+        t('logbook.emissionsFactors', {
+          category: t(`logbook.emissionsCategory.${emissions.category}`),
+          factor: nfFactor.format(emissions.factorWithoutRf),
+          factorRf: nfFactor.format(emissions.factorWithRf),
+        }),
+        t('logbook.emissionsSource'),
+      ].join(' ')
+    : '';
+  const solarFooter = [solar.events.length ? null : t('logbook.solarNoEvents'), t('logbook.solarHow'), t('logbook.solarSource')]
+    .filter(Boolean)
+    .join(' ');
   const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
   const exportFormats = [
     { format: 'gpx' as const, label: t('logbook.exportGpx'), accessibleFormat: 'GPX' },
@@ -134,6 +203,7 @@ export default function TrackScreen() {
             .then(() => router.back()),
       },
     ]);
+  const openSource = (url: string) => void Linking.openURL(url).catch(() => Alert.alert(t('credits.linkError')));
   const fail = (e: unknown) => Alert.alert(t('logbook.rawError'), e instanceof Error ? e.message : String(e));
   const replay = (speedup: number) =>
     void startReplay(track.id, track.flight_id, speedup).then((result) => {
@@ -220,6 +290,51 @@ export default function TrackScreen() {
           />
         </LogbookGroup>
         <LogbookSectionFooter>{t('logbook.dilationHow')}</LogbookSectionFooter>
+
+        {emissions ? (
+          <>
+            <LogbookSectionHeader title={t('logbook.emissionsTitle')} />
+            <LogbookGroup>
+              <LogbookValueRow
+                icon={logbookIcons.co2}
+                tint={brand.meadow[1]}
+                title={t('logbook.emissionsDirect')}
+                value={t('logbook.emissionsValue', { value: nf.format(emissions.co2eKg) })}
+              />
+              <LogbookValueRow
+                icon={logbookIcons.radiativeForcing}
+                tint={brand.lagoon[1]}
+                title={t('logbook.emissionsWithRf')}
+                detail={t('logbook.emissionsWithRfDetail', { ratio: nfRatio.format(emissions.rfRatio) })}
+                value={t('logbook.emissionsValue', { value: nf.format(emissions.co2eWithRfKg) })}
+              />
+              <LogbookActionRow icon={logbookIcons.source} title={t('logbook.emissionsOpenSource')} onPress={() => openSource(DESNZ_2026_URL)} />
+            </LogbookGroup>
+            <LogbookSectionFooter>{emissionsFooter}</LogbookSectionFooter>
+          </>
+        ) : null}
+
+        {solar.totalS > 0 ? (
+          <>
+            <LogbookSectionHeader title={t('logbook.solarTitle')} />
+            <LogbookGroup>
+              <LogbookValueRow icon={logbookIcons.daylight} tint={brand.sunset[0]} title={t('logbook.solarDay')} value={formatDuration(solar.dayS / 60)} />
+              <LogbookValueRow icon={logbookIcons.twilight} tint={brand.dusk[1]} title={t('logbook.solarTwilight')} value={formatDuration(solar.twilightS / 60)} />
+              <LogbookValueRow icon={logbookIcons.night} tint={brand.night[1]} title={t('logbook.solarNight')} value={formatDuration(solar.nightS / 60)} />
+              {solar.events.map((event) => (
+                <LogbookValueRow
+                  key={`${event.kind}-${event.t}`}
+                  icon={event.kind === 'sunrise' ? logbookIcons.sunrise : logbookIcons.sunset}
+                  tint={event.kind === 'sunrise' ? brand.sunset[0] : brand.dusk[0]}
+                  title={t(event.kind === 'sunrise' ? 'logbook.solarSunrise' : 'logbook.solarSunset')}
+                  value={timeFmt.format(event.t)}
+                />
+              ))}
+              <LogbookActionRow icon={logbookIcons.source} title={t('logbook.solarOpenSource')} onPress={() => openSource(NOAA_SOLAR_URL)} />
+            </LogbookGroup>
+            <LogbookSectionFooter>{solarFooter}</LogbookSectionFooter>
+          </>
+        ) : null}
 
         <LogbookSectionHeader title={t('logbook.countriesTitle')} />
         {countries.length ? (
