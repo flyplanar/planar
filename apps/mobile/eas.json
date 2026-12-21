@@ -18,10 +18,26 @@
     },
     "production": {
       "extends": "base",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "ios": {
+        "image": "latest"
+      }
+    },
+    "preprod": {
+      "extends": "base",
+      "distribution": "store",
+      "autoIncrement": true,
+      "ios": {
+        "image": "latest"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "preprod": {
+      "ios": {}
+    },
+    "production": {
+      "ios": {}
+    }
   }
 }
