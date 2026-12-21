@@ -1,23 +1,36 @@
 import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
 import { circleRing, deadReckon, estimateArrival, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
 import type { RoutePoi } from '@planar/flight-engine';
-import { ADSB_CORRELATION_MAX_AGE_SECONDS, correlateGpsAdsbPosition, convertAltitude, convertSpeed, localDateString, unwrapLongitudes } from '@planar/shared';
-import { useFocusEffect } from 'expo-router';
+import {
+  ADSB_CORRELATION_MAX_AGE_SECONDS,
+  correlateGpsAdsbPosition,
+  convertAltitude,
+  convertSpeed,
+  departureInstantOf,
+  flightPhase,
+  localDateString,
+  unwrapLongitudes,
+  type FlightStatusReport,
+} from '@planar/shared';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { countdownLabel, flightNumber } from '@/components/flights/flight-meta';
 import { formatKm } from '@/components/format';
 import { InflightGlyph } from '@/components/inflight/glyph';
 import { MapButton } from '@/components/inflight/map-chrome';
 import { OverflightList } from '@/components/inflight/overflight-list';
+import { InflightStandby } from '@/components/inflight/standby';
 import { StatusPanel, type PanelNotice, type PanelStatusTone, type PanelValue } from '@/components/inflight/status-panel';
 import { ViewSwitch } from '@/components/inflight/view-switch';
 import { PFD } from '@/components/pfd/instruments';
 import { PfdView, type PfdData } from '@/components/pfd/pfd-view';
 import { AppText } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
-import { getFlight, nextFlight, type FlightRow } from '@/db/flights';
+import { getFlightStatus } from '@/db/flight-status';
+import { getFlight, listFlights, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { poisToGeoJSON } from '@/map/pois';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
@@ -52,19 +65,45 @@ function useRunways(): GeoJSON.FeatureCollection {
   return data;
 }
 
-/** The flight shown here: the one being tracked, else the next upcoming flight. */
-function useFollowedFlight(): { flight: FlightRow | null; packs: { world: string | null; corridor: string | null } } {
+/** Next flight that is not over yet (same rule as the Flights tab), with its stored status. */
+async function nextOpenFlight(): Promise<{ flight: FlightRow; report: FlightStatusReport | null } | null> {
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const { upcoming } = await listFlights(localDateString(yesterday));
+  const withReports = await Promise.all(
+    upcoming.map(async (flight) => ({ flight, report: await getFlightStatus(flight.id).catch(() => null) })),
+  );
+  const open = withReports
+    .filter(({ flight, report }) => flightPhase(flight, report, now) !== 'over')
+    .sort(
+      (a, b) =>
+        a.flight.departure_date.localeCompare(b.flight.departure_date) ||
+        (departureInstantOf(a.flight, a.report) ?? Number.MAX_SAFE_INTEGER) - (departureInstantOf(b.flight, b.report) ?? Number.MAX_SAFE_INTEGER),
+    );
+  return open[0] ?? null;
+}
+
+/** The flight shown here: the one being tracked, else the next flight that is not over. */
+function useFollowedFlight(): {
+  flight: FlightRow | null;
+  report: FlightStatusReport | null;
+  packs: { world: string | null; corridor: string | null };
+} {
   const trackedId = useTracking((s) => s.flightId);
   const [flight, setFlight] = useState<FlightRow | null>(null);
+  const [report, setReport] = useState<FlightStatusReport | null>(null);
   const [packs, setPacks] = useState<{ world: string | null; corridor: string | null }>({ world: null, corridor: null });
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       void (async () => {
-        const f = trackedId ? await getFlight(trackedId) : await nextFlight(localDateString(new Date()));
+        const next = trackedId ? null : await nextOpenFlight();
+        const f = trackedId ? await getFlight(trackedId) : next?.flight ?? null;
         if (!active) return;
         setFlight(f);
+        setReport(next?.report ?? null);
         const status = f ? await flightPackStatus(f.id) : null;
         if (!active) return;
         setPacks({
@@ -77,7 +116,7 @@ function useFollowedFlight(): { flight: FlightRow | null; packs: { world: string
       };
     }, [trackedId]),
   );
-  return { flight, packs };
+  return { flight, report, packs };
 }
 
 export default function InFlightScreen() {
@@ -85,7 +124,7 @@ export default function InFlightScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { flight, packs } = useFollowedFlight();
+  const { flight, report, packs } = useFollowedFlight();
   const prepare = usePrepareState(flight?.id ?? '');
   const [loadedPois, setLoadedPois] = useState<{ flightId: string; features: RoutePoi[] } | null>(null);
   useEffect(() => {
@@ -301,6 +340,36 @@ export default function InFlightScreen() {
       : last
         ? t('inflight.gnss')
         : t('inflight.noFix');
+
+  if (status === 'idle' && !error) {
+    const simulate = __DEV__ && flight
+      ? [{ label: t('inflight.simulateShort'), systemImage: 'play.circle', fallback: '▶', testID: 'start-flight-simulation', onPress: () => void startSimulation(flight) }]
+      : [];
+    return flight ? (
+      <InflightStandby
+        title={t('inflight.standby.nextTitle', { flight: flightNumber(flight) ?? `${flight.dep_code} → ${flight.arr_code}` })}
+        description={[
+          `${flight.dep_code} → ${flight.arr_code} · ${countdownLabel(flight, report, new Date(now), t)}`,
+          packs.corridor ? t('inflight.standby.mapsReady') : t('inflight.standby.mapsMissing'),
+          t('inflight.standby.startHint'),
+        ].join('\n\n')}
+        systemImage="airplane.departure"
+        primary={{ label: t('inflight.start'), systemImage: 'location.fill', fallback: '◎', testID: 'toggle-flight-tracking', onPress: () => void startTracking(flight.id) }}
+        secondary={[
+          { label: t('inflight.standby.openFlight'), systemImage: 'info.circle', fallback: 'i', onPress: () => router.push({ pathname: '/flight/[id]', params: { id: flight.id } }) },
+          ...simulate,
+        ]}
+      />
+    ) : (
+      <InflightStandby
+        title={t('inflight.standby.emptyTitle')}
+        description={t('inflight.standby.emptyBody')}
+        systemImage="airplane"
+        primary={{ label: t('flights.add'), systemImage: 'plus', fallback: '+', testID: 'flight-add', onPress: () => router.push('/add') }}
+        secondary={[{ label: t('inflight.standby.trackWithout'), systemImage: 'location', fallback: '◎', testID: 'toggle-flight-tracking', onPress: () => void startTracking(null) }]}
+      />
+    );
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: view === 'pfd' ? PFD.bg : colors.background }]}>
