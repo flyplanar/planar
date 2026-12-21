@@ -33,6 +33,10 @@ yarn-error.*
 # local env files
 .env*.local
 
+# self-hosted backend secrets and local SQLite data
+/apps/backend/.env
+/apps/backend/data/
+
 # typescript
 *.tsbuildinfo
 
