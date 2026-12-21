@@ -55,3 +55,38 @@ test('rejects CSV without track columns or timestamped points', () => {
   assert.throws(() => parseCsvTrack('time,latitude,longitude\nnot-a-date,49,2\n'), /no timestamped points/);
   assert.throws(() => parseCsvTrack('time,latitude,longitude\n"broken,49,2\n'), /unterminated quoted field/);
 });
+
+test('converts mph and ft/min, ignores speed columns with unknown units', () => {
+  const csv = `time,latitude,longitude,ground speed mph,vertical speed ft/min\n2026-12-20T10:00:00Z,49,2,100,1000\n`;
+  const point0 = parseCsvTrack(csv).points[0]!;
+  assert.ok(Math.abs(point0.groundSpeedMps! - 44.704) < 1e-9, String(point0.groundSpeedMps));
+  assert.ok(Math.abs(point0.verticalSpeedMps! - 5.08) < 1e-9, String(point0.verticalSpeedMps));
+
+  const fpm = parseCsvTrack(`time,lat,lon,speed kt,vertical speed fpm\n2026-12-20T10:00:00Z,49,2,100,-500\n`).points[0]!;
+  assert.ok(Math.abs(fpm.groundSpeedMps! - 51.4444) < 1e-9);
+  assert.ok(Math.abs(fpm.verticalSpeedMps! + 2.54) < 1e-9);
+
+  // Bare "vertical speed" keeps Planar's m/s; km/h still converts.
+  const metric = parseCsvTrack(`time,lat,lon,speed (km/h),vertical speed\n2026-12-20T10:00:00Z,49,2,360,3\n`).points[0]!;
+  assert.ok(Math.abs(metric.groundSpeedMps! - 100) < 1e-9);
+  assert.equal(metric.verticalSpeedMps, 3);
+
+  const unknown = parseCsvTrack(`time,lat,lon,ground speed furlongs,vertical speed in s\n2026-12-20T10:00:00Z,49,2,100,3\n`).points[0]!;
+  assert.equal(unknown.groundSpeedMps, null);
+  assert.equal(unknown.verticalSpeedMps, null);
+  // fpm is not a ground speed.
+  assert.equal(parseCsvTrack(`time,lat,lon,speed fpm\n2026-12-20T10:00:00Z,49,2,100\n`).points[0]!.groundSpeedMps, null);
+});
+
+test('reads offset-less ISO timestamps as UTC unless the header says local', () => {
+  const expected = Date.UTC(2026, 11, 20, 10, 0, 5);
+  const utcHeader = parseCsvTrack(`Time (UTC),Latitude,Longitude\n2026-12-20T10:00:05,49,2\n`);
+  assert.equal(utcHeader.points[0]!.t, expected);
+  // Default for track logs, with a space separator and fractional seconds too.
+  const bare = parseCsvTrack(`time,lat,lon\n2026-12-20 10:00:05.250,49,2\n`);
+  assert.equal(bare.points[0]!.t, expected + 250);
+  // Explicit offsets are still honoured.
+  assert.equal(parseCsvTrack(`time,lat,lon\n2026-12-20T11:00:05+01:00,49,2\n`).points[0]!.t, expected);
+  const local = parseCsvTrack(`Time (local),lat,lon\n2026-12-20T10:00:05,49,2\n`);
+  assert.equal(local.points[0]!.t, new Date(2026, 11, 20, 10, 0, 5).getTime());
+});

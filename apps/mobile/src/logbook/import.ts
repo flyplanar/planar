@@ -12,7 +12,24 @@ export type TrackImportResult = { kind: 'ok'; trackId: string; points: number } 
 
 export async function importTrack(): Promise<TrackImportResult> {
   const picked = await File.pickFileAsync({
-    mimeTypes: ['application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/vnd.google-earth.kml', 'text/csv', 'application/csv', 'application/vnd.ms-excel', 'application/xml', 'text/xml', 'application/octet-stream'],
+    // Broad on purpose: Android file providers label CSV exports inconsistently
+    // (text/comma-separated-values, text/plain...) and would grey them out otherwise. The format
+    // is sniffed from the content below, so a loose filter costs nothing.
+    mimeTypes: [
+      'application/gpx+xml',
+      'application/vnd.google-earth.kml+xml',
+      'application/vnd.google-earth.kml',
+      'text/csv',
+      'text/comma-separated-values',
+      'text/x-csv',
+      'application/csv',
+      'application/x-csv',
+      'application/vnd.ms-excel',
+      'text/plain',
+      'application/xml',
+      'text/xml',
+      'application/octet-stream',
+    ],
   });
   if (picked.canceled || !picked.result) return { kind: 'canceled' };
   try {

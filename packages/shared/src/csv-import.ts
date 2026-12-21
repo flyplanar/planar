@@ -89,7 +89,16 @@ function numberCell(value: string | undefined, delimiter: Delimiter): number | n
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function timestampCell(value: string | undefined, delimiter: Delimiter): number | null {
+/** ISO-like date-time without `Z` or a numeric offset, with `T` or a space between the parts. */
+const ISO_WITHOUT_OFFSET = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+
+/**
+ * `localTime` comes from the header: offset-less ISO values are read in device time only when
+ * the column says so ("Time (local)"). Otherwise they are taken as UTC, explicitly so under a
+ * "Time (UTC)"/"Zulu" header and by default too, because aviation track logs record UTC and
+ * the device that imports a file is often not in the time zone where it was recorded.
+ */
+function timestampCell(value: string | undefined, delimiter: Delimiter, localTime: boolean): number | null {
   const text = value?.trim();
   if (!text) return null;
   const numeric = numberCell(text, delimiter);
@@ -97,9 +106,32 @@ function timestampCell(value: string | undefined, delimiter: Delimiter): number 
     const milliseconds = numeric >= 1e12 ? numeric : numeric * 1000;
     return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds : null;
   }
-  const date = Date.parse(text);
+  const iso = ISO_WITHOUT_OFFSET.exec(text);
+  // Rebuilt with an explicit `T` (and `Z` for UTC): a space separator is not ECMAScript's ISO
+  // format, so engines disagree on it (Hermes may reject what V8 reads as local time).
+  const date = Date.parse(iso ? `${iso[1]}T${iso[2]}${localTime ? '' : 'Z'}` : text);
   return Number.isFinite(date) ? date : null;
 }
+
+type SpeedUnit = 'mps' | 'kmh' | 'knots' | 'mph' | 'fpm';
+
+/**
+ * Unit named after `base` in a normalized header ("ground speed mph" → "mph"), `bare` when
+ * nothing follows, or null for a suffix we do not understand: such a column is ignored rather
+ * than stored as if it were SI.
+ */
+function speedUnit(header: string, base: RegExp, bare: SpeedUnit): SpeedUnit | null {
+  const suffix = header.replace(base, '').trim();
+  if (!suffix) return bare;
+  if (/^(?:mps|m s|ms)$/.test(suffix)) return 'mps';
+  if (/^(?:km h|kmh|kph)$/.test(suffix)) return 'kmh';
+  if (/^(?:kts?|knots?)$/.test(suffix)) return 'knots';
+  if (suffix === 'mph') return 'mph';
+  if (/^(?:fpm|ft min|feet min|feet per minute)$/.test(suffix)) return 'fpm';
+  return null;
+}
+
+const SPEED_TO_MPS: Record<SpeedUnit, number> = { mps: 1, kmh: 1 / 3.6, knots: 0.514444, mph: 0.44704, fpm: 0.00508 };
 
 const get = (row: readonly string[], index: number) => (index < 0 ? undefined : row[index]);
 
@@ -132,26 +164,29 @@ export function parseCsvTrack(csv: string): ImportedTrack {
   const pressure = column(headers, ['pressure hpa', 'pressure']);
   const accuracy = column(headers, ['h accuracy m', 'horizontal error', 'horizontal accuracy']);
   const altitudeHeader = altitude < 0 ? '' : headers[altitude]!;
-  const speedHeader = speed < 0 ? '' : headers[speed]!;
   const altitudeFeet = /\b(?:ft|feet|foot)\b/.test(altitudeHeader) || altitudeHeader === 'altitude';
-  const speedKnots = /\b(?:kts?|knots?)\b/.test(speedHeader) || speedHeader === 'speed' || speedHeader === 'ground speed' || speedHeader === 'groundspeed';
-  const speedKmh = /km h|kmh/.test(speedHeader);
+  // A bare "Speed" is knots (ForeFlight and most aviation logs); a bare "Vertical speed" is m/s,
+  // as in Planar's own export.
+  const speedUnitFound = speed < 0 ? null : speedUnit(headers[speed]!, /^(?:ground speed|groundspeed|speed)\b/, 'knots');
+  const verticalUnitFound = verticalSpeed < 0 ? null : speedUnit(headers[verticalSpeed]!, /^vertical speed\b/, 'mps');
+  // fpm is a vertical unit only; on a ground speed column it is as unknown as any other suffix.
+  const speedFactor = speedUnitFound === null || speedUnitFound === 'fpm' ? null : SPEED_TO_MPS[speedUnitFound];
+  const verticalFactor = verticalUnitFound === null ? null : SPEED_TO_MPS[verticalUnitFound];
+  const localTime = /\blocal\b/.test(headers[columns.time]!);
   const raw: TrackPoint[] = [];
 
   for (const row of rows.slice(headerIndex + 1)) {
     if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new CsvTrackError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
-    const t = timestampCell(get(row, columns.time), delimiter);
+    const t = timestampCell(get(row, columns.time), delimiter, localTime);
     const lat = numberCell(get(row, columns.lat), delimiter);
     const lon = numberCell(get(row, columns.lon), delimiter);
     if (t === null || lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
 
     let altGnssM = numberCell(get(row, altitude), delimiter);
     if (altGnssM !== null && altitudeFeet) altGnssM *= 0.3048;
-    let groundSpeedMps = numberCell(get(row, speed), delimiter);
-    if (groundSpeedMps !== null) {
-      if (speedKnots) groundSpeedMps *= 0.514444;
-      else if (speedKmh) groundSpeedMps /= 3.6;
-    }
+    const rawSpeed = speedFactor === null ? null : numberCell(get(row, speed), delimiter);
+    const groundSpeedMps = rawSpeed === null ? null : rawSpeed * speedFactor!;
+    const rawVertical = verticalFactor === null ? null : numberCell(get(row, verticalSpeed), delimiter);
     const trackDeg = numberCell(get(row, track), delimiter);
     raw.push({
       t,
@@ -160,7 +195,7 @@ export function parseCsvTrack(csv: string): ImportedTrack {
       altGnssM,
       groundSpeedMps: groundSpeedMps !== null && groundSpeedMps >= 0 ? groundSpeedMps : null,
       trackDeg: trackDeg !== null && trackDeg >= 0 && trackDeg < 360 ? trackDeg : null,
-      verticalSpeedMps: numberCell(get(row, verticalSpeed), delimiter),
+      verticalSpeedMps: rawVertical === null ? null : rawVertical * verticalFactor!,
       pressureHpa: numberCell(get(row, pressure), delimiter),
       horizontalAccuracyM: numberCell(get(row, accuracy), delimiter),
       source: 'imported',

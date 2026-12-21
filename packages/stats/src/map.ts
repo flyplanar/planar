@@ -104,6 +104,46 @@ export interface MapAirport extends LatLon {
   code: string;
 }
 
+/** `lon` shifted by whole turns to the world copy nearest `refLon` (within 180°). */
+export function nearestLonCopy(lon: number, refLon: number): number {
+  return lon + 360 * Math.round((refLon - lon) / 360);
+}
+
+/** An airport seen at one end of a drawn path, with the (unwrapped) longitude of that end. */
+export interface AirportUse {
+  airport: MapAirport;
+  nearLon: number;
+}
+
+/**
+ * Airports deduplicated by code (the first occurrence wins), each moved to the world copy
+ * closest to the path ends that use it. Unwrapped transpacific paths can end at, say, 241°
+ * while the airport is stored at -118°: left raw, the dot would sit off the line end and the
+ * bounds would span the whole world. When paths disagree (one ends at -118°, another at 242°),
+ * the copy nearest most of them wins.
+ */
+export function placeAirports(uses: readonly AirportUse[]): MapAirport[] {
+  const byCode = new Map<string, { airport: MapAirport; refs: number[] }>();
+  for (const { airport, nearLon } of uses) {
+    const entry = byCode.get(airport.code);
+    if (entry) entry.refs.push(nearLon);
+    else byCode.set(airport.code, { airport, refs: [nearLon] });
+  }
+  return [...byCode.values()].map(({ airport, refs }) => {
+    let best = airport.lon;
+    let bestCost = Infinity;
+    for (const ref of refs) {
+      const candidate = nearestLonCopy(airport.lon, ref);
+      const cost = refs.reduce((sum, r) => sum + Math.abs(candidate - r), 0);
+      if (cost < bestCost) {
+        best = candidate;
+        bestCost = cost;
+      }
+    }
+    return best === airport.lon ? airport : { ...airport, lon: best };
+  });
+}
+
 /** Airports deduplicated by code (the first occurrence wins). */
 export function uniqueAirports(airports: readonly MapAirport[]): MapAirport[] {
   const seen = new Map<string, MapAirport>();

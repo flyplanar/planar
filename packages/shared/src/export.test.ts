@@ -49,3 +49,13 @@ test('trackToKml: timestamped gx:Track round trips coordinates, altitude, and es
   assert.equal(parsed.points[0]!.altGnssM, 11_000);
   assert.equal(parsed.points[1]!.altGnssM, null);
 });
+
+test('trackToKml: absolute altitude mode first in gx:Track only when altitudes exist', () => {
+  const t = Date.UTC(2026, 11, 20, 10);
+  const withAltitude = trackToKml([p(t, null), p(t + 1000, 11_000)], { name: 'AF 6' });
+  // Viewers clamp a track without altitudeMode to the ground; it must precede <when>.
+  assert.match(withAltitude, /<gx:Track>\s*<altitudeMode>absolute<\/altitudeMode>\s*<when>/);
+  assert.equal(parseKml(withAltitude).points[1]!.altGnssM, 11_000);
+  const flat = trackToKml([p(t, null), p(t + 1000, null)], { name: 'AF 6' });
+  assert.doesNotMatch(flat, /altitudeMode/);
+});

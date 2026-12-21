@@ -15,6 +15,41 @@ const SOURCES = [
   { title: 'credits.statusTitle', body: 'credits.statusBody', url: 'https://aerodatabox.com/terms/' },
 ] as const;
 
+/**
+ * Notices that the bundled libraries and fonts require in the app's documentation. Copyright
+ * lines are quoted from each LICENSE file and stay untranslated; the link opens the full text.
+ */
+const SOFTWARE = [
+  {
+    name: 'MapLibre Native',
+    use: 'credits.maplibreNativeUse',
+    notice: '© 2021 MapLibre contributors\n© 2018–2021 MapTiler.com\n© 2014–2020 Mapbox',
+    license: 'BSD 2-Clause License',
+    url: 'https://github.com/maplibre/maplibre-native/blob/main/LICENSE.md',
+  },
+  {
+    name: 'MapLibre React Native',
+    use: 'credits.maplibreReactNativeUse',
+    notice: '© 2022 MapLibre contributors\n© 2015–2020 Mapbox',
+    license: 'MIT License',
+    url: 'https://github.com/maplibre/maplibre-react-native/blob/main/LICENSE.md',
+  },
+  {
+    name: 'Protomaps Basemaps',
+    use: 'credits.basemapsUse',
+    notice: '© 2019–2023 Protomaps LLC, Kelso Cartography',
+    license: 'BSD 3-Clause License',
+    url: 'https://github.com/protomaps/basemaps/blob/main/LICENSE.md',
+  },
+  {
+    name: 'Noto Sans',
+    use: 'credits.notoUse',
+    notice: '© 2022 The Noto Project Authors (https://github.com/notofonts)',
+    license: 'SIL Open Font License 1.1',
+    url: 'https://github.com/protomaps/basemaps-assets/blob/main/fonts/OFL.txt',
+  },
+] as const;
+
 export default function CreditsScreen() {
   const clearance = useTabBarClearance();
   const { t } = useTranslation();
@@ -55,6 +90,31 @@ export default function CreditsScreen() {
             </Pressable>
           </Card>
         ))}
+        <AppText variant="headline" accessibilityRole="header" style={styles.section}>
+          {t('credits.softwareTitle')}
+        </AppText>
+        <AppText muted>{t('credits.softwareIntro')}</AppText>
+        {SOFTWARE.map((item) => (
+          <Card key={item.name} style={styles.card}>
+            <AppText variant="headline" accessibilityRole="header">
+              {item.name}
+            </AppText>
+            <AppText muted>{t(item.use)}</AppText>
+            <AppText variant="caption">{item.notice}</AppText>
+            <AppText variant="caption" muted>
+              {item.license}
+            </AppText>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={t('credits.openLicense', { name: item.name })}
+              disabled={opening}
+              onPress={() => void openSource(item.url)}
+              hitSlop={8}
+            >
+              <AppText style={{ color: colors.accent }}>{t('credits.openLicenseLink')}</AppText>
+            </Pressable>
+          </Card>
+        ))}
       </ScrollView>
     </>
   );
@@ -63,4 +123,5 @@ export default function CreditsScreen() {
 const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   card: { gap: spacing.sm },
+  section: { marginTop: spacing.lg },
 });

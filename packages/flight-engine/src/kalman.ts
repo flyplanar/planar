@@ -48,6 +48,12 @@ export const KALMAN = {
   reinitAfter: 3,
   /** Beyond this without an update the prediction is meaningless: start again from the next fix. */
   maxGapS: 60,
+  /**
+   * A run of {@link reinitAfter} consistent fixes this far (s) behind the newest accepted time
+   * proves that time was a bad clock (a fix stamped in the future). Smaller lags are plain
+   * out-of-order fixes; they also heal on their own once real time passes the bad stamp.
+   */
+  staleResetS: 60,
   /** The plane is moved under the aircraft beyond this distance from its origin (m). */
   reanchorM: 20_000,
   /** Without a Doppler measurement, speed and course are output only when this certain (m/s). */
@@ -115,9 +121,14 @@ export interface FilterState {
   last: TrackPoint | null;
   /** Rejected raw fixes that agree with each other; enough of them re-initialise the filter. */
   pending: TrackPoint[];
+  /**
+   * Consistent fixes far older than the newest accepted time (see {@link KALMAN.staleResetS});
+   * enough of them reset the filter on them. Optional: states persisted before it existed lack it.
+   */
+  stale?: TrackPoint[];
 }
 
-export const initialFilter = (): FilterState => ({ horizontal: null, vertical: null, cabin: null, last: null, pending: [] });
+export const initialFilter = (): FilterState => ({ horizontal: null, vertical: null, cabin: null, last: null, pending: [], stale: [] });
 
 export interface FilterResult {
   state: FilterState;
@@ -455,6 +466,7 @@ function emit(h: HorizontalState, vertical: ChannelState | null, raw: TrackPoint
 export function filterFixes(state: FilterState, fixes: readonly TrackPoint[]): FilterResult {
   let { horizontal, vertical, cabin, last } = state;
   let pending = [...state.pending];
+  let stale = [...(state.stale ?? [])];
   const accepted: TrackPoint[] = [];
   let rejected = 0;
 
@@ -483,21 +495,68 @@ export function filterFixes(state: FilterState, fixes: readonly TrackPoint[]): F
     }
     if (pending.length >= KALMAN.reinitAfter) {
       // The filter was the outlier: the held chain is the real trajectory.
-      const [first, ...rest] = pending;
+      const chain = pending;
       pending = [];
-      seed(first!);
-      for (const q of rest) {
-        const u = positionUpdate(horizontal!, q);
-        take(u ? velocityUpdate(u.h, q) : seedHorizontal(q), q);
-      }
+      restartOn(chain);
+    }
+  };
+
+  /** Re-run `chain` (sorted, mutually consistent) as if the filter had started on its first fix. */
+  const restartOn = (chain: readonly TrackPoint[]) => {
+    const [first, ...rest] = chain;
+    seed(first!);
+    for (const q of rest) {
+      const u = positionUpdate(horizontal!, q);
+      take(u ? velocityUpdate(u.h, q) : seedHorizontal(q), q);
+    }
+  };
+
+  /**
+   * A fix far older than the newest accepted time. Usually a late duplicate, but if real fixes
+   * keep arriving there, the newest time came from a fix stamped in the future: without this,
+   * every real fix would fail the time-order check until the clock caught up with the bad stamp.
+   */
+  const holdStale = (p: TrackPoint) => {
+    if (p.horizontalAccuracyM !== null && p.horizontalAccuracyM > MAX_SEED_ACCURACY_M) {
+      rejected++;
+      return;
+    }
+    const lastStale = stale[stale.length - 1];
+    if (lastStale && rejectFix(lastStale, p) === null) {
+      stale.push(p);
+    } else {
+      rejected += stale.length;
+      stale = [p];
+    }
+    if (stale.length >= KALMAN.reinitAfter) {
+      // The reference time was wrong: drop everything built on it and restart on the chain.
+      rejected += pending.length;
+      const chain = stale;
+      horizontal = null;
+      vertical = null;
+      cabin = null;
+      last = null;
+      pending = [];
+      stale = [];
+      restartOn(chain);
     }
   };
 
   for (const fix of fixes) {
     const newestT = Math.max(last?.t ?? -Infinity, pending[pending.length - 1]?.t ?? -Infinity);
-    if (rejectFix(null, fix) === 'bad_coordinates' || fix.t <= newestT) {
+    if (rejectFix(null, fix) === 'bad_coordinates') {
       rejected++;
       continue;
+    }
+    if (fix.t <= newestT) {
+      if (newestT - fix.t > KALMAN.staleResetS * 1000) holdStale(fix);
+      else rejected++;
+      continue;
+    }
+    if (stale.length) {
+      // Time order holds again: the stale fixes were only late, not proof of a bad clock.
+      rejected += stale.length;
+      stale = [];
     }
     const plausible = rejectFix(last, fix) === null;
     if (!horizontal || (fix.t - horizontal.t) / 1000 > KALMAN.maxGapS) {
@@ -522,7 +581,7 @@ export function filterFixes(state: FilterState, fixes: readonly TrackPoint[]): F
       hold(fix);
     }
   }
-  return { state: { horizontal, vertical, cabin, last, pending }, accepted, rejected };
+  return { state: { horizontal, vertical, cabin, last, pending, stale }, accepted, rejected };
 }
 
 /** Restore from the latest stored filtered point without treating correlated outputs as new fixes. */
@@ -539,5 +598,5 @@ export function filterStateAfter(points: readonly TrackPoint[]): FilterState {
       vertical.P[3] = KALMAN_VERTICAL.maxOutputVsSigmaMps ** 2;
     }
   }
-  return { horizontal, vertical, cabin: null, last: end, pending: [] };
+  return { horizontal, vertical, cabin: null, last: end, pending: [], stale: [] };
 }

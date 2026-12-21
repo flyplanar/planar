@@ -261,3 +261,30 @@ test('bad coordinates, out of order fixes and coarse seeds are rejected', () => 
   assert.equal(r.rejected, 3);
   assert.ok(KALMAN.reinitAfter >= 2);
 });
+
+test('a fix stamped in the future does not freeze the filter until the clock catches up', () => {
+  const fixes = noisyFlight(CDG, FCO, 1000, 1300, { seed: 12 }).map((s) => s.fix);
+  const future = { ...fixes[100]!, t: fixes[100]!.t + 3_600_000 };
+  const before = filterFixes(initialFilter(), [...fixes.slice(0, 101), future]);
+  // The bogus fix is far past the gap, plausible at that "speed": it re-seeds the filter.
+  assert.equal(before.state.last?.t, future.t);
+  // Split across batches too: the stale run is part of the persisted state.
+  const mid = filterFixes(JSON.parse(JSON.stringify(before.state)) as FilterState, fixes.slice(101, 102));
+  assert.equal(mid.accepted.length, 0);
+  assert.equal(mid.state.stale?.length, 1);
+  const after = filterFixes(mid.state, fixes.slice(102));
+  // The real fixes that proved the clock wrong are replayed, and tracking goes on with them.
+  assert.equal(after.accepted.length, fixes.length - 101);
+  assert.equal(after.accepted[0]!.t, fixes[101]!.t);
+  assert.equal(after.state.last?.t, fixes[fixes.length - 1]!.t);
+  assert.deepEqual(after.state.stale, []);
+});
+
+test('fixes only slightly late are plain out of order fixes, not a reason to reset', () => {
+  const fixes = noisyFlight(CDG, FCO, 1000, 1100, { seed: 13 }).map((s) => s.fix);
+  const first = filterFixes(initialFilter(), fixes.slice(0, 80));
+  const replayed = filterFixes(first.state, [...fixes.slice(70, 80), ...fixes.slice(80)]);
+  assert.equal(replayed.rejected, 10);
+  assert.equal(replayed.accepted.length, fixes.length - 80);
+  assert.equal(replayed.accepted[0]!.t, fixes[80]!.t);
+});

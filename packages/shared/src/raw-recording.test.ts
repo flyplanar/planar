@@ -70,9 +70,22 @@ test('a cut-short last line is dropped and flagged', () => {
   assert.equal(r.locations.length, 1);
 });
 
-test('a corrupt line before the end is an error', () => {
-  const text = header + '{"k":"loc",\n' + rawLocationLine(fix(0), T0);
-  assert.throws(() => parseRawRecording(text), (e: unknown) => e instanceof RawRecordingError && e.line === 2);
+test('a corrupt line before the end is dropped and counted, the rest is kept', () => {
+  // What a failed append leaves: a cut line, then the writer's fresh line.
+  const text = header + rawLocationLine(fix(0), T0) + '{"k":"loc","rx":1,"lo\n' + rawLocationLine(fix(1), T0 + 1000);
+  const r = parseRawRecording(text);
+  assert.equal(r.corrupt, 1);
+  assert.equal(r.skipped, 0);
+  assert.equal(r.truncated, false);
+  assert.deepEqual(
+    r.locations.map((l) => l.location.timestamp),
+    [fix(0).timestamp, fix(1).timestamp],
+  );
+});
+
+test('a corrupt first line is still not a recording', () => {
+  const text = '{"k":"header",\n' + rawLocationLine(fix(0), T0);
+  assert.throws(() => parseRawRecording(text), (e: unknown) => e instanceof RawRecordingError && e.line === 1);
 });
 
 test('blank lines and a missing final newline are fine', () => {

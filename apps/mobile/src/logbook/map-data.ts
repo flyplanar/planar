@@ -1,5 +1,5 @@
 import { unwrapLongitudes, type LatLon } from '@planar/shared';
-import { distanceBucket, pathsBounds, simplifyForMap, uniqueAirports, type MapAirport } from '@planar/stats';
+import { distanceBucket, pathsBounds, placeAirports, simplifyForMap, type MapAirport } from '@planar/stats';
 import { listTrackRoutes, loadPointsDecimated } from '@/db/tracks';
 import { loadLogbook } from './summaries';
 
@@ -24,7 +24,7 @@ export interface LogbookMap {
 
 /**
  * Simplified paths by track id. Ended tracks never change, so a path computed once stays valid
- * for the whole session; a deleted track only leaves an unused entry behind.
+ * for the whole session. Entries of tracks no longer in the logbook are dropped on each load.
  */
 const pathCache = new Map<string, LatLon[]>();
 
@@ -42,19 +42,27 @@ async function simplifiedPath(trackId: string): Promise<LatLon[]> {
 export async function loadLogbookMap(): Promise<LogbookMap> {
   const [entries, routes] = await Promise.all([loadLogbook(), listTrackRoutes()]);
   const real = entries.filter((e) => !e.simulated);
+  // A track deleted since the last load must not keep its path in memory (or ever be redrawn).
+  const live = new Set(entries.map((e) => e.id));
+  for (const id of pathCache.keys()) if (!live.has(id)) pathCache.delete(id);
   const tracks: MapTrack[] = [];
   for (const e of real) {
     const path = await simplifiedPath(e.id);
     if (path.length > 1) tracks.push({ id: e.id, bucket: distanceBucket(e.stats.distanceM), path });
   }
-  const drawn = new Set(tracks.map((t) => t.id));
-  const airports = uniqueAirports(
-    routes
-      .filter((r) => drawn.has(r.id))
-      .flatMap((r) => [
-        { code: r.dep_code, lat: r.dep_lat, lon: r.dep_lon },
-        { code: r.arr_code, lat: r.arr_lat, lon: r.arr_lon },
-      ]),
+  const drawn = new Map(tracks.map((t) => [t.id, t.path]));
+  // Each dot goes to the world copy of the path ends it joins: unwrapped transpacific paths
+  // leave [-180, 180], and raw airport longitudes would both miss the line end and stretch the
+  // bounds over the whole world.
+  const airports = placeAirports(
+    routes.flatMap((r) => {
+      const path = drawn.get(r.id);
+      if (!path) return [];
+      return [
+        { airport: { code: r.dep_code, lat: r.dep_lat, lon: r.dep_lon }, nearLon: path[0]!.lon },
+        { airport: { code: r.arr_code, lat: r.arr_lat, lon: r.arr_lon }, nearLon: path[path.length - 1]!.lon },
+      ];
+    }),
   );
   return {
     tracks,

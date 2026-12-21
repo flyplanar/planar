@@ -72,7 +72,8 @@ export default function PacksScreen() {
     if (endpoint) {
       try {
         const parsed = new URL(endpoint);
-        if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) throw new Error();
+        // HTTPS only: release builds block cleartext traffic (Android) and plain HTTP (iOS ATS).
+        if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error();
       } catch {
         setOverpassMessage({ ok: false, text: t('settings.overpassInvalid') });
         return;
