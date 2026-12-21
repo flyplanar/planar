@@ -7,7 +7,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, EmptyState } from '@/components/ui';
-import { importGpx } from '@/logbook/import';
+import { importTrack } from '@/logbook/import';
 import { loadLogbook, toLoggedFlight, type LogbookEntry } from '@/logbook/summaries';
 import { useSettings } from '@/settings/store';
 import { spacing } from '@/theme/tokens';
@@ -46,7 +46,7 @@ export default function LogbookScreen() {
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' });
 
   const runImport = async () => {
-    const r = await importGpx();
+    const r = await importTrack();
     if (r.kind === 'ok') router.push({ pathname: '/logbook/track/[id]', params: { id: r.trackId } });
     else if (r.kind === 'error') Alert.alert(t('logbook.importError'), r.message);
   };
@@ -56,7 +56,7 @@ export default function LogbookScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('logbook.importGpx')} onPress={() => void runImport()} hitSlop={10}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('logbook.importTrack')} onPress={() => void runImport()} hitSlop={10}>
               <AppText style={{ color: colors.accent }}>{t('logbook.import')}</AppText>
             </Pressable>
           ),

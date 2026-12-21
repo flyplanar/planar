@@ -1,6 +1,6 @@
 /**
- * Track exports (J5): GPX 1.1 (with elevation, time and speed) and CSV, from stored TrackPoints.
- * Pure string builders; the app writes them to a file and opens the share sheet.
+ * Track exports (J5): GPX 1.1, KML gx:Track, and CSV, from stored TrackPoints. Pure string
+ * builders; the app writes them to a file and opens the share sheet.
  */
 import type { TrackPoint } from './model.ts';
 
@@ -36,6 +36,30 @@ ${pts}
     </trkseg>
   </trk>
 </gpx>
+`;
+}
+
+/** KML track understood by Google Earth and other applications that support the gx:Track extension. */
+export function trackToKml(points: readonly TrackPoint[], meta: ExportMeta): string {
+  const pts = points
+    .map((p) => {
+      const altitude = p.altGnssM === null ? '' : ` ${n(p.altGnssM, 1)}`;
+      return `      <when>${iso(p.t)}</when>\n      <gx:coord>${n(p.lon, 7)} ${n(p.lat, 7)}${altitude}</gx:coord>`;
+    })
+    .join('\n');
+  const desc = meta.description ? `\n      <description>${xml(meta.description)}</description>` : '';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>${xml(meta.name)}</name>${desc}
+    <Placemark>
+      <name>${xml(meta.name)}</name>
+      <gx:Track>
+${pts}
+      </gx:Track>
+    </Placemark>
+  </Document>
+</kml>
 `;
 }
 
