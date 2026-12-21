@@ -2,8 +2,12 @@
  * NOAA solar position, sunrise/sunset and in-flight daylight exposure calculations.
  * Based on the NOAA Global Monitoring Laboratory solar calculator equations
  * (Jean Meeus, Astronomical Algorithms; U.S. Government public domain).
+ *
+ * Seen from an aircraft the horizon sits below the astronomical one, so the Sun stays up
+ * longer than on the ground: day/night and sunrise/sunset along a track use the horizon
+ * at each sample's altitude (see sunriseElevationDeg).
  */
-import { interpolateGreatCircle, type LatLon } from '@planar/shared';
+import { EARTH_RADIUS_M, interpolateGreatCircle, type LatLon } from '@planar/shared';
 import { MAX_GAP_S } from './track.ts';
 
 export const NOAA_SOLAR_URL = 'https://gml.noaa.gov/grad/solcalc/calcdetails.html';
@@ -15,14 +19,81 @@ const MS_PER_DAY = 86_400_000;
 const J2000_JD = 2_451_545;
 const UNIX_EPOCH_JD = 2_440_587.5;
 
-/** Sun disk upper-limb zenith with average atmospheric refraction (90°50'). */
+/**
+ * Sunrise/sunset for a sea-level observer: the Sun's centre 50′ below the astronomical horizon,
+ * i.e. about 34′ of average refraction plus 16′ for the Sun's semi-diameter (upper limb).
+ */
 export const SUNRISE_ELEVATION_DEG = -0.833;
-/** Civil twilight ends when the Sun center is 6° below the horizon. */
+/** Civil twilight ends when the Sun center is 6° below the astronomical horizon. */
 export const CIVIL_TWILIGHT_ELEVATION_DEG = -6;
+/**
+ * Altitudes above this are treated as GNSS outliers when computing the horizon dip. It also keeps
+ * the visible horizon (−0.833° − 4.5° at 20 km) above the −6° civil-twilight limit.
+ */
+export const MAX_HORIZON_ALTITUDE_M = 20_000;
 
 /** Max sample spacing along a track/route when integrating daylight and finding events (ms). */
 const SAMPLE_STEP_MS = 5 * 60_000;
+/** Tracks are thinned to about one point per minute before integrating: the result does not change. */
+const RESAMPLE_STEP_MS = 60_000;
 const BISECTION_STEPS = 10;
+
+/**
+ * Geometric dip of the horizon seen from altitudeM above the surface: acos(R / (R + h)).
+ * About 3.36° at 11 km. Negative or missing heights count as sea level.
+ */
+export function horizonDipDeg(altitudeM: number | null | undefined): number {
+  const h = Math.min(MAX_HORIZON_ALTITUDE_M, Math.max(0, Number.isFinite(altitudeM) ? (altitudeM as number) : 0));
+  return Math.acos(EARTH_RADIUS_M / (EARTH_RADIUS_M + h)) * RAD;
+}
+
+/**
+ * Sun-centre elevation at which the upper limb touches the visible horizon from altitudeM:
+ * the sea-level value (refraction and semi-diameter) lowered by the horizon dip. Terrestrial
+ * refraction slightly reduces the dip while the longer grazing path adds astronomical refraction;
+ * both are a few arcminutes and are left out.
+ */
+export function sunriseElevationDeg(altitudeM: number | null | undefined = 0): number {
+  return SUNRISE_ELEVATION_DEG - horizonDipDeg(altitudeM);
+}
+
+/** A track sample: position, time and, when known, height above mean sea level or the ellipsoid. */
+export interface SolarSample extends LatLon {
+  t: number;
+  altMslM?: number | null;
+  altGnssM?: number | null;
+}
+
+function sampleAltitude(p: SolarSample): number | null {
+  return p.altMslM ?? p.altGnssM ?? null;
+}
+
+function lerpAltitude(a: number | null, b: number | null, f: number): number {
+  if (a === null) return b ?? 0;
+  if (b === null) return a;
+  return a + (b - a) * f;
+}
+
+/**
+ * Thins a track to about one point every stepMs, always keeping the first and last points and both
+ * ends of every gap longer than MAX_GAP_S, so skipped gaps stay skipped.
+ */
+export function downsampleByTime<T extends { t: number }>(points: readonly T[], stepMs = RESAMPLE_STEP_MS): T[] {
+  if (points.length <= 2) return points.slice();
+  const out: T[] = [points[0]!];
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i]!;
+    const prev = points[i - 1]!;
+    const kept = out[out.length - 1]!;
+    if (p.t - prev.t > MAX_GAP_S * 1000) {
+      if (kept !== prev) out.push(prev);
+      out.push(p);
+    } else if (i === points.length - 1 || p.t - kept.t >= stepMs) {
+      out.push(p);
+    }
+  }
+  return out;
+}
 
 export type LightPhase = 'day' | 'twilight' | 'night';
 
@@ -134,14 +205,18 @@ export function solarPosition(timestampMs: number, point: LatLon): SolarPosition
   return { elevationDeg, azimuthDeg, declinationDeg: declinationRad * RAD, eqOfTimeMin };
 }
 
-/** Classifies a solar elevation angle into daylight, civil twilight or night. */
-export function lightPhaseForElevation(elevationDeg: number): LightPhase {
-  if (elevationDeg >= SUNRISE_ELEVATION_DEG) return 'day';
+/**
+ * Classifies a solar elevation angle into daylight, civil twilight or night for an observer at
+ * altitudeM. Daylight starts at the visible horizon (sunriseElevationDeg); civil twilight keeps its
+ * standard definition, the Sun's centre down to 6° below the astronomical horizon.
+ */
+export function lightPhaseForElevation(elevationDeg: number, altitudeM: number | null = 0): LightPhase {
+  if (elevationDeg >= sunriseElevationDeg(altitudeM)) return 'day';
   if (elevationDeg >= CIVIL_TWILIGHT_ELEVATION_DEG) return 'twilight';
   return 'night';
 }
 
-/** UTC sunrise, sunset and solar noon for the UTC calendar day containing timestampMs. */
+/** UTC sunrise, sunset and solar noon for the UTC calendar day containing timestampMs, seen from sea level. */
 export function solarEventsForUtcDay(timestampMs: number, point: LatLon): SolarEvents {
   const date = new Date(timestampMs);
   const midnightUtc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
@@ -191,84 +266,89 @@ export function solarEventsForUtcDay(timestampMs: number, point: LatLon): SolarE
   return { sunriseMs, sunsetMs, solarNoonMs, polar: null };
 }
 
-function refineCrossing(a: LatLon & { t: number }, b: LatLon & { t: number }, rise: boolean): SolarTransition {
-  let lo = 0;
-  let hi = 1;
+interface Sample extends LatLon {
+  t: number;
+  altM: number;
+}
+
+function sampleAt(a: SolarSample, b: SolarSample, f: number): Sample {
+  const p = f <= 0 ? a : f >= 1 ? b : interpolateGreatCircle(a, b, f);
+  return { lat: p.lat, lon: p.lon, t: a.t + (b.t - a.t) * f, altM: lerpAltitude(sampleAltitude(a), sampleAltitude(b), f) };
+}
+
+function isDaylight(s: Sample): boolean {
+  return solarPosition(s.t, s).elevationDeg >= sunriseElevationDeg(s.altM);
+}
+
+function refineCrossing(a: SolarSample, b: SolarSample, loF: number, hiF: number, rise: boolean): SolarTransition {
+  let lo = loF;
+  let hi = hiF;
   for (let i = 0; i < BISECTION_STEPS; i++) {
     const mid = (lo + hi) / 2;
-    const t = a.t + (b.t - a.t) * mid;
-    const p = interpolateGreatCircle(a, b, mid);
-    const above = solarPosition(t, p).elevationDeg >= SUNRISE_ELEVATION_DEG;
-    if (above === rise) hi = mid;
+    if (isDaylight(sampleAt(a, b, mid)) === rise) hi = mid;
     else lo = mid;
   }
-  const f = (lo + hi) / 2;
-  const p = interpolateGreatCircle(a, b, f);
-  return { kind: rise ? 'sunrise' : 'sunset', t: Math.round(a.t + (b.t - a.t) * f), lat: p.lat, lon: p.lon };
+  const p = sampleAt(a, b, (lo + hi) / 2);
+  return { kind: rise ? 'sunrise' : 'sunset', t: Math.round(p.t), lat: p.lat, lon: p.lon };
 }
 
 /**
  * Integrates daylight, civil twilight and night duration along a recorded track, skipping gaps
- * longer than MAX_GAP_S just like summarizeTrack. Subdivides long spans along great circles.
+ * longer than MAX_GAP_S just like summarizeTrack. Day/night and sunrise/sunset use the horizon at
+ * each sample's altitude (altMslM, else altGnssM, else sea level). The track is first thinned to
+ * about one point per minute, then long spans are subdivided along great circles.
  */
-export function flightSolarExposure(points: readonly (LatLon & { t: number })[]): FlightSolarExposure {
+export function flightSolarExposure(points: readonly SolarSample[]): FlightSolarExposure {
   let dayS = 0;
   let twilightS = 0;
   let nightS = 0;
   const events: SolarTransition[] = [];
+  const track = downsampleByTime(points);
 
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
+  for (let i = 1; i < track.length; i++) {
+    const a = track[i - 1]!;
+    const b = track[i]!;
     const spanMs = b.t - a.t;
     if (spanMs <= 0 || spanMs / 1000 > MAX_GAP_S) continue;
     const steps = Math.max(1, Math.ceil(spanMs / SAMPLE_STEP_MS));
-    let prevSample: LatLon & { t: number } = a;
-    let prevElev = solarPosition(a.t, a).elevationDeg;
+    const dtS = spanMs / steps / 1000;
+    let wasDay = isDaylight(sampleAt(a, b, 0));
     for (let s = 1; s <= steps; s++) {
-      const f = s / steps;
-      const curPoint = s === steps ? b : interpolateGreatCircle(a, b, f);
-      const curT = a.t + spanMs * f;
-      const curSample = { lat: curPoint.lat, lon: curPoint.lon, t: curT };
-      const curElev = solarPosition(curT, curPoint).elevationDeg;
-
-      const midF = (s - 0.5) / steps;
-      const midPoint = interpolateGreatCircle(a, b, midF);
-      const midT = a.t + spanMs * midF;
-      const phase = lightPhaseForElevation(solarPosition(midT, midPoint).elevationDeg);
-      const dtS = spanMs / steps / 1000;
+      const mid = sampleAt(a, b, (s - 0.5) / steps);
+      const phase = lightPhaseForElevation(solarPosition(mid.t, mid).elevationDeg, mid.altM);
       if (phase === 'day') dayS += dtS;
       else if (phase === 'twilight') twilightS += dtS;
       else nightS += dtS;
 
-      const wasDay = prevElev >= SUNRISE_ELEVATION_DEG;
-      const isDay = curElev >= SUNRISE_ELEVATION_DEG;
-      if (wasDay !== isDay) events.push(refineCrossing(prevSample, curSample, isDay));
-
-      prevSample = curSample;
-      prevElev = curElev;
+      const isDay = isDaylight(sampleAt(a, b, s / steps));
+      if (wasDay !== isDay) events.push(refineCrossing(a, b, (s - 1) / steps, s / steps, isDay));
+      wasDay = isDay;
     }
   }
 
   return { dayS, twilightS, nightS, totalS: dayS + twilightS + nightS, events };
 }
 
-/** Convenience estimator along a great-circle route when no recorded track points exist. */
+/**
+ * Convenience estimator along a great-circle route when no recorded track points exist, at a
+ * constant altitude (sea level by default).
+ */
 export function estimateRouteSolarExposure(
   departure: LatLon,
   arrival: LatLon,
   departureMs: number,
   durationS: number,
+  altitudeM = 0,
 ): FlightSolarExposure {
   if (!Number.isFinite(durationS) || durationS <= 0) {
     return { dayS: 0, twilightS: 0, nightS: 0, totalS: 0, events: [] };
   }
   const steps = Math.max(2, Math.ceil((durationS * 1000) / SAMPLE_STEP_MS));
-  const samples: (LatLon & { t: number })[] = [];
+  const samples: SolarSample[] = [];
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     const p = interpolateGreatCircle(departure, arrival, f);
-    samples.push({ lat: p.lat, lon: p.lon, t: departureMs + f * durationS * 1000 });
+    samples.push({ lat: p.lat, lon: p.lon, t: departureMs + f * durationS * 1000, altMslM: altitudeM });
   }
   return flightSolarExposure(samples);
 }
