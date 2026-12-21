@@ -165,7 +165,7 @@ export const fr: Translations = {
     emptyTitle: 'Tes vols apparaîtront ici',
     emptyBody: 'Suis un vol depuis l’onglet En vol (ou simule-le) : il est enregistré ici avec ses statistiques.',
     import: 'Importer',
-    importTrack: 'Importer une trace GPX ou KML',
+    importTrack: 'Importer une trace GPX, KML ou CSV',
     importError: 'Impossible d’importer cette trace',
     totals: 'Tous les vols',
     flights_one: '{{count}} vol',
