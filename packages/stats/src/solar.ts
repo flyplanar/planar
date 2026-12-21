@@ -89,6 +89,9 @@ export function downsampleByTime<T extends { t: number }>(points: readonly T[], 
       if (kept !== prev) out.push(prev);
       out.push(p);
     } else if (i === points.length - 1 || p.t - kept.t >= stepMs) {
+      // Never join two kept points across more than MAX_GAP_S when the original steps were shorter:
+      // the integration would then skip that stretch as a gap.
+      if (kept !== prev && p.t - kept.t > MAX_GAP_S * 1000) out.push(prev);
       out.push(p);
     }
   }
