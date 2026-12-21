@@ -1,9 +1,15 @@
 import { lookupRoute, type FlightRoute, type JsonFetch } from '@planar/shared';
 import { getAirportByCode, type AirportRow } from '@/db/airports';
+import { requestWithTimeout } from '@/network/request';
+
+const TIMEOUT_MS = 15_000;
 
 const get: JsonFetch = async (url) => {
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  return { status: res.status, json: () => res.json() as Promise<unknown> };
+  return requestWithTimeout(url, { headers: { Accept: 'application/json' } }, TIMEOUT_MS, async (res) => {
+    if (res.status < 200 || res.status >= 300) return { status: res.status, json: async () => null };
+    const body: unknown = await res.json();
+    return { status: res.status, json: async () => body };
+  });
 };
 
 export interface ResolvedRoute {

@@ -1,6 +1,15 @@
-import { fetchAviationWeather, type AviationWeatherSnapshot, type WeatherLanguage } from '@planar/shared';
+import { fetchAviationWeather, type AviationWeatherFetch, type AviationWeatherSnapshot, type WeatherLanguage } from '@planar/shared';
 import { useEffect, useState } from 'react';
 import { getAirportByCode } from '@/db/airports';
+import { requestWithTimeout } from '@/network/request';
+
+const WEATHER_TIMEOUT_MS = 15_000;
+
+const get: AviationWeatherFetch = (url, init) =>
+  requestWithTimeout(url, init, WEATHER_TIMEOUT_MS, async (response) => {
+    const body: unknown = await response.json().catch(() => null);
+    return { status: response.status, json: async () => body };
+  });
 
 export type AirportWeatherState =
   | { status: 'loading' }
@@ -37,7 +46,7 @@ export function useAirportWeather(airportIdent: string, language: WeatherLanguag
           return;
         }
 
-        const report = await fetchAviationWeather(station, { language });
+        const report = await fetchAviationWeather(station, { language, get });
         if (active) setResult({ key, state: { status: 'ready', report } });
       } catch (error: unknown) {
         if (active) {

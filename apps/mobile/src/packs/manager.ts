@@ -17,8 +17,10 @@ import { ensureAirportPlan } from './airport-plan';
 import { fetchManifest, fileUrl, gzip, remoteArchive } from './remote';
 import { deleteTerrainPackFiles, estimateTerrainForRoute, ensureTerrainPack, terrainPackIsPresent } from './terrain';
 import { deletePoiPack, ensurePoiPack, estimatePoiSourceBytes, poiPackIsPresent } from './pois';
+import { APP_USER_AGENT_HEADERS } from '@/network/request';
 
 export const WORLD_PACK_NAME = 'world-z6.pmtiles';
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 
 const packsDir = () => {
   const dir = new Directory(Paths.document, 'packs');
@@ -132,14 +134,20 @@ async function ensureWorldPack(manifest: DataManifest, onProgress: Progress): Pr
   // Tag-independent temporary name: a partial download of an older release is never orphaned.
   const tmp = new File(packsDir(), 'world.pmtiles.download');
   if (tmp.exists) tmp.delete();
-  const task = File.createDownloadTask(fileUrl(manifest, meta), tmp, {
-    onProgress: ({ bytesWritten }) => onProgress('world', bytesWritten, meta.bytes),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
   try {
+    const task = File.createDownloadTask(fileUrl(manifest, meta), tmp, {
+      headers: APP_USER_AGENT_HEADERS,
+      signal: controller.signal,
+      onProgress: ({ bytesWritten }) => onProgress('world', bytesWritten, meta.bytes),
+    });
     await task.downloadAsync();
   } catch (e) {
     if (tmp.exists) tmp.delete();
     throw e;
+  } finally {
+    clearTimeout(timer);
   }
   if (tmp.size !== meta.bytes) {
     tmp.delete();

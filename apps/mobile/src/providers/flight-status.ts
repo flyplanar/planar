@@ -18,6 +18,7 @@ import { saveFlightStatus } from '@/db/flight-status';
 import { getPlanarInstanceCredentials } from './instance';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
+import { requestWithTimeout } from '@/network/request';
 
 /** One secure-store entry per provider, so switching provider keeps the other keys. */
 const keyName = (provider: StatusProviderId) => `planar.${provider}.key`;
@@ -37,15 +38,10 @@ export class NoKeyError extends Error {
 
 /** GET with a timeout that also covers reading the body; an error body is kept when it is JSON. */
 const get = async (url: string, init: { headers: Record<string, string> }) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { headers: init.headers, signal: controller.signal });
+  return requestWithTimeout(url, { headers: init.headers }, TIMEOUT_MS, async (res) => {
     const body: unknown = res.status === 204 ? null : res.ok ? await res.json() : await res.json().catch(() => null);
     return { status: res.status, json: async () => body };
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 };
 
 /** Last automatic attempt per flight, successful or not, and when the next one is allowed. */

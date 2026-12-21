@@ -15,6 +15,20 @@ export const LATEST_DATA_TAG = 'data-latest';
 export const MANIFEST_NAME = 'manifest.json';
 export const DATA_MANIFEST_VERSION = 1;
 
+/** Validate a public HTTPS endpoint before appending request data or resource paths. */
+export function normalisePublicHttpsEndpoint(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error('Endpoint must be a valid HTTPS address');
+  }
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.search || url.hash) {
+    throw new Error('Endpoint must use HTTPS and cannot include credentials or query values');
+  }
+  return url.toString().replace(/\/+$/, '');
+}
+
 /** Decision D10: maximum size of one pack downloaded to the phone. */
 export const PACK_LIMIT_BYTES = 64 * 1024 * 1024;
 

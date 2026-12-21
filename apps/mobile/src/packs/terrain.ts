@@ -20,12 +20,14 @@ import {
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { getPack, terrainPackId, upsertPack, type PackRow } from '@/db/packs';
 import type { FlightRow } from '@/db/flights';
+import { APP_USER_AGENT_HEADERS } from '@/network/request';
 
 export const TERRAIN_DATA_TAG = 'aws-terrain-terrarium-z8-v1';
 export const TERRAIN_CORRIDOR_RADIUS_M = 100_000;
 const TERRAIN_CORRIDOR_RADII_M = [TERRAIN_CORRIDOR_RADIUS_M, 75_000, 50_000, 25_000, 10_000, 0] as const;
 const TERRAIN_BASE_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
 const MAX_DECODED_TILES = 24;
+const TILE_DOWNLOAD_TIMEOUT_MS = 90_000;
 
 interface TerrainIndexTile extends TerrainTileCoordinate {
   file: string;
@@ -107,13 +109,17 @@ export async function ensureTerrainPack(flight: Pick<FlightRow, 'id'>, path: rea
 
     const temporary = new File(packsDir(), `${name}.download`);
     if (temporary.exists) temporary.delete();
-    const task = File.createDownloadTask(`${TERRAIN_BASE_URL}/${tile.z}/${tile.x}/${tile.y}.png`, temporary, {
-      onProgress: ({ bytesWritten }) => {
-        const progressBytes = completedEstimateBytes + Math.min(bytesWritten, TERRAIN_ESTIMATED_TILE_BYTES);
-        onProgress(Math.min(progressBytes, estimatedBytes), estimatedBytes);
-      },
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TILE_DOWNLOAD_TIMEOUT_MS);
     try {
+      const task = File.createDownloadTask(`${TERRAIN_BASE_URL}/${tile.z}/${tile.x}/${tile.y}.png`, temporary, {
+        headers: APP_USER_AGENT_HEADERS,
+        signal: controller.signal,
+        onProgress: ({ bytesWritten }) => {
+          const progressBytes = completedEstimateBytes + Math.min(bytesWritten, TERRAIN_ESTIMATED_TILE_BYTES);
+          onProgress(Math.min(progressBytes, estimatedBytes), estimatedBytes);
+        },
+      });
       await task.downloadAsync();
       if (!temporary.exists || temporary.size <= 0) throw new Error(`Empty terrain tile ${tile.z}/${tile.x}/${tile.y}`);
       decodeTerrariumPng(readFileBytes(temporary), tile.z, tile.x, tile.y);
@@ -131,6 +137,8 @@ export async function ensureTerrainPack(flight: Pick<FlightRow, 'id'>, path: rea
     } catch (error) {
       if (temporary.exists) temporary.delete();
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

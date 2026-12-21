@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { normalisePlanarInstanceUrl } from '@planar/shared';
 import type { FlightRow } from '@/db/flights';
+import { requestWithTimeout } from '@/network/request';
 
 const URL_KEY = 'planar.instance.url';
 const TOKEN_KEY = 'planar.instance.key';
@@ -74,20 +75,26 @@ export async function watchFlightOnInstance(flight: FlightRow, locale: 'en' | 'f
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
   if (!projectId) throw new Error('Expo project ID is missing from the app configuration');
   const expoPushToken = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  const response = await request(`${credentials.url}/v1/watches`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${credentials.token}` },
-    body: JSON.stringify({
-      number: `${flight.carrier}${flight.number}`,
-      date: flight.departure_date,
-      from: flight.dep_code,
-      to: flight.arr_code,
-      expoPushToken,
-      locale,
-    }),
-  });
-  if (!response.ok) throw new Error(`Instance watch request failed (${response.status})`);
-  const body: unknown = await response.json();
+  const body = await requestWithTimeout(
+    `${credentials.url}/v1/watches`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${credentials.token}` },
+      body: JSON.stringify({
+        number: `${flight.carrier}${flight.number}`,
+        date: flight.departure_date,
+        from: flight.dep_code,
+        to: flight.arr_code,
+        expoPushToken,
+        locale,
+      }),
+    },
+    TIMEOUT_MS,
+    async (response) => {
+      if (!response.ok) throw new Error(`Instance watch request failed (${response.status})`);
+      return response.json() as Promise<unknown>;
+    },
+  );
   if (!body || typeof body !== 'object' || typeof (body as { id?: unknown }).id !== 'string') throw new Error('Instance returned an invalid watch response');
   await SecureStore.setItemAsync(`${WATCH_PREFIX}${flight.id}`, JSON.stringify({ id: (body as { id: string }).id, url: credentials.url }));
   return 'saved';
@@ -124,12 +131,6 @@ export function forgetFlightWatch(flightId: string): Promise<void> {
 }
 
 async function request(url: string, init: RequestInit = {}): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return requestWithTimeout(url, init, TIMEOUT_MS, async (response) => response);
 }
 
