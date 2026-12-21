@@ -4,19 +4,28 @@ import * as Location from 'expo-location';
 import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, loadPoints } from '@/db/tracks';
 import { t } from '@/i18n';
 import { acquireBarometer } from './barometer';
+import { forgetBatteryTrack, sampleBattery } from './battery';
+import { acquireGnssMonitor } from './gnss';
 import { flushRecorder } from './recorder';
 import { beginSampling, endSampling, locationOptions } from './sampling';
 import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
+import { clearAndroidTrackingNotification } from './android-notification';
 
 let releaseBarometer: (() => void) | null = null;
+let releaseGnss: (() => void) | null = null;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function dropBarometer(): void {
   releaseBarometer?.();
   releaseBarometer = null;
+}
+
+function dropGnss(): void {
+  releaseGnss?.();
+  releaseGnss = null;
 }
 
 /**
@@ -48,13 +57,20 @@ export async function startTracking(flightId: string | null = null): Promise<voi
       rejected: 0,
       filter: initialFilter(),
       phaseState: initialPhaseState(),
+      satellitesInView: null,
+      satellitesUsedInFix: null,
+      meanCn0DbHz: null,
     });
+    await sampleBattery(createdId, true).catch(() => undefined);
+    releaseGnss ??= acquireGnssMonitor();
     releaseBarometer ??= await acquireBarometer();
     await Location.startLocationUpdatesAsync(LOCATION_TASK, locationOptions('dynamic'));
     beginSampling('dynamic');
     useTracking.setState({ status: 'tracking' });
   } catch (e) {
     dropBarometer();
+    dropGnss();
+    if (createdId) forgetBatteryTrack(createdId);
     if (createdId) await deleteTrack(createdId).catch(() => undefined);
     useTracking.setState({ status: 'error', error: message(e), trackId: null, mode: null });
   }
@@ -80,9 +96,15 @@ export async function stopTracking(): Promise<void> {
     return;
   }
   dropBarometer();
+  dropGnss();
   markTrackingStopped();
+  await clearAndroidTrackingNotification();
   // Let the batches already received be written to this track before it is closed.
   await drainLocations();
+  if (trackId) {
+    await sampleBattery(trackId, true).catch(() => undefined);
+    forgetBatteryTrack(trackId);
+  }
   useTracking.setState({
     status: 'idle',
     mode: null,
@@ -114,6 +136,7 @@ export async function restoreTracking(): Promise<void> {
         phaseState: phaseStateAfter(points),
       });
       releaseBarometer ??= await acquireBarometer();
+      releaseGnss ??= acquireGnssMonitor();
       // The rate the OS runs at is unknown after a relaunch: the next batch sets it.
       beginSampling(null);
     } else if (running) {

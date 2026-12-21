@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PlanarSensorsModule"],
+    "podspecPath": "ios/PlanarSensors.podspec"
+  },
+  "android": {
+    "modules": ["fr.metrixmedia.planarsensors.PlanarSensorsModule"]
+  }
+}

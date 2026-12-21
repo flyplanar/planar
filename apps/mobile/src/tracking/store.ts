@@ -27,6 +27,9 @@ interface TrackingState {
   /** Latest barometer reading (hPa), whether or not a track is running. */
   pressureHpa: number | null;
   pressureAt: number | null;
+  satellitesInView: number | null;
+  satellitesUsedInFix: number | null;
+  meanCn0DbHz: number | null;
 }
 
 export const useTracking = create<TrackingState>()(() => ({
@@ -43,6 +46,9 @@ export const useTracking = create<TrackingState>()(() => ({
   phaseState: initialPhaseState(),
   pressureHpa: null,
   pressureAt: null,
+  satellitesInView: null,
+  satellitesUsedInFix: null,
+  meanCn0DbHz: null,
 }));
 
 export function pushPoints(points: readonly TrackPoint[]): void {
