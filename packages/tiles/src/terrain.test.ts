@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { zlibSync } from 'fflate';
 import {
   aglForTrackPoint,
+  radioAltitudeFeet,
   decodePng,
   decodeTerrariumPng,
   estimateTerrainPackBytes,
@@ -76,6 +77,14 @@ test('calculates AGL only from compatible vertical datums', () => {
   assert.equal(aglForTrackPoint({ ...point, altMslM: null }, 30, 40), 50);
   assert.equal(aglForTrackPoint({ ...point, altMslM: null }, 30), null);
   assert.equal(aglForTrackPoint(point, null), null);
+});
+
+test('radio altitude is rounded in feet below 2,500 ft and clamped at the ground', () => {
+  assert.equal(radioAltitudeFeet(100), 328);
+  assert.equal(radioAltitudeFeet(0), 0);
+  assert.equal(radioAltitudeFeet(-10), 0);
+  assert.equal(radioAltitudeFeet(762), null);
+  assert.equal(radioAltitudeFeet(null), null);
 });
 
 test('samples an actual Terrarium tile at its geographic centre', () => {
