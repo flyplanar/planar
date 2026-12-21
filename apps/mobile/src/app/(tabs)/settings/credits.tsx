@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Linking } from 'react-native';
 import { SettingsIntro, SettingsLinkRow, SettingsList, SettingsSection } from '@/components/kit/settings-list';
+import { DESNZ_2026_URL, NOAA_SOLAR_URL, OGL_V3_URL } from '@planar/stats';
 
 const SOURCES = [
   { title: 'credits.projectTitle', body: 'credits.projectBody', url: 'https://github.com/metrixmedia/planar' },
@@ -16,8 +17,9 @@ const SOURCES = [
   { title: 'credits.poiGeoNamesTitle', body: 'credits.poiGeoNamesBody', url: 'https://www.geonames.org/export/' },
   { title: 'credits.countriesTitle', body: 'credits.countriesBody', url: 'https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/' },
   { title: 'credits.timezoneTitle', body: 'credits.timezoneBody', url: 'https://github.com/photostructure/tz-lookup/blob/main/LICENSE' },
-  { title: 'credits.emissionsTitle', body: 'credits.emissionsBody', url: 'https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting' },
-  { title: 'credits.solarTitle', body: 'credits.solarBody', url: 'https://gml.noaa.gov/grad/solcalc/calcdetails.html' },
+  { title: 'credits.emissionsTitle', body: 'credits.emissionsBody', url: DESNZ_2026_URL },
+  { title: 'credits.oglTitle', body: 'credits.oglBody', url: OGL_V3_URL },
+  { title: 'credits.solarTitle', body: 'credits.solarBody', url: NOAA_SOLAR_URL },
   { title: 'credits.adsbTitle', body: 'credits.adsbBody', url: 'https://www.adsb.lol/docs/open-data/api' },
 ] as const;
 
