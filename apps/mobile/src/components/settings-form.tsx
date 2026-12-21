@@ -2,7 +2,6 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Alert } from 'react-native';
 import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
 import {
   SETTINGS_ICONS,
@@ -13,7 +12,7 @@ import {
   SettingsToggleRow,
   SettingsValueRow,
 } from '@/components/kit/settings-list';
-import { importFlightHistory } from '@/logbook/flight-history';
+import { importFlightsWithAlert } from '@/logbook/import-flights-alert';
 import { syncBackgroundTasks } from '@/packs/background';
 import { useSettings } from '@/settings/store';
 import type { SettingsFormProps } from './settings-form.types';
@@ -40,17 +39,6 @@ export function SettingsForm({ status }: SettingsFormProps) {
     setWidgetBackgroundUpdates,
   } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
-  // Every diary format is detected from the file itself; the Flighty row just says where to start.
-  const importFlights = async () => {
-    const result = await importFlightHistory();
-    if (result.kind === 'error') Alert.alert(t('logbook.importFlightsError'), result.message);
-    else if (result.kind === 'ok') {
-      Alert.alert(
-        result.imported ? t('logbook.importFlightsSuccess', { count: result.imported }) : t('logbook.importFlightsEmpty'),
-        result.skipped ? t('settings.importSkipped', { count: result.skipped }) : undefined,
-      );
-    }
-  };
   const options = <T extends Unit>(units: readonly T[]) => units.map((u) => ({ value: u, label: t(`units.${u as Unit}`) }));
 
   return (
@@ -61,8 +49,8 @@ export function SettingsForm({ status }: SettingsFormProps) {
       </SettingsSection>
 
       <SettingsSection title={t('settings.import')} footer={t('settings.importHint')}>
-        <SettingsNavRow title={t('settings.importFlighty')} icon={SETTINGS_ICONS.flighty} onPress={() => void importFlights()} />
-        <SettingsNavRow title={t('settings.importOther')} icon={SETTINGS_ICONS.importFile} onPress={() => void importFlights()} />
+        <SettingsNavRow title={t('settings.importFlighty')} icon={SETTINGS_ICONS.flighty} onPress={() => router.push('/settings/import-flighty')} />
+        <SettingsNavRow title={t('settings.importOther')} icon={SETTINGS_ICONS.importFile} onPress={() => void importFlightsWithAlert(t)} />
       </SettingsSection>
 
       <SettingsSection title={t('settings.units')}>
