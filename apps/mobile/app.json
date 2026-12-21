@@ -92,6 +92,7 @@
       [
         "expo-widgets",
         {
+          "enableAndroid": true,
           "widgets": [
             {
               "name": "NextFlight",
@@ -105,6 +106,11 @@
                   "accessoryInline"
                 ],
                 "initialLayout": "src/widgets/next-flight.tsx"
+              },
+              "android": {
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "initialLayout": "src/widgets/next-flight.android.tsx"
               }
             }
           ]

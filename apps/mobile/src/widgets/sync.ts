@@ -9,7 +9,7 @@ import { formatFlightDate } from '@/components/format';
 import { listFlights, type FlightRow } from '@/db/flights';
 import { getFlightStatus, STATUS_MAX_AGE_MS } from '@/db/flight-status';
 import i18n, { t } from '@/i18n';
-import type { NextFlightProps } from './next-flight';
+import type { NextFlightProps } from './next-flight.types';
 
 const DAYS_AHEAD = 7;
 const MAX_FLIGHTS = 8;
@@ -65,9 +65,9 @@ function propsAt(at: number, candidates: Candidate[]): NextFlightProps {
   };
 }
 
-/** Rebuild the widget timeline from the flight list. iOS only; never throws. */
+/** Rebuild the iOS timeline or refresh the Android snapshot from the flight list; never throws. */
 export async function syncNextFlightWidget(): Promise<void> {
-  if (Platform.OS !== 'ios') return;
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
   try {
     const now = Date.now();
     const { upcoming } = await listFlights(localDateString(new Date(now - 86_400_000)));
@@ -95,7 +95,8 @@ export async function syncNextFlightWidget(): Promise<void> {
     }
     const entries = [...points].sort((a, b) => a - b).map((at) => ({ date: new Date(at), props: propsAt(at, candidates) }));
     const { default: NextFlight } = await import('./next-flight');
-    NextFlight.updateTimeline(entries);
+    if (Platform.OS === 'ios') NextFlight.updateTimeline(entries);
+    else NextFlight.updateSnapshot(entries[0]!.props);
   } catch (e) {
     // Older builds without the native module, or no widget extension: nothing to update.
     console.warn('syncNextFlightWidget failed', e);
