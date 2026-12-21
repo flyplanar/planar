@@ -15,8 +15,8 @@ import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, PrimaryButton } from '@/components/ui';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
-import { deleteFlightAndPacks, estimateFlight, flightPackStatus, type PackStatus } from '@/packs/manager';
-import { runPrepare } from '@/packs/run';
+import { deleteFlightAndPacks, estimateFlight, flightPackStatus, missingAirportPlans, type PackStatus } from '@/packs/manager';
+import { runAirportPlans, runPrepare } from '@/packs/run';
 import { usePrepareState } from '@/packs/store';
 import { statusColor } from '@/theme/brand';
 import { spacing } from '@/theme/tokens';
@@ -31,18 +31,20 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   const { colors, scheme } = useTheme();
   const prep = usePrepareState(flight.id);
   const [status, setStatus] = useState<PackStatus | null>(null);
+  const [missingPlans, setMissingPlans] = useState<string[]>([]);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
   const refresh = useCallback(() => {
     void flightPackStatus(flight.id).then(setStatus);
-  }, [flight.id]);
+    void missingAirportPlans(flight).then(setMissingPlans);
+  }, [flight]);
 
   // Also re-read when a preparation started elsewhere (after adding, in the background) ends.
   useEffect(() => {
     if (prep.phase !== 'running') refresh();
-  }, [prep.phase, refresh]);
+  }, [prep.phase, prep.airports, refresh]);
   useEffect(() => {
     if (!status || status.ready) return;
     let cancelled = false;
@@ -103,7 +105,18 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
             onPress={() => void runPrepare(flight).then(setStatus, () => undefined)}
           />
         )}
-        {prep.warnings.length ? <SheetRow key="warnings" icon={warning} label={t('flights.airportWarning', { list: prep.warnings.join(', ') })} /> : null}
+        {prep.airports ? (
+          <SheetRow key="plans" icon={{ ios: 'airplane.circle', fallback: '✈' }} label={t('flights.preparingAirports')} busy />
+        ) : missingPlans.length ? (
+          <SheetRow
+            key="plans-missing"
+            icon={{ ios: 'airplane.circle', fallback: '✈' }}
+            tone="accent"
+            label={t('flights.airportPlansMissing', { list: missingPlans.join(', ') })}
+            subtitle={t('flights.airportPlansMissingHint')}
+            onPress={() => void runAirportPlans(flight)}
+          />
+        ) : null}
       </SheetSection>
     );
   }
@@ -118,9 +131,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
             ? t('flights.preparingTerrain', { percent })
             : prep.step === 'pois'
               ? t('flights.preparingPois', { percent })
-              : prep.step === 'airports'
-                ? t('flights.preparingAirports')
-                : t('flights.estimating');
+              : t('flights.estimating');
     return (
       <SheetSection title={t('flights.offlineTitle')}>
         <SheetRow key="progress" icon={{ ios: 'arrow.down.circle', fallback: '↓', color: colors.accent }} label={progress} busy={!measured}>

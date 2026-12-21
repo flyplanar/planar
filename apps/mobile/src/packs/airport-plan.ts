@@ -70,3 +70,9 @@ export async function loadAirportPlan(ident: string): Promise<AirportPlan | null
     return null;
   }
 }
+
+/** Whether a plan is stored, however old: an outdated plan is still usable. */
+export async function hasAirportPlan(ident: string): Promise<boolean> {
+  const row = await getPack(airportPackId(ident));
+  return !!row && fileOf(row).exists;
+}

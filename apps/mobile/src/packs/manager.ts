@@ -13,7 +13,7 @@ import type { FlightRow } from '@/db/flights';
 import { deleteFlight, getFlight } from '@/db/flights';
 import { forgetFlightWatch, stopFlightWatch } from '@/providers/instance';
 import { corridorPackId, deletePackRow, getPack, listPacks, poiPackId, terrainPackId, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
-import { ensureAirportPlan } from './airport-plan';
+import { ensureAirportPlan, hasAirportPlan } from './airport-plan';
 import { fetchManifest, fileUrl, gzip, remoteArchive } from './remote';
 import { deleteTerrainPackFiles, estimateTerrainForRoute, ensureTerrainPack, terrainPackIsPresent } from './terrain';
 import { deletePoiPack, ensurePoiPack, estimatePoiSourceBytes, poiPackIsPresent } from './pois';
@@ -66,8 +66,6 @@ export interface PackStatus {
   pois: PackRow | null;
   /** "Prêt pour le vol": world, route and terrain packs are on the device (places and airport plans are a bonus). */
   ready: boolean;
-  /** Airport plans that could not be fetched during the last preparation. */
-  warnings?: string[];
 }
 
 export async function flightPackStatus(flightId: string): Promise<PackStatus> {
@@ -100,7 +98,7 @@ export async function estimateFlight(flight: FlightRow): Promise<{ plan: PackPla
   };
 }
 
-export type Progress = (phase: 'world' | 'corridor' | 'terrain' | 'pois' | 'airports', done: number, total: number) => void;
+export type Progress = (phase: 'world' | 'corridor' | 'terrain' | 'pois', done: number, total: number) => void;
 
 /** One world download per process, shared by every flight being prepared (progress to all). */
 let worldJob: { tag: string; promise: Promise<void>; listeners: Set<Progress> } | null = null;
@@ -217,22 +215,33 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
     console.warn('places pack failed', e);
   }
   if (!(await getFlight(flight.id))) throw new FlightDeletedError();
+  return flightPackStatus(flight.id);
+}
 
-  // Airport plans come from OpenStreetMap directly: optional, a failure is only a warning.
-  const warnings: string[] = [];
-  const airports = [
-    { ident: flight.dep_ident, code: flight.dep_code, lat: flight.dep_lat, lon: flight.dep_lon },
-    { ident: flight.arr_ident, code: flight.arr_code, lat: flight.arr_lat, lon: flight.arr_lon },
-  ];
-  for (const [i, a] of airports.entries()) {
-    onProgress('airports', i, airports.length);
+const airportsOf = (flight: FlightRow) => [
+  { ident: flight.dep_ident, code: flight.dep_code, lat: flight.dep_lat, lon: flight.dep_lon },
+  { ident: flight.arr_ident, code: flight.arr_code, lat: flight.arr_lat, lon: flight.arr_lon },
+];
+
+/**
+ * Airport plans come from OpenStreetMap's busy public server: a bonus, fetched after the flight is
+ * ready so a slow answer never holds it back. A failure shows as a missing plan.
+ */
+export async function fetchAirportPlans(flight: FlightRow): Promise<void> {
+  for (const airport of airportsOf(flight)) {
     try {
-      await ensureAirportPlan(a);
+      await ensureAirportPlan(airport);
     } catch (e) {
-      warnings.push(`${a.code}: ${e instanceof Error ? e.message : String(e)}`);
+      console.warn(`airport plan ${airport.code} failed`, e);
     }
   }
-  return { ...(await flightPackStatus(flight.id)), warnings };
+}
+
+/** Codes of the flight's airports without a stored plan. */
+export async function missingAirportPlans(flight: FlightRow): Promise<string[]> {
+  const airports = airportsOf(flight);
+  const present = await Promise.all(airports.map((a) => hasAirportPlan(a.ident)));
+  return airports.filter((_, i) => !present[i]).map((a) => a.code);
 }
 
 /** Delete a flight and its corridor pack file (the world pack is shared). */
