@@ -29,6 +29,9 @@ interface SettingsState {
   /** Gateway of the user's AeroDataBox key (the key itself is in the secure store). */
   statusGateway: AeroDataBoxGateway;
   setStatusGateway: (g: AeroDataBoxGateway) => void;
+  /** Fewer GNSS fixes in stable cruise and while parked, to save battery (J2). */
+  adaptiveSampling: boolean;
+  setAdaptiveSampling: (on: boolean) => void;
   /** Keep the raw GNSS and barometer readings of real flights on the phone (engine tuning, J1e). */
   recordRaw: boolean;
   setRecordRaw: (on: boolean) => void;
@@ -55,6 +58,8 @@ export const useSettings = create<SettingsState>()(
       setStatusProvider: (statusProvider) => set({ statusProvider }),
       statusGateway: 'rapidapi',
       setStatusGateway: (statusGateway) => set({ statusGateway }),
+      adaptiveSampling: true,
+      setAdaptiveSampling: (adaptiveSampling) => set({ adaptiveSampling }),
       recordRaw: false,
       setRecordRaw: (recordRaw) => set({ recordRaw }),
     }),
@@ -68,7 +73,7 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, recordRaw }) => ({
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, adaptiveSampling, recordRaw }) => ({
         speedUnit,
         altitudeUnit,
         dataBaseUrl,
@@ -78,6 +83,7 @@ export const useSettings = create<SettingsState>()(
         wifiOnly,
         statusProvider,
         statusGateway,
+        adaptiveSampling,
         recordRaw,
       }),
     },

@@ -5,6 +5,7 @@ import { closeStaleTracks, createTrack, deleteTrack, endTrack, findOpenTrack, lo
 import { t } from '@/i18n';
 import { acquireBarometer } from './barometer';
 import { flushRecorder } from './recorder';
+import { beginSampling, endSampling, locationOptions } from './sampling';
 import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
@@ -49,19 +50,8 @@ export async function startTracking(flightId: string | null = null): Promise<voi
       phaseState: initialPhaseState(),
     });
     releaseBarometer ??= await acquireBarometer();
-    await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-      accuracy: Location.Accuracy.BestForNavigation,
-      activityType: Location.ActivityType.Airborne,
-      pausesUpdatesAutomatically: false,
-      showsBackgroundLocationIndicator: true,
-      distanceInterval: 0,
-      timeInterval: 1000,
-      foregroundService: {
-        notificationTitle: t('inflight.notificationTitle'),
-        notificationBody: t('inflight.notificationBody'),
-        killServiceOnDestroy: false,
-      },
-    });
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, locationOptions('dynamic'));
+    beginSampling('dynamic');
     useTracking.setState({ status: 'tracking' });
   } catch (e) {
     dropBarometer();
@@ -77,11 +67,15 @@ export async function startTracking(flightId: string | null = null): Promise<voi
 export async function stopTracking(): Promise<void> {
   const { trackId, mode } = useTracking.getState();
   if (mode === 'simulation') return stopSimulation();
+  // Let a rate change in flight finish first: it would otherwise restart the updates.
+  await endSampling();
   try {
     if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
       await Location.stopLocationUpdatesAsync(LOCATION_TASK);
     }
   } catch (e) {
+    // Still recording: keep adapting the rate.
+    beginSampling(null);
     useTracking.setState({ error: message(e) });
     return;
   }
@@ -120,6 +114,8 @@ export async function restoreTracking(): Promise<void> {
         phaseState: phaseStateAfter(points),
       });
       releaseBarometer ??= await acquireBarometer();
+      // The rate the OS runs at is unknown after a relaunch: the next batch sets it.
+      beginSampling(null);
     } else if (running) {
       // Updates survived but their track is gone: nothing to record into.
       await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
