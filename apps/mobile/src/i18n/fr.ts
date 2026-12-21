@@ -445,6 +445,12 @@ export const fr: Translations = {
     loading: 'Recherche de la position de l’avion…',
   },
   settings: {
+    import: 'Importer',
+    importFlighty: 'Depuis Flighty',
+    importOther: 'Depuis un autre carnet',
+    importHint: 'Choisis le fichier CSV exporté depuis Flighty, myFlightradar24, OpenFlights ou App in the Air. Il est lu sur ton téléphone et n’est envoyé nulle part. Les vols déjà présents ne sont pas ajoutés deux fois, et les vols à venir apparaissent dans Mes vols.',
+    importSkipped_one: '{{count}} vol ignoré : déjà présent ou aéroport inconnu.',
+    importSkipped_other: '{{count}} vols ignorés : déjà présents ou aéroport inconnu.',
     status: 'Statut des vols',
     statusTitle: 'Statut des vols',
     statusIntro: 'Pour le statut du jour, choisis une clé fournisseur stockée dans le trousseau ou connecte ton instance Planar auto-hébergée. Son adresse HTTPS et son jeton restent dans le stockage sécurisé du téléphone.',

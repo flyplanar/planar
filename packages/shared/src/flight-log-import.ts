@@ -1,13 +1,14 @@
 import { assertImportTextSize, MAX_IMPORTED_CELLS_PER_RECORD, MAX_IMPORTED_RAW_RECORDS, parseUtcTimestamp } from './import-text.ts';
 
 /** Pure importers for user-owned flight diary files. No third-party data is bundled. */
-export type FlightLogSource = 'flightradar24' | 'openflights' | 'app-in-the-air';
+export type FlightLogSource = 'flightradar24' | 'openflights' | 'app-in-the-air' | 'flighty';
 
 export interface ImportedFlightLog {
   source: FlightLogSource;
   departureDate: string;
   departureAt: number | null;
   departureLocalTime: string | null;
+  /** Local arrival date when the file gives it; null means "same day, or the next one if the time wraps". */
   arrivalDateLocal: string | null;
   arrivalLocalTime: string | null;
   from: string;
@@ -261,14 +262,61 @@ function parseHeaderFile(rows: string[][], source: 'flightradar24' | 'openflight
       if (time && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(time)) {
         const parts = time.split(':').map(Number);
         flight.arrivalLocalTime = `${String(parts[0]).padStart(2, '0')}:${String(parts[1]).padStart(2, '0')}`;
-        flight.arrivalDateLocal = flight.departureDate;
       }
     }
     return flight;
   }).filter((flight): flight is ImportedFlightLog => flight !== null);
 }
 
-/** Import official OpenFlights headers, common myFlightradar24 export headers, or App in the Air data.txt. */
+const FLIGHTY_REQUIRED = ['date', 'airline', 'flight', 'from', 'to', 'canceled', 'gate departure scheduled'];
+
+/**
+ * Flighty's CSV export. Airlines are ICAO codes ("AFR") and every time is the local wall-clock
+ * time at its airport ("2025-04-05T06:05"); actual times are preferred to scheduled ones. Cancelled
+ * flights are left out, and a diverted flight ends where it actually landed.
+ */
+function parseFlighty(rows: string[][]): ImportedFlightLog[] {
+  const header = rows[0]!.map((cell) => norm(cell));
+  const col = (name: string) => header.indexOf(norm(name));
+  const at = (row: readonly string[], ...names: string[]) => {
+    for (const name of names) {
+      const parsed = parseDate(row[col(name)]);
+      if (parsed?.localTime) return parsed;
+    }
+    return null;
+  };
+  const flights: ImportedFlightLog[] = [];
+  for (const row of rows.slice(1)) {
+    if (/^true$/i.test(row[col('canceled')]?.trim() ?? '')) continue;
+    const date = parseDate(row[col('date')]);
+    const from = airportCode(row[col('from')]);
+    const to = airportCode(clean(row[col('diverted to')]) ?? row[col('to')]);
+    if (!date || !from || !to) continue;
+    const departure = at(row, 'gate departure actual', 'take off actual', 'gate departure scheduled', 'take off scheduled');
+    const arrival = at(row, 'gate arrival actual', 'landing actual', 'gate arrival scheduled', 'landing scheduled');
+    const airline = clean(row[col('airline')])?.toUpperCase() ?? null;
+    const number = clean(row[col('flight')])?.toUpperCase().replace(/^0+(?=\d)/, '') ?? null;
+    const carrier = airline && /^[A-Z0-9]{2,3}$/.test(airline) ? airline : null;
+    flights.push({
+      source: 'flighty',
+      departureDate: date.date,
+      departureAt: null,
+      departureLocalTime: departure?.localTime ?? null,
+      arrivalDateLocal: arrival?.date ?? null,
+      arrivalLocalTime: arrival?.localTime ?? null,
+      from,
+      to,
+      airline: null,
+      flightNumber: carrier && number && /^\d{1,5}[A-Z]?$/.test(number) ? `${carrier}${number}` : number,
+      aircraftType: clean(row[col('aircraft type name')]),
+      durationMinutes: null,
+      seat: clean(row[col('seat')]),
+    });
+  }
+  return flights;
+}
+
+/** Import Flighty CSV exports, official OpenFlights headers, common myFlightradar24 export headers, or App in the Air data.txt. */
 export function parseFlightLog(text: string): ImportedFlightLog[] {
   assertImportTextSize(text);
   assertRawLineLimit(text);
@@ -281,6 +329,7 @@ export function parseFlightLog(text: string): ImportedFlightLog[] {
     throw new FlightLogImportError(`more than ${MAX_IMPORTED_FLIGHTS} flights`);
   }
   const header = rows[0]!.map((cell) => norm(cell));
+  if (FLIGHTY_REQUIRED.every((name) => header.includes(norm(name)))) return parseFlighty(rows);
   if (header[0] === 'date' && header[1] === 'from' && header[2] === 'to') return parseHeaderFile(rows, 'openflights');
   if (field(header, ['flight number', 'flight_number', 'flight code']) >= 0 && field(header, ['origin', 'from', 'departure airport']) >= 0) {
     return parseHeaderFile(rows, 'flightradar24');

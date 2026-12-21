@@ -28,7 +28,8 @@ export async function importFlightHistory(): Promise<FlightHistoryImportResult> 
       }
       if (flight.durationMinutes === null && flight.departureAt !== null && flight.arrivalLocalTime) {
         let arrivalDate = flight.arrivalDateLocal ?? flight.departureDate;
-        if (flight.departureLocalTime && flight.arrivalLocalTime <= flight.departureLocalTime) {
+        // Without an arrival date, an arrival time earlier than the departure means the next day.
+        if (flight.arrivalDateLocal === null && flight.departureLocalTime && flight.arrivalLocalTime <= flight.departureLocalTime) {
           const next = new Date(`${arrivalDate}T12:00:00Z`);
           next.setUTCDate(next.getUTCDate() + 1);
           arrivalDate = next.toISOString().slice(0, 10);
