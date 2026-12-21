@@ -114,3 +114,63 @@ export function ambiguousActiveIataCodes(airlines: readonly AirlineRecord[]): Se
   return new Set([...icaoByIata].filter(([, icaos]) => icaos.size > 1).map(([iata]) => iata));
 }
 
+/** Subsidiary ICAO → ICAO of the brand it flies under (easyJet Europe → easyJet). */
+export type AirlineBrands = Readonly<Record<string, string>>;
+
+export function parseAirlineBrands(value: unknown): AirlineBrands {
+  if (!record(value)) throw new Error('airline-brands.json must be an object of ICAO codes');
+  for (const [child, brand] of Object.entries(value)) {
+    if (!ICAO_CODE.test(child) || typeof brand !== 'string' || !ICAO_CODE.test(brand)) throw new Error(`airline-brands.json: invalid entry ${child}`);
+    if (brand in value) throw new Error(`airline-brands.json: ${child} points to ${brand}, itself a subsidiary`);
+  }
+  return value as AirlineBrands;
+}
+
+/** Subsidiaries without their own artwork take the mark and colour of their brand. */
+export function applyBrands(airlines: readonly AirlineRecord[], brands: AirlineBrands): AirlineRecord[] {
+  const byIcao = new Map(airlines.map((airline) => [airline.icao, airline]));
+  return airlines.map((airline) => {
+    const code = brands[airline.icao];
+    if (!code) return airline;
+    const brand = byIcao.get(code);
+    if (!brand) throw new Error(`airline-brands.json: unknown brand ${code}`);
+    const inherits = !airline.slug;
+    return {
+      ...airline,
+      color: airline.color ?? brand.color,
+      slug: inherits ? brand.slug : airline.slug,
+      attribution: inherits ? brand.attribution : airline.attribution,
+    };
+  });
+}
+
+// Freight-only carriers whose name does not say "cargo": Atlas Air, Cargolux, Cargolux Italia.
+const FREIGHT_ICAO = new Set(['GTI', 'CLX', 'ICV']);
+
+/**
+ * The passenger airline meant by each IATA code, as ICAO. Codes are often shared with a freight or
+ * regional arm (LH: Lufthansa and Lufthansa Cargo), or with a stale Wikidata entry: the curated
+ * Soaring Symbols airline, or a subsidiary listed in airline-brands.json, wins. Codes that still name several airlines are left out.
+ */
+export function primaryIcaoByIata(airlines: readonly AirlineRecord[], brands: AirlineBrands): Map<string, string> {
+  const byIata = new Map<string, AirlineRecord[]>();
+  for (const airline of airlines) {
+    if (!airline.active || !airline.iata) continue;
+    byIata.set(airline.iata, [...(byIata.get(airline.iata) ?? []), airline]);
+  }
+  const primary = new Map<string, string>();
+  for (const [iata, all] of byIata) {
+    const only = (rows: AirlineRecord[]) => {
+      const icaos = new Set(rows.map((row) => row.icao));
+      return icaos.size === 1 ? rows[0]!.icao : null;
+    };
+    const codes = new Set(all.map((row) => row.icao));
+    const passenger = all.filter(
+      (row) => !FREIGHT_ICAO.has(row.icao) && !/\bcargo\b/i.test(row.name) && !codes.has(brands[row.icao] ?? ''),
+    );
+    const curated = passenger.filter((row) => row.source === 'soaring-symbols' || row.icao in brands);
+    const icao = only(all) ?? only(curated.length ? curated : passenger);
+    if (icao) primary.set(iata, icao);
+  }
+  return primary;
+}

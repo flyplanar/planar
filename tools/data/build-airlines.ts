@@ -10,7 +10,15 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { Resvg } from '@resvg/resvg-js';
-import { ambiguousActiveIataCodes, mergeAirlines, parseSoaringAirlines, parseWikidataAirlines } from './airline-data.ts';
+import {
+  ambiguousActiveIataCodes,
+  applyBrands,
+  mergeAirlines,
+  parseAirlineBrands,
+  parseSoaringAirlines,
+  parseWikidataAirlines,
+  primaryIcaoByIata,
+} from './airline-data.ts';
 import type { AirlineRecord, WikidataSparqlResponse } from './airline-data.ts';
 
 const SOARING_VERSION = '0.6.6';
@@ -20,8 +28,9 @@ const SOARING_URL = `https://github.com/soaring-symbols/soaring-symbols/tree/v${
 const WIKIDATA_ENDPOINT = 'https://query.wikidata.org/sparql';
 const OUT = resolve(import.meta.dirname, '../../apps/mobile/assets/data/airlines.db');
 const EXCLUDE_FILE = resolve(import.meta.dirname, 'airline-logos-exclude.json');
+const BRANDS_FILE = resolve(import.meta.dirname, 'airline-brands.json');
 const LOGO_SIZE = 96;
-export const AIRLINES_SCHEMA_VERSION = 1;
+export const AIRLINES_SCHEMA_VERSION = 2;
 
 const WIKIDATA_QUERY = `
 SELECT ?iata ?icao ?airlineLabel WHERE {
@@ -62,7 +71,8 @@ async function fetchWikidata(): Promise<WikidataSparqlResponse> {
 }
 
 async function loadLogo(airline: AirlineRecord, excluded: ReadonlySet<string>): Promise<Buffer | null> {
-  if (!airline.slug || excluded.has(airline.icao)) return null;
+  // Excluding a brand also removes its mark from its subsidiaries.
+  if (!airline.slug || excluded.has(airline.icao) || excluded.has(brands[airline.icao] ?? '')) return null;
   const svgPath = resolve(SOARING_DIST, 'airlines', airline.slug, 'icon.svg');
   if (!existsSync(svgPath)) return null;
   const svg = readFileSync(svgPath, 'utf8');
@@ -91,7 +101,9 @@ async function mapWithConcurrency<T, R>(values: readonly T[], limit: number, map
 const rawSoaring = JSON.parse(readFileSync(resolve(SOARING_DIST, 'airlines.json'), 'utf8')) as unknown;
 const soaring = parseSoaringAirlines(rawSoaring);
 const wikidata = parseWikidataAirlines(await fetchWikidata());
-const merged = mergeAirlines(soaring, wikidata);
+const brands = parseAirlineBrands(JSON.parse(readFileSync(BRANDS_FILE, 'utf8')));
+const merged = applyBrands(mergeAirlines(soaring, wikidata), brands);
+const primaryByIata = primaryIcaoByIata(merged, brands);
 const excluded = readExcludedCodes();
 const logos = await mapWithConcurrency(merged, 8, (airline) => loadLogo(airline, excluded));
 const airlines: BuildAirline[] = merged.map((airline, index) => ({ ...airline, logo: logos[index]! }));
@@ -112,15 +124,17 @@ db.exec(`
     logo BLOB,
     attribution TEXT,
     active INTEGER NOT NULL,
-    preferred INTEGER NOT NULL
+    preferred INTEGER NOT NULL,
+    brand TEXT,               -- ICAO of the brand a subsidiary flies under
+    iata_primary INTEGER NOT NULL -- 1 when this airline is the one meant by its IATA code
   );
   CREATE INDEX airlines_icao ON airlines(icao);
   CREATE INDEX airlines_iata ON airlines(iata);
   CREATE INDEX airlines_active_iata ON airlines(iata) WHERE active = 1;
 `);
 const insert = db.prepare(
-  `INSERT INTO airlines (icao, iata, name, color, logo, attribution, active, preferred)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  `INSERT INTO airlines (icao, iata, name, color, logo, attribution, active, preferred, brand, iata_primary)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 );
 const meta = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
 
@@ -135,6 +149,8 @@ for (const airline of airlines) {
     airline.attribution,
     airline.active ? 1 : 0,
     airline.preferred ? 1 : 0,
+    brands[airline.icao] ?? null,
+    airline.active && airline.iata && primaryByIata.get(airline.iata) === airline.icao ? 1 : 0,
   );
 }
 const ambiguousIata = ambiguousActiveIataCodes(airlines);
