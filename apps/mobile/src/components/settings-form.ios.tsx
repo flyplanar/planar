@@ -1,4 +1,4 @@
-import { Button, Form, Host, LabeledContent, Picker, Section, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, LabeledContent, Picker, Section, Text, Toggle } from '@expo/ui/swift-ui';
 import { router } from 'expo-router';
 import { font, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import Constants from 'expo-constants';
@@ -11,7 +11,7 @@ export type { DataStatus } from './settings-form.types';
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
-  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit } = useSettings();
+  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit, recordRaw, setRecordRaw } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
 
   return (
@@ -55,6 +55,12 @@ export function SettingsForm({ status }: SettingsFormProps) {
           </LabeledContent>
           <Button label={t('settings.packs')} onPress={() => router.push('/settings/packs')} />
           <Button label={t('settings.status')} onPress={() => router.push('/settings/status')} />
+        </Section>
+        <Section
+          title={t('settings.advanced')}
+          footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.recordRawHint')}</Text>}
+        >
+          <Toggle label={t('settings.recordRaw')} isOn={recordRaw} onIsOnChange={setRecordRaw} />
         </Section>
         <Section title={t('settings.about')} footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.credits')}</Text>}>
           <LabeledContent label={t('settings.version')}>

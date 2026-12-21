@@ -142,6 +142,20 @@ export default function LogbookScreen() {
           </Pressable>
         </Link>
       ) : null}
+      {real.length ? (
+        <Link href="/logbook/map" asChild>
+          <Pressable accessibilityRole="button">
+            {({ pressed }) => (
+              <Card style={[styles.card, styles.row, pressed && { opacity: 0.7 }]}>
+                <AppText variant="headline" style={styles.flex}>
+                  {t('logbookMap.title')}
+                </AppText>
+                <AppText muted>{t('logbookMap.cardHint')}</AppText>
+              </Card>
+            )}
+          </Pressable>
+        </Link>
+      ) : null}
       {entries?.map((e) => (
         <Link key={e.id} href={{ pathname: '/logbook/track/[id]', params: { id: e.id } }} asChild>
           <Pressable accessibilityRole="button">

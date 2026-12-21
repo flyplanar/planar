@@ -1,6 +1,6 @@
 # Avancement
 
-> Mis à jour le 2026-12-20 (soir). Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
+> Mis à jour le 2026-12-21. Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
 
 | Jalon | État | Contenu livré |
 |---|---|---|
@@ -9,11 +9,11 @@
 | **J1b** Données | ✅ | Workflow mensuel → GitHub Releases (monde z6, z9, z10 ouest/est) et manifeste vérifié ; plans d'aéroport OSM par vol. *Reste : POI* |
 | **J1c** Préparation | ✅ | Ajout manuel d'un vol, orthodromie, distance et durée estimée, packs hors ligne (monde + corridor extrait sur le téléphone, plafonné à 64 Mio, réduit automatiquement), « Prêt pour le vol ✅ », gestion des cartes et de la source des données. *Reste : relief (AGL)* |
 | **J1d** En vol | ✅ | Carte à 3 sources (monde, corridor, plans d'aéroport), route, distance restante, ETA, alerte hors route |
-| **J1e** Simulation | ✅ | Vol simulé le long de la route (×1, ×10, ×60) dans le vrai pipeline. *Reste : enregistreur brut et traces de test réelles* |
-| **J2** Moteur | 🟡 | Filtre GPS qui se recale tout seul, détection des phases (roulage, décollage, montée, croisière, descente, approche, atterrissage, parking ; y compris trace démarrée en vol et arrivée en altitude), vitesse verticale, estime avec cercle d'incertitude, reprise de l'état après redémarrage. *Reste : EKF baro + GNSS, module natif `planar-sensors` (baromètre écran éteint sur Android), échantillonnage adaptatif* |
+| **J1e** Simulation | ✅ | Vol simulé le long de la route (×1, ×10, ×60) dans le vrai pipeline ; enregistreur local des relevés GNSS et barométriques, export et rejeu à vitesse accélérée. *Reste : traces de test réelles* |
+| **J2** Moteur | 🟡 | Filtre de Kalman GNSS (position, vitesse et altitude) avec pression cabine comme indice de variation verticale, réinitialisation sur données cohérentes et reprise de l'état après redémarrage ; détection des phases, vitesse verticale et estime avec cercle d'incertitude. *Reste : module natif `planar-sensors` (baromètre écran éteint sur Android), échantillonnage adaptatif* |
 | **J3** Vols à venir | 🟡 | Trajet habituel depuis le numéro de vol (adsbdb, gratuit sans clé), scan de carte d'embarquement (caméra, image, pass Wallet `.pkpass`, format IATA BCBP), préparation automatique des cartes à l'ajout et en arrière-plan (option Wi-Fi uniquement), statut du jour avec ta propre clé AeroDataBox (RapidAPI, API.Market ou directe ; clé dans le trousseau, cache 7 jours max) : heure prévue, retard, terminal, porte, tapis, avion. *Reste : autres fournisseurs BYOK, instance Docker* |
 | **J4** Notifications | 🟡 | Rappels locaux la veille (19 h) et le matin du vol (7 h), qui disent si les cartes sont prêtes ; un appui ouvre le vol. Widget iOS « Prochain vol » (petit, moyen, écran verrouillé) dont la frise passe seule de « Demain » à « Aujourd'hui » puis au vol suivant ; Live Activity du vol suivi (écran verrouillé, Dynamic Island : phase, progression, ETA, distance restante). *Reste : widgets Android, push de changements (porte, retard)* |
-| **J5** Carnet | 🟡 | Carnet des traces, stats classiques et ludiques (tour de la Terre, Lune, dilatation du temps), export GPX/CSV, 15 badges datés avec progression, récap annuel (vols, distance, temps en l'air, aéroports, trajet favori, vol le plus long). *Reste : imports (GPX, autres apps), carte de toutes les traces* |
+| **J5** Carnet | 🟡 | Carnet des traces, carte de tous les vols réels et de leurs aéroports, stats classiques et ludiques (tour de la Terre, Lune, dilatation du temps), export GPX/CSV, import GPX, 15 badges datés avec progression, récap annuel (vols, distance, temps en l'air, aéroports, trajet favori, vol le plus long). *Reste : imports depuis d'autres apps* |
 | **J6** Finitions | ⏳ | — |
 
 ## Revues de code

@@ -1,5 +1,15 @@
 // Android and fallback implementation (Jetpack Compose via @expo/ui). iOS: settings-form.ios.tsx.
-import { Button, Column, Host, LazyColumn, ListItem, SegmentedButton, SingleChoiceSegmentedButtonRow, Text } from '@expo/ui/jetpack-compose';
+import {
+  Button,
+  Column,
+  Host,
+  LazyColumn,
+  ListItem,
+  SegmentedButton,
+  SingleChoiceSegmentedButtonRow,
+  Switch,
+  Text,
+} from '@expo/ui/jetpack-compose';
 import { router } from 'expo-router';
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
 import Constants from 'expo-constants';
@@ -53,7 +63,7 @@ function Row({ headline, supporting }: { headline: string; supporting: string })
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
-  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit } = useSettings();
+  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit, recordRaw, setRecordRaw } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
 
   return (
@@ -76,6 +86,20 @@ export function SettingsForm({ status }: SettingsFormProps) {
         <Button onClick={() => router.push('/settings/status')} modifiers={[padding(16, 8, 16, 8)]}>
           <Text>{t('settings.status')}</Text>
         </Button>
+        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
+          {t('settings.advanced')}
+        </Text>
+        <ListItem>
+          <ListItem.HeadlineContent>
+            <Text>{t('settings.recordRaw')}</Text>
+          </ListItem.HeadlineContent>
+          <ListItem.SupportingContent>
+            <Text>{t('settings.recordRawHint')}</Text>
+          </ListItem.SupportingContent>
+          <ListItem.TrailingContent>
+            <Switch value={recordRaw} onCheckedChange={setRecordRaw} />
+          </ListItem.TrailingContent>
+        </ListItem>
         <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
           {t('settings.about')}
         </Text>
