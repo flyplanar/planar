@@ -12,6 +12,7 @@ export * from './flight-log-import.ts';
 export * from './aviation-weather.ts';
 export * from './aviation-weather-api.ts';
 export * from './adsb-position.ts';
+export * from './adsb-callsign-tracker.ts';
 export * from './kml-import.ts';
 export * from './csv-import.ts';
 export * from './aerodatabox.ts';
