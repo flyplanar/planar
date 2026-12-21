@@ -7,6 +7,7 @@ import {
   dataFileUrl,
   DEFAULT_DATA_BASE_URL,
   manifestUrl,
+  normalisePublicHttpsEndpoint,
   parseDataManifest,
   type DataFile,
   type DataManifest,
@@ -14,6 +15,9 @@ import {
 import { Compression, PMTilesReader, type Codec } from '@planar/tiles';
 import { gunzipSync, gzipSync } from 'fflate';
 import { useSettings } from '@/settings/store';
+import { requestWithTimeout } from '@/network/request';
+
+const REQUEST_TIMEOUT_MS = 20_000;
 
 /** PMTiles directories and metadata are gzip-compressed; fflate runs under Hermes. */
 export const gzip: Codec = {
@@ -22,7 +26,7 @@ export const gzip: Codec = {
   decompress: (d) => gunzipSync(d),
 };
 
-export const dataBaseUrl = () => useSettings.getState().dataBaseUrl ?? DEFAULT_DATA_BASE_URL;
+export const dataBaseUrl = () => normalisePublicHttpsEndpoint(useSettings.getState().dataBaseUrl ?? DEFAULT_DATA_BASE_URL);
 
 export class HttpError extends Error {
   readonly status: number;
@@ -34,20 +38,29 @@ export class HttpError extends Error {
 }
 
 export async function fetchManifest(base = dataBaseUrl()): Promise<DataManifest> {
-  const url = manifestUrl(base);
-  const res = await fetch(url);
-  if (!res.ok) throw new HttpError(url, res.status);
-  return parseDataManifest(await res.text());
+  const url = manifestUrl(normalisePublicHttpsEndpoint(base));
+  const result = await requestWithTimeout(url, {}, REQUEST_TIMEOUT_MS, async (res) => ({
+    status: res.status,
+    ok: res.ok,
+    text: await res.text(),
+  }));
+  if (!result.ok) throw new HttpError(url, result.status);
+  return parseDataManifest(result.text);
 }
 
-export const fileUrl = (manifest: DataManifest, file: DataFile) => dataFileUrl(manifest, file, dataBaseUrl());
+export const fileUrl = (manifest: DataManifest, file: DataFile) => dataFileUrl(manifest, file, normalisePublicHttpsEndpoint(dataBaseUrl()));
 
 /** Range reader over HTTPS. GitHub redirects release assets; fetch follows with the header. */
 export function httpRangeReader(url: string) {
   return async (offset: number, length: number): Promise<Uint8Array> => {
-    const res = await fetch(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
-    if (res.status !== 206) throw new HttpError(url, res.status);
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const result = await requestWithTimeout(
+      url,
+      { headers: { Range: `bytes=${offset}-${offset + length - 1}` } },
+      REQUEST_TIMEOUT_MS,
+      async (res) => ({ status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) }),
+    );
+    if (result.status !== 206) throw new HttpError(url, result.status);
+    const bytes = result.bytes;
     if (bytes.length !== length) throw new Error(`short read ${bytes.length}/${length} from ${url}`);
     return bytes;
   };

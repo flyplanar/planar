@@ -3,13 +3,13 @@ package fr.metrixmedia.planarsensors
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.hardware.BatteryManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.GnssStatus
 import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper

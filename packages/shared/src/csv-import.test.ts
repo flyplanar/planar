@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CSV_COLUMNS, trackToCsv } from './export.ts';
 import { CsvTrackError, parseCsvTrack } from './csv-import.ts';
+import { MAX_IMPORTED_RAW_RECORDS } from './import-text.ts';
 import type { TrackPoint } from './model.ts';
 
 const point = (index: number): TrackPoint => ({
@@ -89,4 +90,25 @@ test('reads offset-less ISO timestamps as UTC unless the header says local', () 
   assert.equal(parseCsvTrack(`time,lat,lon\n2026-12-20T11:00:05+01:00,49,2\n`).points[0]!.t, expected);
   const local = parseCsvTrack(`Time (local),lat,lon\n2026-12-20T10:00:05,49,2\n`);
   assert.equal(local.points[0]!.t, new Date(2026, 11, 20, 10, 0, 5).getTime());
+});
+
+test('rejects malformed ISO dates and malformed CSV quotes, while honoring UTF BOM after decoding', () => {
+  assert.throws(() => parseCsvTrack('time,lat,lon\n2026-02-31T10:00:00Z,49,2\n'), /no timestamped points/);
+  assert.throws(() => parseCsvTrack('time,lat,lon\n2026-01-01T10:00:00Z,49x,2\n"oops"tail\n'), /unexpected character/);
+  const parsed = parseCsvTrack('\uFEFFtime,latitude,longitude\n2026-01-01T10:00:00Z,49,2\n');
+  assert.equal(parsed.points.length, 1);
+});
+
+test('accepts a huge number of invalid rows without counting them as valid track points', () => {
+  const csv = `time,lat,lon\n${'bad,999,999\n'.repeat(20_001)}2026-01-01T10:00:00Z,49,2\n`;
+  assert.equal(parseCsvTrack(csv).points.length, 1);
+});
+
+test('caps dense invalid raw CSV rows before retaining the whole file as row arrays', () => {
+  const csv = `time,lat,lon\n${'bad,0,0\n'.repeat(MAX_IMPORTED_RAW_RECORDS + 1)}`;
+  assert.throws(() => parseCsvTrack(csv), CsvTrackError);
+});
+
+test('caps delimiter-heavy CSV rows before allocating a large cell array', () => {
+  assert.throws(() => parseCsvTrack(`time,lat,lon${','.repeat(1_024)}`), /more than 1024 columns/);
 });

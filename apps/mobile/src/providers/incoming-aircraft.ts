@@ -1,12 +1,18 @@
 import { fetchTrackedAircraft, type IncomingAircraft, type TrackedAircraftQuery } from '@planar/shared';
+import { requestWithTimeout } from '@/network/request';
 
 const ADSB_CACHE_MS = 90_000;
+const TIMEOUT_MS = 15_000;
 const aircraftCache = new Map<string, { expiresAt: number; value: IncomingAircraft | null }>();
 const aircraftRequests = new Map<string, Promise<IncomingAircraft | null>>();
 
 const get = async (url: string, init: { headers: Record<string, string> }) => {
-  const response = await fetch(url, init);
-  return { status: response.status, json: () => response.json() as Promise<unknown> };
+  return requestWithTimeout(url, init, TIMEOUT_MS, async (response) => {
+    const body: unknown = response.status === 204 || response.status === 404 || response.status === 429
+      ? null
+      : await response.json();
+    return { status: response.status, json: async () => body };
+  });
 };
 
 /** ADS-B positions are deliberately transient and are never written to the flight database. */

@@ -1,3 +1,5 @@
+import { assertImportTextSize, MAX_IMPORTED_CELLS_PER_RECORD, MAX_IMPORTED_RAW_RECORDS, parseUtcTimestamp } from './import-text.ts';
+
 /** Pure importers for user-owned flight diary files. No third-party data is bundled. */
 export type FlightLogSource = 'flightradar24' | 'openflights' | 'app-in-the-air';
 
@@ -21,48 +23,102 @@ export class FlightLogImportError extends Error {
   override name = 'FlightLogImportError';
 }
 
+export const MAX_IMPORTED_FLIGHTS = 100_000;
+const MAX_FLIGHT_DURATION_MINUTES = 7 * 24 * 60;
+
 type Delimiter = ',' | ';' | '\t';
 
-function parseRows(text: string, delimiter: Delimiter): string[][] {
+function parseRows(text: string, delimiter: Delimiter, maxRows: number): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
   let quoted = false;
+  let quoteClosed = false;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quoted) {
       if (ch === '"' && text[i + 1] === '"') {
         cell += '"';
         i++;
-      } else if (ch === '"') quoted = false;
+      } else if (ch === '"') {
+        quoted = false;
+        quoteClosed = true;
+      }
       else cell += ch;
     } else if (ch === '"' && cell.length === 0) quoted = true;
+    else if (ch === '"') throw new FlightLogImportError('unexpected quote in CSV field');
     else if (ch === delimiter) {
+      if (row.length >= MAX_IMPORTED_CELLS_PER_RECORD) throw new FlightLogImportError(`more than ${MAX_IMPORTED_CELLS_PER_RECORD} columns in a CSV row`);
       row.push(cell.trim());
       cell = '';
+      quoteClosed = false;
     } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
+      if (row.length >= MAX_IMPORTED_CELLS_PER_RECORD) throw new FlightLogImportError(`more than ${MAX_IMPORTED_CELLS_PER_RECORD} columns in a CSV row`);
       row.push(cell.trim());
-      if (row.some(Boolean)) rows.push(row);
+      if (row.some(Boolean)) {
+        if (rows.length >= maxRows) throw new FlightLogImportError(`more than ${MAX_IMPORTED_FLIGHTS} flights`);
+        rows.push(row);
+      }
       row = [];
       cell = '';
-    } else cell += ch;
+      quoteClosed = false;
+    } else if (quoteClosed && !/\s/.test(ch)) throw new FlightLogImportError('unexpected character after quoted field');
+    else cell += ch;
   }
   if (quoted) throw new FlightLogImportError('unterminated quoted field');
+  if (row.length >= MAX_IMPORTED_CELLS_PER_RECORD) throw new FlightLogImportError(`more than ${MAX_IMPORTED_CELLS_PER_RECORD} columns in a CSV row`);
   row.push(cell.trim());
-  if (row.some(Boolean)) rows.push(row);
+  if (row.some(Boolean)) {
+    if (rows.length >= maxRows) throw new FlightLogImportError(`more than ${MAX_IMPORTED_FLIGHTS} flights`);
+    rows.push(row);
+  }
   return rows;
 }
 
-function chooseDelimiter(line: string): Delimiter {
+function chooseDelimiter(text: string, start: number, end: number): Delimiter {
   let quoted = false;
   const counts: Record<Delimiter, number> = { ',': 0, ';': 0, '\t': 0 };
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
+  for (let i = start; i < end; i++) {
+    const ch = text[i]!;
     if (ch === '"') quoted = !quoted;
     else if (!quoted && ch in counts) counts[ch as Delimiter]++;
   }
   return (Object.keys(counts) as Delimiter[]).sort((a, b) => counts[b] - counts[a])[0] ?? ',';
+}
+
+/** Count physical records before creating any row arrays, including blank and malformed rows. */
+function assertRawLineLimit(text: string): void {
+  let lines = 1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '\r') {
+      lines++;
+      if (text[i + 1] === '\n') i++;
+    } else if (ch === '\n') lines++;
+    if (lines > MAX_IMPORTED_RAW_RECORDS) {
+      throw new FlightLogImportError(`more than ${MAX_IMPORTED_RAW_RECORDS} raw CSV lines`);
+    }
+  }
+}
+
+function firstNonEmptyLineRange(text: string): [number, number] | null {
+  let start = 0;
+  while (start < text.length) {
+    let end = start;
+    while (end < text.length && text[end] !== '\r' && text[end] !== '\n') end++;
+    let nonWhitespace = false;
+    for (let i = start; i < end; i++) {
+      if (!/\s/.test(text[i]!)) {
+        nonWhitespace = true;
+        break;
+      }
+    }
+    if (nonWhitespace) return [start, end];
+    if (end < text.length && text[end] === '\r' && text[end + 1] === '\n') end++;
+    start = end + 1;
+  }
+  return null;
 }
 
 const norm = (value: string) => value.replace(/^\uFEFF/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -90,17 +146,28 @@ function airportCode(value: string | undefined): string | null {
 function parseDate(value: string | undefined): { date: string; at: number | null; localTime: string | null } | null {
   const raw = value?.trim();
   if (!raw) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(raw);
   if (match) {
     const y = Number(match[1]);
     const m = Number(match[2]);
     const d = Number(match[3]);
     const check = new Date(Date.UTC(y, m - 1, d));
     if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
-    const hasOffset = raw.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(raw);
+    const hasOffset = Boolean(match[8]);
+    if (match[4]) {
+      const hour = Number(match[4]);
+      const minute = Number(match[5]);
+      const second = Number(match[6] ?? 0);
+      if (hour > 23 || minute > 59 || second > 59) return null;
+      if (hasOffset) {
+        const absolute = raw.replace(' ', 'T');
+        const at = parseUtcTimestamp(absolute);
+        return at === null ? null : { date: `${match[1]}-${match[2]}-${match[3]}`, at, localTime: null };
+      }
+    }
     return {
       date: `${match[1]}-${match[2]}-${match[3]}`,
-      at: match[4] && hasOffset ? (Date.parse(raw) || null) : null,
+      at: null,
       localTime: match[4] && !hasOffset ? `${match[4]}:${match[5]}` : null,
     };
   }
@@ -121,9 +188,15 @@ function parseDate(value: string | undefined): { date: string; at: number | null
 function duration(value: string | undefined): number | null {
   if (!value) return null;
   const hoursMinutes = /^(\d{1,3}):(\d{2})$/.exec(value.trim());
-  if (hoursMinutes) return Number(hoursMinutes[1]) * 60 + Number(hoursMinutes[2]);
+  if (hoursMinutes) {
+    const minutes = Number(hoursMinutes[2]);
+    const total = Number(hoursMinutes[1]) * 60 + minutes;
+    return minutes <= 59 && total <= MAX_FLIGHT_DURATION_MINUTES ? total : null;
+  }
   const numeric = /^(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)$/i.exec(value.trim());
-  return numeric ? Math.round(Number(numeric[1]) * 60) : null;
+  if (!numeric) return null;
+  const total = Math.round(Number(numeric[1]) * 60);
+  return Number.isSafeInteger(total) && total >= 0 && total <= MAX_FLIGHT_DURATION_MINUTES ? total : null;
 }
 
 function rowFlight(
@@ -197,11 +270,16 @@ function parseHeaderFile(rows: string[][], source: 'flightradar24' | 'openflight
 
 /** Import official OpenFlights headers, common myFlightradar24 export headers, or App in the Air data.txt. */
 export function parseFlightLog(text: string): ImportedFlightLog[] {
-  const cleanText = text.replace(/^\uFEFF/, '').trim();
-  if (!cleanText) throw new FlightLogImportError('empty flight log');
-  const lines = cleanText.split(/\r?\n/).filter((line) => line.trim());
-  const delimiter = chooseDelimiter(lines[0]!);
-  const rows = parseRows(cleanText, delimiter);
+  assertImportTextSize(text);
+  assertRawLineLimit(text);
+  const firstLine = firstNonEmptyLineRange(text);
+  if (!firstLine) throw new FlightLogImportError('empty flight log');
+  const delimiter = chooseDelimiter(text, firstLine[0], firstLine[1]);
+  const cleanText = text.startsWith('\uFEFF') ? text.slice(1) : text;
+  const rows = parseRows(cleanText, delimiter, MAX_IMPORTED_FLIGHTS + 1);
+  if (rows.length - 1 > MAX_IMPORTED_FLIGHTS) {
+    throw new FlightLogImportError(`more than ${MAX_IMPORTED_FLIGHTS} flights`);
+  }
   const header = rows[0]!.map((cell) => norm(cell));
   if (header[0] === 'date' && header[1] === 'from' && header[2] === 'to') return parseHeaderFile(rows, 'openflights');
   if (field(header, ['flight number', 'flight_number', 'flight code']) >= 0 && field(header, ['origin', 'from', 'departure airport']) >= 0) {

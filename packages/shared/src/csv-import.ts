@@ -4,6 +4,7 @@
  * parsed without a runtime dependency so the same importer works in Node and on Hermes.
  */
 import { normalizeImportedPoints, MAX_IMPORTED_TRACK_POINTS, type ImportedTrack } from './gpx-import.ts';
+import { assertImportTextSize, MAX_IMPORTED_CELLS_PER_RECORD, MAX_IMPORTED_RAW_RECORDS, parseUtcTimestamp } from './import-text.ts';
 import type { TrackPoint } from './model.ts';
 
 export class CsvTrackError extends Error {
@@ -31,6 +32,7 @@ function rowsFromCsv(text: string, delimiter: Delimiter): string[][] {
   let row: string[] = [];
   let cell = '';
   let quoted = false;
+  let quoteClosed = false;
   for (let i = 0; i < text.length; i++) {
     const char = text[i]!;
     if (quoted) {
@@ -38,25 +40,42 @@ function rowsFromCsv(text: string, delimiter: Delimiter): string[][] {
         if (text[i + 1] === '"') {
           cell += '"';
           i++;
-        } else quoted = false;
+        } else {
+          quoted = false;
+          quoteClosed = true;
+        }
       } else cell += char;
       continue;
     }
-    if (char === '"' && cell.length === 0) quoted = true;
-    else if (char === delimiter) {
+    if (char === '"') {
+      if (cell.length === 0 && !quoteClosed) quoted = true;
+      else throw new CsvTrackError('unexpected quote in CSV field');
+    } else if (char === delimiter) {
+      if (row.length >= MAX_IMPORTED_CELLS_PER_RECORD) throw new CsvTrackError(`more than ${MAX_IMPORTED_CELLS_PER_RECORD} columns in a CSV row`);
       row.push(cell);
       cell = '';
+      quoteClosed = false;
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && text[i + 1] === '\n') i++;
+      if (row.length >= MAX_IMPORTED_CELLS_PER_RECORD) throw new CsvTrackError(`more than ${MAX_IMPORTED_CELLS_PER_RECORD} columns in a CSV row`);
       row.push(cell);
-      if (row.some((value) => value.trim())) rows.push(row);
+      if (row.some((value) => value.trim())) {
+        if (rows.length >= MAX_IMPORTED_RAW_RECORDS) throw new CsvTrackError(`more than ${MAX_IMPORTED_RAW_RECORDS} CSV rows`);
+        rows.push(row);
+      }
       row = [];
       cell = '';
-    } else cell += char;
+      quoteClosed = false;
+    } else if (quoteClosed && !/\s/.test(char)) throw new CsvTrackError('unexpected character after quoted field');
+    else cell += char;
   }
   if (quoted) throw new CsvTrackError('unterminated quoted field');
+  if (row.length >= MAX_IMPORTED_CELLS_PER_RECORD) throw new CsvTrackError(`more than ${MAX_IMPORTED_CELLS_PER_RECORD} columns in a CSV row`);
   row.push(cell);
-  if (row.some((value) => value.trim())) rows.push(row);
+  if (row.some((value) => value.trim())) {
+    if (rows.length >= MAX_IMPORTED_RAW_RECORDS) throw new CsvTrackError(`more than ${MAX_IMPORTED_RAW_RECORDS} CSV rows`);
+    rows.push(row);
+  }
   return rows;
 }
 
@@ -98,6 +117,15 @@ const ISO_WITHOUT_OFFSET = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d
  * "Time (UTC)"/"Zulu" header and by default too, because aviation track logs record UTC and
  * the device that imports a file is often not in the time zone where it was recorded.
  */
+function localIsoTimestamp(value: string): number | null {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(\.\d+)?)?$/.exec(value);
+  if (!match) return null;
+  const utc = parseUtcTimestamp(`${match[1]}T${match[2]}:${match[3] ?? '00'}${match[4] ?? ''}Z`);
+  if (utc === null) return null;
+  const local = Date.parse(`${match[1]}T${match[2]}:${match[3] ?? '00'}${match[4] ?? ''}`);
+  return Number.isFinite(local) ? local : null;
+}
+
 function timestampCell(value: string | undefined, delimiter: Delimiter, localTime: boolean): number | null {
   const text = value?.trim();
   if (!text) return null;
@@ -107,9 +135,14 @@ function timestampCell(value: string | undefined, delimiter: Delimiter, localTim
     return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds : null;
   }
   const iso = ISO_WITHOUT_OFFSET.exec(text);
-  // Rebuilt with an explicit `T` (and `Z` for UTC): a space separator is not ECMAScript's ISO
-  // format, so engines disagree on it (Hermes may reject what V8 reads as local time).
-  const date = Date.parse(iso ? `${iso[1]}T${iso[2]}${localTime ? '' : 'Z'}` : text);
+  if (iso) {
+    const canonical = `${iso[1]}T${iso[2]}`;
+    return localTime ? localIsoTimestamp(canonical) : parseUtcTimestamp(`${canonical.length === 16 ? `${canonical}:00` : canonical}Z`);
+  }
+  // Strictly validate ISO-like values so invalid dates such as February 31 are not normalized by
+  // different JS engines. Other common date strings keep Date.parse's documented-format fallback.
+  if (/^\d{4}-\d{2}-\d{2}[T ]/.test(text)) return parseUtcTimestamp(text.replace(' ', 'T'));
+  const date = Date.parse(text);
   return Number.isFinite(date) ? date : null;
 }
 
@@ -139,9 +172,10 @@ const get = (row: readonly string[], index: number) => (index < 0 ? undefined : 
 
 /** Parse a Planar or common aviation CSV track into normalized, chronological points. */
 export function parseCsvTrack(csv: string): ImportedTrack {
+  assertImportTextSize(csv);
   const text = csv.replace(/^\uFEFF/, '');
-  const rows = rowsFromCsv(text, detectDelimiter(text));
   const delimiter = detectDelimiter(text);
+  const rows = rowsFromCsv(text, delimiter);
   const cloudAhoy = normalizeHeader(rows[0]?.[0] ?? '') === 'metadata' && rows[0]?.[1]?.trim().toUpperCase() === 'CA_CSV.3';
   let headerIndex = -1;
   let columns: { time: number; lat: number; lon: number } | null = null;
@@ -183,7 +217,6 @@ export function parseCsvTrack(csv: string): ImportedTrack {
   const raw: TrackPoint[] = [];
 
   for (const row of rows.slice(headerIndex + 1)) {
-    if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new CsvTrackError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
     const timeValue = get(row, columns.time);
     const relativeSeconds = relativeTime ? numberCell(timeValue, delimiter) : null;
     const t = relativeTime
@@ -192,6 +225,7 @@ export function parseCsvTrack(csv: string): ImportedTrack {
     const lat = numberCell(get(row, columns.lat), delimiter);
     const lon = numberCell(get(row, columns.lon), delimiter);
     if (t === null || lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new CsvTrackError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
 
     let altGnssM = numberCell(get(row, altitude), delimiter);
     if (altGnssM !== null && altitudeFeet) altGnssM *= 0.3048;

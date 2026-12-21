@@ -11,7 +11,7 @@
     "countries": "node build-countries.ts",
     "build": "npm run airports && npm run world-map && npm run pois",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test csv.test.ts data.test.ts poi-data.test.ts",
+    "test": "node --test csv.test.ts data.test.ts poi-data.test.ts db-migrations.test.ts",
     "fetch-app-data": "node fetch-app-data.ts"
   },
   "dependencies": {
