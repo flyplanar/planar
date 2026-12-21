@@ -10,6 +10,15 @@ export default function Layout() {
       <Stack.Screen name="status" options={{ title: t('settings.statusTitle') }} />
       <Stack.Screen name="credits" options={{ title: t('settings.creditsTitle') }} />
       <Stack.Screen name="privacy" options={{ title: t('settings.privacyTitle') }} />
+      <Stack.Screen
+        name="import-flighty"
+        options={{
+          title: t('settings.flightyTitle'),
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.65, 1],
+          sheetGrabberVisible: true,
+        }}
+      />
     </Stack>
   );
 }
