@@ -7,9 +7,8 @@
 - Respecter `AGENTS.md` : docs Expo SDK 58 versionnées, `npx expo install` pour toute dépendance, rien à la main dans `ios/` et `android/`.
 - Aucune nouvelle dépendance native, **sauf `@shopify/react-native-skia`** si le lot 1 la retient. Toute autre dépendance native doit être justifiée dans le rapport.
 - Textes FR (tutoiement, apostrophe typographique ’) et EN avec des clés identiques dans `fr.ts` et `en.ts`. Pas de `ns` comme variable d'interpolation.
-- Identité visuelle Planar (`theme/brand.ts`) : couleurs vives et dégradés maison. **Jamais** de copie d'une autre app (mises en page, formes de badges, concept « passeport », bandes MRZ, thème violet), ni de logos de compagnies.
+- Identité visuelle Planar (`theme/brand.ts`) : couleurs vives et dégradés maison. **Jamais** de copie d'une autre app (mises en page, formes de badges, concept « passeport », bandes MRZ, thème violet). Logos de compagnies permis uniquement pour identifier le transporteur, en petit à côté du code de vol ; jamais dans l’icône Planar, la fiche ou les captures App Store, ni à côté d’informations d’incident.
 - Chaque source de données : licence vérifiée sur la page officielle, attribution dans l'écran Crédits et dans `docs/`.
-- Pas de mention d'un assistant ou d'un agent dans le code, les commits ou la doc.
 
 ## 1. Globe 3D du Carnet (priorité haute)
 

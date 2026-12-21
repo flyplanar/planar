@@ -1,5 +1,6 @@
 import type { AirportRow } from './airports';
 import { getAppDb } from './app-db';
+import { airlineByCode } from './airlines';
 import type { ImportedFlightLog } from '@planar/shared';
 
 export interface FlightRow {
@@ -41,6 +42,12 @@ export interface NewFlight {
 /** Short code shown everywhere: IATA, else ICAO, else the OurAirports ident. */
 export const airportCode = (a: Pick<AirportRow, 'iata' | 'icao' | 'ident'>) => a.iata ?? a.icao ?? a.ident;
 
+async function carrierIdentity(carrier: string | null | undefined): Promise<string | null> {
+  const code = carrier?.trim().toUpperCase();
+  if (!code) return null;
+  return (await airlineByCode(code))?.icao ?? code;
+}
+
 export async function createFlight(f: NewFlight): Promise<void> {
   const db = await getAppDb();
   const now = Date.now();
@@ -74,17 +81,26 @@ export async function createFlight(f: NewFlight): Promise<void> {
 /** Add a row from a local diary file; legs already in the app (same day, route and number) are ignored. */
 export async function importLoggedFlight(flight: ImportedFlightLog, departure: AirportRow, arrival: AirportRow): Promise<boolean> {
   const db = await getAppDb();
-  const codeMatch = /^([A-Z0-9]{2,3})(\d{1,5}[A-Z]?)$/i.exec(flight.flightNumber ?? '');
+  const codeMatch = /^([A-Z0-9]{2,3})\s*(\d{1,5}[A-Z]?)$/i.exec(flight.flightNumber?.trim() ?? '');
   const carrier = codeMatch?.[1]?.toUpperCase() ?? null;
-  const number = codeMatch?.[2]?.toUpperCase() ?? flight.flightNumber;
+  const number = codeMatch?.[2]?.toUpperCase() ?? flight.flightNumber?.trim().toUpperCase() ?? null;
   const key = [flight.source, flight.departureDate, departure.ident, arrival.ident, flight.flightNumber ?? '', flight.seat ?? ''].join('|').toUpperCase();
-  // The same leg already saved by hand or from another app ("U2 6806" and Flighty's "EZY 6806").
-  const twin = await db.getFirstAsync(
-    `SELECT 1 FROM flights WHERE departure_date = ? AND dep_ident = ? AND arr_ident = ?
-       AND (number IS NULL OR ? IS NULL OR number = ?) LIMIT 1`,
-    [flight.departureDate, departure.ident, arrival.ident, number, number],
+  // The same leg may have different stored carrier alphabets in this app and in a diary export
+  // ("U2 6806" and Flighty's "EZY 6806"). Normalize each carrier through the offline catalogue.
+  const sameRoute = await db.getAllAsync<{ carrier: string | null; number: string | null }>(
+    `SELECT carrier, number FROM flights
+      WHERE departure_date = ? AND dep_ident = ? AND arr_ident = ?`,
+    [flight.departureDate, departure.ident, arrival.ident],
   );
-  if (twin) return false;
+  const importedCarrier = await carrierIdentity(carrier);
+  const duplicate = await Promise.all(sameRoute.map(async (candidate) => {
+    const candidateNumber = candidate.number?.trim().toUpperCase() ?? null;
+    if (number && candidateNumber && number !== candidateNumber) return false;
+    if (!number || !candidateNumber) return true;
+    const candidateCarrier = await carrierIdentity(candidate.carrier);
+    return !importedCarrier || !candidateCarrier || importedCarrier === candidateCarrier;
+  }));
+  if (duplicate.some(Boolean)) return false;
   const result = await db.runAsync(
     `INSERT OR IGNORE INTO flights (id, carrier, number, departure_date,
        dep_ident, dep_code, dep_name, dep_lat, dep_lon,

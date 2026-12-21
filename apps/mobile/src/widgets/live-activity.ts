@@ -7,6 +7,7 @@ import { estimateArrival, routeProgress } from '@planar/flight-engine';
 import { AppState, Platform } from 'react-native';
 import { formatKm } from '@/components/format';
 import { getFlight, type FlightRow } from '@/db/flights';
+import { displayFlightNumber } from '@/db/airlines';
 import i18n, { t } from '@/i18n';
 import { useTracking } from '@/tracking/store';
 import type { FlightActivityProps } from './flight-activity';
@@ -23,14 +24,14 @@ let failedFor: string | null = null;
 
 const factory = async () => (await import('./flight-activity')).default;
 
-function propsFor(flight: FlightRow): FlightActivityProps {
+async function propsFor(flight: FlightRow): Promise<FlightActivityProps> {
   const last = useTracking.getState().last;
   const progress = last
     ? routeProgress({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, { lat: last.lat, lon: last.lon })
     : null;
   const eta = progress && last ? estimateArrival(last.t, progress.toGoM, last.groundSpeedMps) : null;
   return {
-    number: flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : `${flight.dep_code}–${flight.arr_code}`,
+    number: (await displayFlightNumber({ carrier: flight.carrier, number: flight.number })) ?? `${flight.dep_code}–${flight.arr_code}`,
     from: flight.dep_code,
     to: flight.arr_code,
     phase: last ? t(`inflight.phases.${last.phase}`) : t('widgets.waiting'),
@@ -63,7 +64,7 @@ async function start(flightId: string): Promise<void> {
       if (existing) await existing.end('immediate').catch(() => {});
       return;
     }
-    const props = propsFor(flight);
+    const props = await propsFor(flight);
     const stale = new Date(Date.now() + STALE_AFTER_MS);
     let activity: LiveActivity<FlightActivityProps>;
     if (existing) {
@@ -90,7 +91,7 @@ async function end(): Promise<void> {
   current = null;
   if (!c) return;
   try {
-    await c.activity.end('default', propsFor(c.flight));
+    await c.activity.end('default', await propsFor(c.flight));
   } catch (e) {
     console.warn('Live Activity not ended', e);
   }
@@ -104,7 +105,9 @@ function update(force: boolean): void {
   if (!force && phase === c.phase && now - c.lastAt < MIN_UPDATE_MS) return;
   c.lastAt = now;
   c.phase = phase;
-  c.activity.update(propsFor(c.flight), new Date(now + STALE_AFTER_MS)).catch((e) => console.warn('Live Activity not updated', e));
+  void propsFor(c.flight)
+    .then((props) => c.activity.update(props, new Date(now + STALE_AFTER_MS)))
+    .catch((e) => console.warn('Live Activity not updated', e));
 }
 
 /**

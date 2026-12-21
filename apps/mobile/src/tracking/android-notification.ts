@@ -6,6 +6,7 @@ import { AndroidImportance } from 'expo-notifications/build/NotificationChannelM
 import { AppState, Platform } from 'react-native';
 import { formatKm } from '@/components/format';
 import { getFlight, type FlightRow } from '@/db/flights';
+import { displayFlightNumber } from '@/db/airlines';
 import i18n, { t } from '@/i18n';
 
 const CHANNEL = 'flight-progress';
@@ -56,10 +57,10 @@ async function flightFor(id: string | null): Promise<FlightRow | null> {
   return flight;
 }
 
-function notificationText(point: TrackPoint, flight: FlightRow | null) {
+async function notificationText(point: TrackPoint, flight: FlightRow | null) {
   const phase = t(`inflight.phases.${point.phase}`);
   if (!flight) return { title: t('inflight.notificationTitle'), body: t('inflight.trackingNotificationWaiting', { phase }) };
-  const number = flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : `${flight.dep_code} → ${flight.arr_code}`;
+  const number = (await displayFlightNumber({ carrier: flight.carrier, number: flight.number })) ?? `${flight.dep_code} → ${flight.arr_code}`;
   const progress = routeProgress(
     { lat: flight.dep_lat, lon: flight.dep_lon },
     { lat: flight.arr_lat, lon: flight.arr_lon },
@@ -81,7 +82,7 @@ export async function publishAndroidTrackingNotification(point: TrackPoint, flig
   if (!(await prepare())) return;
   const now = Date.now();
   if (point.phase === lastPhase && now - lastUpdateAt < UPDATE_INTERVAL_MS) return;
-  const text = notificationText(point, await flightFor(flightId));
+  const text = await notificationText(point, await flightFor(flightId));
   const nextId = await Notifications.scheduleNotificationAsync({
     content: {
       title: text.title,

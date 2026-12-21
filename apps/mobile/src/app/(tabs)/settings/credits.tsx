@@ -1,14 +1,17 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Linking } from 'react-native';
-import { SettingsIntro, SettingsLinkRow, SettingsList, SettingsSection } from '@/components/kit/settings-list';
+import { SETTINGS_ICONS, SettingsInfoRow, SettingsIntro, SettingsLinkRow, SettingsList, SettingsSection } from '@/components/kit/settings-list';
+import { airlineAttributions } from '@/db/airlines';
 import { DESNZ_2026_URL, NOAA_SOLAR_URL, OGL_V3_URL } from '@planar/stats';
 
 const SOURCES = [
   { title: 'credits.projectTitle', body: 'credits.projectBody', url: 'https://github.com/metrixmedia/planar' },
   { title: 'credits.mapTitle', body: 'credits.mapBody', url: 'https://www.openstreetmap.org/copyright' },
   { title: 'credits.airportsTitle', body: 'credits.airportsBody', url: 'https://ourairports.com/data/' },
+  { title: 'credits.airlinesTitle', body: 'credits.airlinesBody', url: 'https://github.com/soaring-symbols/soaring-symbols/tree/v0.6.6' },
+  { title: 'credits.wikidataTitle', body: 'credits.wikidataBody', url: 'https://www.wikidata.org/' },
   { title: 'credits.routesTitle', body: 'credits.routesBody', url: 'https://github.com/mrjackwills/adsbdb' },
   { title: 'credits.statusTitle', body: 'credits.statusBody', url: 'https://aerodatabox.com/terms/' },
   { title: 'credits.weatherTitle', body: 'credits.weatherBody', url: 'https://aviationweather.gov/data/api/' },
@@ -68,6 +71,19 @@ const SOFTWARE = [
 export default function CreditsScreen() {
   const { t } = useTranslation();
   const [opening, setOpening] = useState(false);
+  const [logoAttributions, setLogoAttributions] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void airlineAttributions().then((items) => {
+      if (active) setLogoAttributions(items);
+    }).catch(() => {
+      if (active) setLogoAttributions([]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openSource = async (url: string) => {
     if (opening) return;
@@ -97,6 +113,16 @@ export default function CreditsScreen() {
               onPress={() => void openSource(source.url)}
             />
           ))}
+        </SettingsSection>
+        {logoAttributions.length ? (
+          <SettingsSection title={t('credits.airlineAttributionsTitle')}>
+            {logoAttributions.map((attribution) => (
+              <SettingsInfoRow key={attribution} icon={SETTINGS_ICONS.credits} title={t('credits.airlinesTitle')} body={attribution} />
+            ))}
+          </SettingsSection>
+        ) : null}
+        <SettingsSection>
+          <SettingsInfoRow icon={SETTINGS_ICONS.credits} title={t('credits.airlinesTitle')} body={t('credits.airlineTrademarkNotice')} />
         </SettingsSection>
         <SettingsSection title={t('credits.softwareTitle')} footer={t('credits.softwareIntro')}>
           {SOFTWARE.map((item) => (

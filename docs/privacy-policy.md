@@ -18,6 +18,8 @@ Planar ne crée pas de compte et n’exploite pas de serveur central pour les do
 
 L’application conserve les vols et les aéroports que tu ajoutes, les traces et leurs statistiques, les réglages, les cartes téléchargées et, si tu l’actives, les relevés GNSS et barométriques. Les cartes d’embarquement sont lues localement depuis la caméra, une image ou Wallet ; leur contenu n’est pas envoyé par Planar. Les données restent jusqu’à leur suppression dans l’application. Les sauvegardes iCloud ou Google du téléphone peuvent aussi en contenir si tu as activé la sauvegarde système.
 
+Les logos de compagnies sont inclus dans l’app. Leur affichage se fait depuis les données locales et n’envoie aucune donnée.
+
 La localisation sert à afficher et enregistrer la trace quand tu démarres le suivi. Les fichiers exportés ne quittent le téléphone que lorsque tu choisis une destination dans la feuille de partage.
 
 ### Requêtes réseau facultatives
@@ -62,6 +64,8 @@ Planar does not create an account or operate a central server for personal data.
 ### Data stored on your phone
 
 The app stores flights and airports you add, tracks and their summaries, settings, downloaded maps and, if enabled, GNSS and barometric readings. Boarding passes are read locally from the camera, an image or Wallet; Planar does not upload their contents. Data stays until you delete it in the app. Your phone’s iCloud or Google backup may include it if system backup is enabled.
+
+Airline logos are bundled with the app. They are displayed from local data and displaying them sends no data.
 
 Location is used to display and record a track after you start tracking. Exported files leave the phone only when you choose a destination in the share sheet.
 

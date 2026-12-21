@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { FlightHero } from '@/components/flight/flight-hero';
+import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
 import { daysFromToday, useFlightStatus } from '@/components/flight/use-flight-status';
 import { AirportWeather } from '@/components/flight/weather-card';
 import { FlightDetailsSection, FlightStatusCard } from '@/components/flight-status-card';
@@ -166,7 +167,7 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
   const status = useFlightStatus(flight);
   // Current reports say nothing about a flight that is over: weather is shown from the day before on.
   const showWeather = daysFromToday(flight.departure_date) >= -1;
-  const number = flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : null;
+  const number = useDisplayFlightNumber(flight);
   const title = number ?? `${flight.dep_code} → ${flight.arr_code}`;
 
   const confirmDelete = () =>

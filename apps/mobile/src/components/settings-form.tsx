@@ -37,6 +37,8 @@ export function SettingsForm({ status }: SettingsFormProps) {
     autoPrepare,
     widgetBackgroundUpdates,
     setWidgetBackgroundUpdates,
+    showAirlineLogos,
+    setShowAirlineLogos,
   } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
   const options = <T extends Unit>(units: readonly T[]) => units.map((u) => ({ value: u, label: t(`units.${u as Unit}`) }));
@@ -69,6 +71,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
       </SettingsSection>
 
       <SettingsSection title={t('settings.data')}>
+        <SettingsToggleRow label={t('settings.airlineLogos')} value={showAirlineLogos} onChange={setShowAirlineLogos} />
         <SettingsValueRow label={t('settings.airports')} value={n(status.airports)} />
         <SettingsValueRow label={t('settings.runways')} value={n(status.runways)} />
         <SettingsValueRow label={t('settings.map')} value={status.mapReady ? t('settings.mapReady') : t('settings.mapPending')} />

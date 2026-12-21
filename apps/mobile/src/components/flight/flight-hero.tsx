@@ -12,6 +12,8 @@ import { routeOf } from '@/packs/manager';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { AirlineLogo } from '@/components/flights/airline-logo';
+import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
 import { Glyph } from './glyph';
 import { phaseOf, statusSummary, withAlpha } from './look';
 
@@ -103,7 +105,7 @@ export function FlightHero({ flight, report }: { flight: FlightRow; report: Flig
   const { colors, scheme } = useTheme();
   const accent = routeColor(flight.dep_code, flight.arr_code);
   const phase = phaseOf(report, flight.departure_date);
-  const number = flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : null;
+  const number = useDisplayFlightNumber(flight);
   const date = formatFlightDate(flight.departure_date, i18n.language);
   const status = report ? statusSummary(report, t) : null;
   const tone = status ? statusColor[scheme][status.tone] : null;
@@ -142,13 +144,17 @@ export function FlightHero({ flight, report }: { flight: FlightRow; report: Flig
       </View>
 
       <View style={styles.meta}>
-        <AppText
-          variant="callout"
-          style={[styles.flex, { color: colors.textMuted }]}
-          accessibilityLabel={[number ? t('flightSheet.flightLabel', { number }) : null, date].filter(Boolean).join(', ')}
-        >
-          {[number, date].filter(Boolean).join(' · ')}
-        </AppText>
+        <View style={styles.metaPrimary}>
+          {number ? (
+            <View style={styles.flightNumber}>
+              <AirlineLogo code={flight.carrier} size={20} />
+              <AppText variant="callout" style={{ color: colors.textMuted }} accessibilityLabel={t('flightSheet.flightLabel', { number })}>
+                {number}
+              </AppText>
+            </View>
+          ) : null}
+          <AppText variant="callout" style={[styles.flex, { color: colors.textMuted }]}>{date}</AppText>
+        </View>
         {status && tone ? (
           <View style={[styles.status, { backgroundColor: withAlpha(tone, 0.14) }]} accessible accessibilityLabel={status.label} accessibilityLiveRegion="polite">
             <AppText variant="caption" style={[styles.statusText, { color: tone }]}>
@@ -172,7 +178,9 @@ const styles = StyleSheet.create({
   cities: { flexDirection: 'row', gap: spacing.lg },
   end: { textAlign: 'right' },
   flex: { flex: 1 },
-  meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.xs },
+  meta: { gap: spacing.xs, paddingHorizontal: spacing.xs },
+  metaPrimary: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  flightNumber: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   status: { borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 3 },
   statusText: { fontWeight: '600' },
 });

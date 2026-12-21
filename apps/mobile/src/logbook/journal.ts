@@ -8,6 +8,7 @@ import { isFlightOver, localDateString, type LatLon } from '@planar/shared';
 import { yearRecap, type LoggedFlight, type YearRecap } from '@planar/stats';
 import { getAppDb } from '@/db/app-db';
 import { getFlightStatus } from '@/db/flight-status';
+import { displayFlightNumber } from '@/db/airlines';
 import type { FlightRow } from '@/db/flights';
 import { prunePathCache, simplifiedPath } from './map-data';
 import { loadLogbook, toImportedLoggedFlight, toLoggedFlight, type LogbookEntry } from './summaries';
@@ -37,6 +38,8 @@ export interface JournalItem {
   trackId: string | null;
   from: string | null;
   to: string | null;
+  /** Stored carrier code retained for unambiguous ICAO logo lookup. */
+  carrierCode: string | null;
   flightNumber: string | null;
   /** Local calendar date, "YYYY-MM-DD". */
   date: string;
@@ -113,6 +116,7 @@ async function trackItem(entry: LogbookEntry): Promise<JournalItem> {
     trackId: simulated ? null : entry.id,
     from: entry.dep_code,
     to: entry.arr_code,
+    carrierCode: null,
     flightNumber: null,
     date,
     sortAt: entry.started_at,
@@ -133,6 +137,7 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
   // A diary or a manual entry often has no duration: estimate one rather than count zero.
   const airborneS = base.airborneS > 0 ? base.airborneS : Math.round(base.distanceM / CRUISE_MPS + CLIMB_DESCENT_S);
   const recorded = track ? await simplifiedPath(track.id) : [];
+  const flightNumber = await displayFlightNumber({ carrier: flight.carrier, number: flight.number });
   const ends: LatLon[] = [
     { lat: flight.dep_lat, lon: flight.dep_lon },
     { lat: flight.arr_lat, lon: flight.arr_lon },
@@ -144,7 +149,8 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
     trackId: track?.id ?? null,
     from: flight.dep_code,
     to: flight.arr_code,
-    flightNumber: flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : flight.number,
+    carrierCode: flight.carrier,
+    flightNumber,
     date,
     sortAt: flight.departure_at ?? track?.started_at ?? new Date(year, month, Number(date.slice(8, 10)), 12).getTime(),
     year,

@@ -8,6 +8,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
 import { Platform } from 'react-native';
 import { listFlights, type FlightRow } from '@/db/flights';
+import { displayFlightNumber } from '@/db/airlines';
 import { t } from '@/i18n';
 import { flightPackStatus } from '@/packs/manager';
 import { syncNextFlightWidget } from '@/widgets/sync';
@@ -44,9 +45,10 @@ function at(date: string, hour: number, dayOffset = 0): Date {
   return new Date(y, m - 1, d + dayOffset, hour, 0, 0);
 }
 
-const routeLabel = (f: FlightRow) => {
+const routeLabel = async (f: FlightRow) => {
   const route = `${f.dep_code} → ${f.arr_code}`;
-  return f.carrier && f.number ? `${f.carrier} ${f.number} · ${route}` : route;
+  const flightNumber = await displayFlightNumber({ carrier: f.carrier, number: f.number });
+  return flightNumber ? `${flightNumber} · ${route}` : route;
 };
 
 async function schedule(id: string, date: Date, title: string, body: string, flightId: string) {
@@ -81,17 +83,18 @@ async function doSync(): Promise<void> {
     const { upcoming } = await listFlights(localDateString(new Date()));
     for (const f of upcoming.slice(0, MAX_FLIGHTS)) {
       const ready = (await flightPackStatus(f.id)).ready;
+      const route = await routeLabel(f);
       await schedule(
         `${PREFIX}${f.id}-eve`,
         at(f.departure_date, EVE_HOUR, -1),
-        t('reminders.eveTitle', { route: routeLabel(f) }),
+        t('reminders.eveTitle', { route }),
         ready ? t('reminders.eveReady') : t('reminders.evePrepare'),
         f.id,
       );
       await schedule(
         `${PREFIX}${f.id}-day`,
         at(f.departure_date, DAY_HOUR),
-        t('reminders.dayTitle', { route: routeLabel(f) }),
+        t('reminders.dayTitle', { route }),
         ready ? t('reminders.dayReady') : t('reminders.dayPrepare'),
         f.id,
       );
