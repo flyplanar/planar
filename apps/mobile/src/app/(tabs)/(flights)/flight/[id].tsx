@@ -6,9 +6,11 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { DangerButton, GradientButton } from '@/components/flight/buttons';
 import { FlightHero } from '@/components/flight/flight-hero';
+import { FlightWeatherCard } from '@/components/flight/weather-card';
 import { Glyph } from '@/components/flight/glyph';
 import { useFlightStatus } from '@/components/flight/use-flight-status';
 import { FlightStatusCard } from '@/components/flight-status-card';
+import { IncomingAircraftCard } from '@/components/incoming-aircraft-card';
 import { formatMegabytes } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, Card } from '@/components/ui';
@@ -96,7 +98,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   const { colors, scheme } = useTheme();
   const prep = usePrepareState(flight.id);
   const [status, setStatus] = useState<PackStatus | null>(null);
-  const [estimate, setEstimate] = useState<{ bytes: number; terrainBytes: number; terrainFitsBudget: boolean; level: string } | null>(null);
+  const [estimate, setEstimate] = useState<{ bytes: number; terrainBytes: number; poiBytes: number; terrainFitsBudget: boolean; level: string } | null>(null);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
@@ -112,11 +114,12 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
     if (!status || status.ready) return;
     let cancelled = false;
     estimateFlight(flight)
-      .then(({ plan, worldBytes, terrainBytes }) => {
+      .then(({ plan, worldBytes, terrainBytes, poiBytes }) => {
         if (cancelled) return;
         setEstimate({
-          bytes: plan.estimatedBytes + worldBytes + terrainBytes,
+          bytes: plan.estimatedBytes + worldBytes + terrainBytes + poiBytes,
           terrainBytes,
+          poiBytes,
           terrainFitsBudget: terrainBytes <= PACK_LIMIT_BYTES,
           level: plan.level.label,
         });
@@ -132,7 +135,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   const levelLabel = (level: string | null | undefined) => (level ? t(`flights.packLevel.${level}` as 'flights.packLevel.full', { defaultValue: level }) : '');
   const ready = !!status?.ready;
   const running = !ready && prep.phase === 'running';
-  const measured = prep.step === 'world' || prep.step === 'corridor' || prep.step === 'terrain';
+  const measured = prep.step === 'world' || prep.step === 'corridor' || prep.step === 'terrain' || prep.step === 'pois';
   const tones = statusColor[scheme];
 
   return (
@@ -162,6 +165,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
           <PackLine ios="globe.europe.africa.fill" fallback="◍" text={`${t('flights.worldPack')} · ${mb(status.world!.bytes)}`} />
           <PackLine ios="map.fill" fallback="▦" text={`${t('flights.corridorPack')} · ${mb(status.corridor!.bytes)} · ${levelLabel(status.corridor!.level)}`} />
           {status.terrain ? <PackLine ios="mountain.2.fill" fallback="▲" text={`${t('flights.terrainPack')} · ${mb(status.terrain.bytes)}`} /> : null}
+          {status.pois ? <PackLine ios="map.fill" fallback="⌖" text={`${t('flights.poiPack')} · ${mb(status.pois.bytes)}`} /> : null}
           {prep.warnings.length ? (
             <AppText variant="caption" style={{ color: colors.warning }}>
               {t('flights.airportWarning', { list: prep.warnings.join(', ') })}
@@ -179,6 +183,8 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                   ? t('flights.preparingCorridor', { percent })
                   : prep.step === 'terrain'
                     ? t('flights.preparingTerrain', { percent })
+                    : prep.step === 'pois'
+                      ? t('flights.preparingPois', { percent })
                     : prep.step === 'airports'
                       ? t('flights.preparingAirports')
                       : t('flights.estimating')}
@@ -200,6 +206,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
             <>
               <PackLine ios="map.fill" fallback="▦" text={`${t('flights.corridorPack')} · ${levelLabel(estimate.level)}`} />
               <PackLine ios="mountain.2.fill" fallback="▲" text={`${t('flights.terrainPack')} · ${mb(status?.terrain?.bytes ?? estimate.terrainBytes)}`} />
+              <PackLine ios="map.fill" fallback="⌖" text={`${t('flights.poiPack')} · ${mb(status?.pois?.bytes ?? estimate.poiBytes)}`} />
               {!estimate.terrainFitsBudget ? (
                 <AppText variant="callout" style={{ color: colors.warning }}>
                   {t('flights.terrainTooLarge', { size: mb(estimate.terrainBytes), max: mb(PACK_LIMIT_BYTES) })}
@@ -260,9 +267,11 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.content, clearance]}>
+      <ScrollView testID="flight-details" contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.content, clearance]}>
         <FlightHero flight={flight} report={status.report} />
         <FlightStatusCard flight={flight} state={status} />
+        <IncomingAircraftCard flight={flight} report={status.report} />
+        <FlightWeatherCard flight={flight} />
         <RouteMap flight={flight} />
         <OfflineSection flight={flight} />
         <DangerButton label={t('flights.delete')} icon={{ ios: 'trash', fallback: '✕' }} onPress={confirmDelete} style={styles.delete} />

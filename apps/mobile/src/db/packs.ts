@@ -1,6 +1,6 @@
 import { getAppDb } from './app-db';
 
-export type PackKind = 'world' | 'corridor' | 'airport' | 'terrain';
+export type PackKind = 'world' | 'corridor' | 'airport' | 'terrain' | 'poi';
 
 export interface PackRow {
   id: string;
@@ -44,3 +44,4 @@ export const WORLD_PACK_ID = 'world';
 export const corridorPackId = (flightId: string) => `corridor:${flightId}`;
 export const airportPackId = (ident: string) => `airport:${ident}`;
 export const terrainPackId = (flightId: string) => `terrain:${flightId}`;
+export const poiPackId = (flightId: string) => `poi:${flightId}`;

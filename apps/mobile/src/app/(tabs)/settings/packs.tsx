@@ -110,6 +110,10 @@ export default function PacksScreen() {
                   ? p.route
                     ? t('settings.terrainFor', { route: p.route })
                     : t('settings.orphanPack')
+                  : p.kind === 'poi'
+                    ? p.route
+                      ? t('settings.poisFor', { route: p.route })
+                      : t('settings.orphanPack')
                   : p.kind === 'airport'
                   ? t('settings.airportPlan', { code: p.id.slice('airport:'.length) })
                   : p.route
