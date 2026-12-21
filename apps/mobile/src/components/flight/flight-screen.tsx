@@ -91,7 +91,18 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
         {status.terrain ? (
           <SheetRow key="terrain" icon={{ ios: 'mountain.2', fallback: '▲' }} label={t('flights.terrainPack')} value={mb(status.terrain.bytes)} />
         ) : null}
-        {status.pois ? <SheetRow key="pois" icon={{ ios: 'mappin.and.ellipse', fallback: '⌖' }} label={t('flights.poiPack')} value={mb(status.pois.bytes)} /> : null}
+        {status.pois ? <SheetRow key="pois" icon={{ ios: 'mappin.and.ellipse', fallback: '⌖' }} label={t('flights.poiPack')} value={mb(status.pois.bytes)} /> : (
+          <SheetRow
+            key="pois-missing"
+            icon={{ ios: 'mappin.and.ellipse', fallback: '⌖' }}
+            tone="accent"
+            label={t('flights.poiMissing')}
+            subtitle={t('flights.poiMissingHint')}
+            busy={prep.phase === 'running'}
+            disabled={prep.phase === 'running'}
+            onPress={() => void runPrepare(flight).then(setStatus, () => undefined)}
+          />
+        )}
         {prep.warnings.length ? <SheetRow key="warnings" icon={warning} label={t('flights.airportWarning', { list: prep.warnings.join(', ') })} /> : null}
       </SheetSection>
     );

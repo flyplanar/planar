@@ -60,6 +60,8 @@ export const fr: Translations = {
     terrainPack: 'Relief (z8)',
     poiPack: 'Lieux survolés',
     terrainTooLarge: 'Le relief estimé à {{size}} dépasse la limite de {{max}} par pack.',
+    poiMissing: 'Télécharger les lieux survolés',
+    poiMissingHint: 'Il en manque pour ce trajet. La carte fonctionne sans.',
     airportWarning: 'Plan d’aéroport indisponible pour l’instant ({{list}}). La carte fonctionne sans.',
     retry: 'Réessayer',
     unavailable: 'Les cartes hors ligne sont injoignables pour l’instant. Vérifie la connexion ou la source de données dans les Réglages.',
