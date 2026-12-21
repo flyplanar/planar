@@ -11,6 +11,9 @@ interface SettingsState {
   /** Offline data host (see @planar/shared data.ts); null = the project's default. */
   dataBaseUrl: string | null;
   setDataBaseUrl: (url: string | null) => void;
+  /** Overpass interpreter used to download OpenStreetMap airport plans; null = public default. */
+  overpassUrl: string | null;
+  setOverpassUrl: (url: string | null) => void;
   /** Download a flight's offline maps as soon as it is added, and retry in the background. */
   autoPrepare: boolean;
   setAutoPrepare: (on: boolean) => void;
@@ -34,6 +37,8 @@ export const useSettings = create<SettingsState>()(
       setAltitudeUnit: (altitudeUnit) => set({ altitudeUnit }),
       dataBaseUrl: null,
       setDataBaseUrl: (url) => set({ dataBaseUrl: url?.trim() ? url.trim() : null }),
+      overpassUrl: null,
+      setOverpassUrl: (url) => set({ overpassUrl: url?.trim() ? url.trim() : null }),
       autoPrepare: true,
       setAutoPrepare: (autoPrepare) => set({ autoPrepare }),
       wifiOnly: true,
@@ -53,10 +58,11 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, autoPrepare, wifiOnly, statusGateway, recordRaw }) => ({
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, wifiOnly, statusGateway, recordRaw }) => ({
         speedUnit,
         altitudeUnit,
         dataBaseUrl,
+        overpassUrl,
         autoPrepare,
         wifiOnly,
         statusGateway,

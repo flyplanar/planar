@@ -63,6 +63,7 @@ Au lieu d'une couche mondiale générée par la CI, l'app interroge **Overpass**
 - Le plan est partagé entre les vols et rafraîchi chaque mois.
 - Il est facultatif : en cas d'échec, l'app affiche un avertissement et le vol reste prêt.
 - Il est dessiné à partir du zoom 11.
+- L'endpoint Overpass se configure dans *Réglages → Cartes hors ligne → Serveur Overpass* ; les plans déjà en cache restent réutilisés jusqu'à leur expiration.
 
 Pourquoi ce choix :
 - c'est gratuit pour la CI ;
@@ -72,4 +73,4 @@ Pourquoi ce choix :
 ## Reste à faire
 
 - **POI** (Natural Earth, GeoNames).
-- **Endpoint Overpass configurable**, et éventuellement un miroir sur l'instance auto-hébergée.
+- Éventuellement, un miroir Overpass sur l'instance auto-hébergée.

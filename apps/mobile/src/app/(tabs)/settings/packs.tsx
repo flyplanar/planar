@@ -8,7 +8,7 @@ import { syncBackgroundPrepare } from '@/packs/background';
 import { syncReminders } from '@/notifications/reminders';
 import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
 import { dataBaseUrl, fetchManifest } from '@/packs/remote';
-import { DEFAULT_DATA_BASE_URL } from '@planar/shared';
+import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL } from '@planar/shared';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -27,10 +27,21 @@ export default function PacksScreen() {
   const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
-  const { dataBaseUrl: customUrl, setDataBaseUrl, autoPrepare, setAutoPrepare, wifiOnly, setWifiOnly } = useSettings();
+  const {
+    dataBaseUrl: customUrl,
+    setDataBaseUrl,
+    overpassUrl: customOverpassUrl,
+    setOverpassUrl,
+    autoPrepare,
+    setAutoPrepare,
+    wifiOnly,
+    setWifiOnly,
+  } = useSettings();
   const [packs, setPacks] = useState<PackListItem[] | null>(null);
   const [url, setUrl] = useState(customUrl ?? '');
   const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
+  const [overpassInput, setOverpassInput] = useState(customOverpassUrl ?? '');
+  const [overpassMessage, setOverpassMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
   const reload = useCallback(() => {
@@ -53,6 +64,21 @@ export default function PacksScreen() {
     } catch (e) {
       setCheck({ ok: false, text: t('settings.dataSourceError', { message: e instanceof Error ? e.message : String(e) }) });
     }
+  };
+
+  const saveOverpassSource = () => {
+    const endpoint = overpassInput.trim();
+    if (endpoint) {
+      try {
+        const parsed = new URL(endpoint);
+        if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) throw new Error();
+      } catch {
+        setOverpassMessage({ ok: false, text: t('settings.overpassInvalid') });
+        return;
+      }
+    }
+    setOverpassUrl(endpoint || null);
+    setOverpassMessage({ ok: true, text: t('settings.overpassSaved') });
   };
 
   const total = packs?.reduce((s, p) => s + p.bytes, 0) ?? 0;
@@ -133,6 +159,44 @@ export default function PacksScreen() {
         {check ? (
           <AppText variant="callout" style={{ color: check.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">
             {check.text}
+          </AppText>
+        ) : null}
+      </Card>
+      <Card style={styles.source}>
+        <AppText variant="headline" accessibilityRole="header">
+          {t('settings.overpassEndpoint')}
+        </AppText>
+        <AppText variant="caption" muted>
+          {t('settings.overpassHint')}
+        </AppText>
+        <TextInput
+          value={overpassInput}
+          onChangeText={(value) => {
+            setOverpassInput(value);
+            setOverpassMessage(null);
+          }}
+          placeholder={DEFAULT_OVERPASS_URL}
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          accessibilityLabel={t('settings.overpassEndpoint')}
+          style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
+        />
+        <View style={styles.actions}>
+          <TextButton label={t('settings.overpassSave')} onPress={saveOverpassSource} />
+          <TextButton
+            label={t('settings.overpassReset')}
+            onPress={() => {
+              setOverpassInput('');
+              setOverpassUrl(null);
+              setOverpassMessage({ ok: true, text: t('settings.overpassSaved') });
+            }}
+          />
+        </View>
+        {overpassMessage ? (
+          <AppText variant="callout" style={{ color: overpassMessage.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">
+            {overpassMessage.text}
           </AppText>
         ) : null}
       </Card>

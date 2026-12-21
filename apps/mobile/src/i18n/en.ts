@@ -319,6 +319,12 @@ export const en = {
     dataSourceCheck: 'Check',
     dataSourceOk: 'Data release {{tag}} · {{count}} files',
     dataSourceError: 'Unreachable: {{message}}',
+    overpassEndpoint: 'Overpass server',
+    overpassHint: 'Endpoint used to download airport plans. Plans already saved stay in the cache for up to 30 days.',
+    overpassSave: 'Save',
+    overpassReset: 'Default',
+    overpassInvalid: 'Enter a valid HTTP or HTTPS address.',
+    overpassSaved: 'Server saved.',
   },
   credits: {
     intro: 'Data sources, attributions, and licenses used by Planar.',
