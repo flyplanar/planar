@@ -83,6 +83,15 @@ export default function StatusSettingsScreen() {
       await clearStatusKey(provider);
       setSaved(null);
       setResult(null);
+      // The removed key was in use: fall back to another provider that still has one.
+      if (useSettings.getState().statusProvider === provider) {
+        for (const p of STATUS_PROVIDERS) {
+          if (p !== provider && (await getStatusKey(p).catch(() => null))) {
+            setStatusProvider(p);
+            break;
+          }
+        }
+      }
     } catch (e) {
       setResult({
         ok: false,
@@ -93,7 +102,9 @@ export default function StatusSettingsScreen() {
     }
   };
 
+  // Locked while a key is being checked: the check saves to the provider it started with.
   const chooseProvider = (p: StatusProviderId) => {
+    if (busy) return;
     setProvider(p);
     setSaved(null);
     setKey('');
@@ -103,6 +114,7 @@ export default function StatusSettingsScreen() {
   // With a key already saved, a gateway change applies to it at once (it may have been the
   // wrong one); otherwise it is saved together with the next key.
   const chooseGateway = (g: AeroDataBoxGateway) => {
+    if (busy) return;
     setGateway(g);
     setResult(null);
     if (saved) setStatusGateway(g);
@@ -125,8 +137,9 @@ export default function StatusSettingsScreen() {
               <Pressable
                 key={p}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
+                accessibilityState={{ selected: on, disabled: busy }}
                 onPress={() => chooseProvider(p)}
+                disabled={busy}
                 style={[styles.chip, { backgroundColor: on ? colors.accent : colors.surfaceMuted }]}
               >
                 <AppText variant="callout" style={{ color: on ? colors.accentText : colors.text }}>
@@ -158,8 +171,9 @@ export default function StatusSettingsScreen() {
                 <Pressable
                   key={g}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
+                  accessibilityState={{ selected: on, disabled: busy }}
                   onPress={() => chooseGateway(g)}
+                  disabled={busy}
                   style={[
                     styles.chip,
                     {

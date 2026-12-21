@@ -104,12 +104,13 @@ const matches = (a: RawAirport | null | undefined, code: string | null | undefin
 function statusOf(f: RawFlight): { status: FlightStatus; mayBeCancelled: boolean } {
   const text = f.status ?? '';
   if (f.diverted) return { status: 'diverted', mayBeCancelled: false };
-  // `cancelled` means "no longer tracked", not always a cancellation: trust it with the status text.
-  if (f.cancelled) return /cancel/i.test(text) ? { status: 'cancelled', mayBeCancelled: false } : { status: 'unknown', mayBeCancelled: true };
+  // A flight that moved is not cancelled, even if FlightAware stopped tracking it.
   if (f.actual_in) return { status: 'arrived', mayBeCancelled: false };
   if (f.actual_on) return { status: 'landed', mayBeCancelled: false };
   if (f.actual_off) return { status: 'airborne', mayBeCancelled: false };
   if (f.actual_out) return { status: 'departed', mayBeCancelled: false };
+  // `cancelled` means "no longer tracked", not always a cancellation: trust it with the status text.
+  if (f.cancelled) return /cancel/i.test(text) ? { status: 'cancelled', mayBeCancelled: false } : { status: 'unknown', mayBeCancelled: true };
   if ((f.departure_delay ?? 0) >= 15 * 60 || /delay/i.test(text)) return { status: 'delayed', mayBeCancelled: false };
   if (f.estimated_out || /on time/i.test(text)) return { status: 'on_time', mayBeCancelled: false };
   return { status: 'scheduled', mayBeCancelled: false };
@@ -121,8 +122,11 @@ function endpoint(
   runway: { scheduled?: string | null; estimated?: string | null; actual?: string | null },
   extra: { terminal?: string | null; gate?: string | null; belt?: string | null },
 ): ProviderEndpoint {
-  const scheduled = iso(gate.scheduled) ?? iso(runway.scheduled);
-  const best = iso(gate.actual) ?? iso(gate.estimated);
+  // Without gate times (some legs only have runway ones), the runway times stand in for them,
+  // so the card shows the estimate and the widget still knows when the flight leaves.
+  const g = gate.scheduled ? gate : runway;
+  const scheduled = iso(g.scheduled);
+  const best = iso(g.actual) ?? iso(g.estimated);
   return {
     airport: blank(a?.code_icao) ?? blank(a?.code) ?? '',
     iata: blank(a?.code_iata),
@@ -131,7 +135,7 @@ function endpoint(
     gate: blank(extra.gate),
     checkInDesk: null,
     baggageBelt: blank(extra.belt),
-    gateTime: { scheduled: iso(gate.scheduled), estimated: iso(gate.estimated), actual: iso(gate.actual) },
+    gateTime: { scheduled, estimated: iso(g.estimated), actual: iso(g.actual) },
     runwayTime: { scheduled: iso(runway.scheduled), estimated: iso(runway.estimated), actual: iso(runway.actual) },
     scheduledLocal: scheduled ? (wallClock(scheduled, a?.timezone)?.time ?? null) : null,
     estimatedLocal: best ? (wallClock(best, a?.timezone)?.time ?? null) : null,
