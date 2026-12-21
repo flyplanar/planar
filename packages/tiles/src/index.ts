@@ -5,3 +5,4 @@ export * from './codec.ts';
 export * from './writer.ts';
 export * from './reader.ts';
 export * from './corridor.ts';
+export * from './terrain.ts';

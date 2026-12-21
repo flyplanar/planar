@@ -9,6 +9,7 @@ export interface RawLocation {
     latitude: number;
     longitude: number;
     altitude: number | null;
+    mslAltitude?: number | null;
     accuracy: number | null;
     /** iOS: verticalAccuracy (< 0 = invalid). Android: verticalAccuracyMeters (0 = unknown). */
     altitudeAccuracy?: number | null;
@@ -48,6 +49,13 @@ export function toTrackPoint(raw: RawLocation, pressureHpa: number | null = null
     lat: coords.latitude,
     lon: coords.longitude,
     altGnssM: altitudeOk ? coords.altitude : null,
+    altMslM:
+      typeof coords.mslAltitude === 'number' &&
+      Number.isFinite(coords.mslAltitude) &&
+      typeof coords.altitudeAccuracy === 'number' &&
+      coords.altitudeAccuracy > 0
+        ? coords.mslAltitude
+        : null,
     groundSpeedMps: speed,
     trackDeg: speed !== null && speed >= MIN_SPEED_FOR_TRACK_MPS ? heading : null,
     verticalSpeedMps: null,

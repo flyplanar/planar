@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export interface PrepareState {
   phase: 'idle' | 'running' | 'error';
-  step: 'world' | 'corridor' | 'airports' | null;
+  step: 'world' | 'corridor' | 'terrain' | 'airports' | null;
   warnings: string[];
   done: number;
   total: number;

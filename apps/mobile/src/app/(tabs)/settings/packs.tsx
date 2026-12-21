@@ -106,7 +106,11 @@ export default function PacksScreen() {
             <AppText>
               {p.kind === 'world'
                 ? t('settings.worldPack')
-                : p.kind === 'airport'
+                : p.kind === 'terrain'
+                  ? p.route
+                    ? t('settings.terrainFor', { route: p.route })
+                    : t('settings.orphanPack')
+                  : p.kind === 'airport'
                   ? t('settings.airportPlan', { code: p.id.slice('airport:'.length) })
                   : p.route
                     ? t('settings.corridorFor', { route: p.route })
