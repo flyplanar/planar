@@ -24,3 +24,12 @@ export async function shareTrack(points: readonly TrackPoint[], name: string, fo
   await file.write(content);
   await Sharing.shareAsync(file.uri, { mimeType: MIME[format], UTI: UTI[format], dialogTitle: name });
 }
+
+/** Write a short text report to a temporary file and open the system share sheet. */
+export async function shareTextReport(content: string, name: string): Promise<void> {
+  const safe = name.replace(/[^\p{L}\p{N}-]+/gu, '_').replace(/^_+|_+$/g, '') || 'planar-report';
+  const file = new File(Paths.cache, `${safe}.txt`);
+  if (file.exists) file.delete();
+  await file.write(content);
+  await Sharing.shareAsync(file.uri, { mimeType: 'text/plain', UTI: 'public.plain-text', dialogTitle: name });
+}

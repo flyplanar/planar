@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
-import { AppText, Card, EmptyState } from '@/components/ui';
+import { AppText, Card, EmptyState, PrimaryButton } from '@/components/ui';
+import { shareTextReport } from '@/logbook/export';
 import { importTrack } from '@/logbook/import';
 import { loadLogbook, toLoggedFlight, type LogbookEntry } from '@/logbook/summaries';
 import { useSettings } from '@/settings/store';
@@ -51,6 +52,30 @@ export default function LogbookScreen() {
     else if (r.kind === 'error') Alert.alert(t('logbook.importError'), r.message);
   };
 
+  const shareRecap = async () => {
+    if (!recap) return;
+    const longest = recap.longest
+      ? `${recap.longest.from && recap.longest.to ? `${recap.longest.from}–${recap.longest.to}` : t('logbook.unknownRoute')} · ${formatKm(recap.longest.distanceM, i18n.language)}`
+      : '—';
+    const lines = [
+      t('logbook.recap', { year: recap.year }),
+      `${t('logbook.recapFlights')}: ${nf.format(recap.flights)}`,
+      `${t('logbook.distance')}: ${formatKm(recap.distanceM, i18n.language)}`,
+      `${t('logbook.airborne')}: ${formatDuration(recap.airborneS / 60)}`,
+      `${t('logbook.recapAirports')}: ${nf.format(recap.airports)}`,
+      `${t('logbook.recapTopRoute')}: ${recap.topRoute ? `${recap.topRoute.route} ×${recap.topRoute.count}` : '—'}`,
+      `${t('logbook.recapLongest')}: ${longest}`,
+      ...(recap.badges.length
+        ? [t('logbook.recapBadges', { list: recap.badges.map((id) => t(`badges.items.${id}.title`)).join(', ') })]
+        : []),
+    ];
+    try {
+      await shareTextReport(lines.join('\n'), `Planar ${recap.year}`);
+    } catch (error) {
+      Alert.alert(t('logbook.shareError'), error instanceof Error ? error.message : String(error));
+    }
+  };
+
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
       <Stack.Screen
@@ -90,21 +115,24 @@ export default function LogbookScreen() {
             <AppText variant="headline" accessibilityRole="header" style={styles.flex}>
               {t('logbook.recap', { year: recap.year })}
             </AppText>
-            {years.length > 1
-              ? years.slice(0, 4).map((y) => (
+            {years.length > 1 ? (
+              <View accessibilityRole="radiogroup" accessibilityLabel={t('logbook.recapYearSelector')} style={styles.yearChoices}>
+                {years.slice(0, 4).map((y) => (
                   <Pressable
                     key={y}
-                    accessibilityRole="button"
+                    accessibilityRole="radio"
+                    accessibilityLabel={t('logbook.recap', { year: y })}
                     accessibilityState={{ selected: y === recap.year }}
                     onPress={() => setPickedYear(y)}
-                    hitSlop={6}
+                    style={styles.yearChoice}
                   >
                     <AppText variant="caption" style={{ color: y === recap.year ? colors.accent : colors.textMuted }}>
                       {y}
                     </AppText>
                   </Pressable>
-                ))
-              : null}
+                ))}
+              </View>
+            ) : null}
           </View>
           <View style={statGrid}>
             <Stat label={t('logbook.recapFlights')} value={nf.format(recap.flights)} />
@@ -126,6 +154,7 @@ export default function LogbookScreen() {
               {t('logbook.recapBadges', { list: recap.badges.map((id) => `${t(`badges.items.${id}.emoji`)} ${t(`badges.items.${id}.title`)}`).join(', ') })}
             </AppText>
           ) : null}
+          <PrimaryButton label={t('logbook.shareRecap')} onPress={() => void shareRecap()} />
         </Card>
       ) : null}
       {real.length ? (
@@ -187,5 +216,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   card: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  yearChoices: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  yearChoice: { minWidth: 40, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 });
