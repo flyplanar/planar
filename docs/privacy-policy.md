@@ -18,7 +18,7 @@ Planar ne crée pas de compte et n’exploite pas de serveur central pour les do
 
 L’application conserve les vols et les aéroports que tu ajoutes, les traces et leurs statistiques, les réglages, les cartes téléchargées et, si tu l’actives, les relevés GNSS et barométriques. Les cartes d’embarquement sont lues localement depuis la caméra, une image ou Wallet ; leur contenu n’est pas envoyé par Planar. Les données restent jusqu’à leur suppression dans l’application. Les sauvegardes iCloud ou Google du téléphone peuvent aussi en contenir si tu as activé la sauvegarde système.
 
-La localisation sert à afficher et enregistrer la trace quand tu démarres le suivi. L’application ne transmet pas cette position. Les fichiers exportés ne quittent le téléphone que lorsque tu choisis une destination dans la feuille de partage.
+La localisation sert à afficher et enregistrer la trace quand tu démarres le suivi. Les fichiers exportés ne quittent le téléphone que lorsque tu choisis une destination dans la feuille de partage.
 
 ### Requêtes réseau facultatives
 
@@ -29,18 +29,20 @@ Les fournisseurs et serveurs choisis reçoivent les informations nécessaires à
 | Recherche de trajet habituel | Numéro de vol vers adsbdb |
 | Statut d’un vol | Numéro, date et aéroports vers le fournisseur configuré (AeroDataBox, FlightAware, AirLabs ou ton instance Planar) ; les clés AeroDataBox et FlightAware passent dans les en-têtes, tandis que l’API AirLabs exige sa clé dans l’URL |
 | METAR et TAF | Codes d’aéroport vers AviationWeather.gov |
-| Avion entrant | Immatriculation vers adsb.lol, sauf lorsque FlightAware fournit le statut |
+| Position ADS-B de l’avion suivi ou entrant | Immatriculation ou indicatif ICAO exact vers adsb.lol. Si un statut récent ne fournit ni l’un ni l’autre, les indicatifs possibles sont construits à partir du code compagnie et du numéro du vol ; adsbdb reçoit seulement le code compagnie, et uniquement s’il faut le convertir d’IATA en ICAO. Un statut FlightAware désactive cette recherche. La comparaison entre la position du téléphone et la position ADS-B se fait sur l’appareil. Les positions ADS-B peuvent manquer ou être anciennes ; elles restent uniquement dans la mémoire de l’app, ne sont jamais enregistrées et sont réutilisées au plus 90 secondes. |
 | Plans d’aéroport | Coordonnées de l’aéroport vers le serveur Overpass configuré |
 | Cartes et relief | Requêtes vers la source de données configurée ; les coordonnées des tuiles de relief choisies à partir de la route enregistrée figurent dans les URL, mais la position GNSS courante n’est pas envoyée |
 | Surveillance par notifications | Jeton Expo et détails du vol vers l’instance Planar que tu as configurée, puis le service Expo Push pour l’envoi |
 
-Les numéros, dates et aéroports d’un vol ainsi que les immatriculations peuvent révéler un contexte de voyage et être considérés comme des données personnelles lorsqu’ils sont reliés à une personne. Les API de statut utilisées par l’application exigent ces valeurs dans des URL GET; Planar ne transmet pas de nom, d’adresse e-mail ni de position GNSS courante dans ces requêtes. Lorsqu’une surveillance distante est activée, Expo Notifications envoie aussi au service Expo l’identifiant de l’appareil, les identifiants de l’application et du projet, et le jeton natif nécessaires à l’inscription aux notifications.
+Les numéros, dates et aéroports d’un vol ainsi que les immatriculations peuvent révéler un contexte de voyage et être considérés comme des données personnelles lorsqu’ils sont reliés à une personne. Les API de statut utilisées par l’application exigent ces valeurs dans des URL GET ; Planar ne transmet pas de nom, d’adresse e-mail ni de position GNSS courante dans ces requêtes. Lorsqu’une surveillance distante est activée, Expo Notifications envoie aussi au service Expo l’identifiant de l’appareil, les identifiants de l’application et du projet, et le jeton natif nécessaires à l’inscription aux notifications.
 
 Ces services tiers traitent les requêtes selon leurs propres conditions et règles de conservation. Planar ne contrôle pas les journaux réseau qu’ils peuvent garder.
 
+Les fournisseurs intégrés utilisent des connexions HTTPS. Si tu remplaces la source des cartes par une URL personnalisée, vérifie la sécurité du service choisi. Les clés de fournisseur, le jeton d’accès et l’adresse de ton instance Planar sont conservés dans le stockage sécurisé du système d’exploitation via Expo SecureStore : trousseau iOS ou stockage Android chiffré par Android Keystore. Ils sont envoyés uniquement au service configuré quand la fonctionnalité correspondante le demande. Sur iOS, les éléments du trousseau peuvent survivre à la désinstallation puis à la réinstallation de l’app avec le même identifiant ; efface-les dans Réglages → Statut des vols.
+
 ### Conservation et suppression
 
-Les traces restent dans le Carnet jusqu’à leur suppression. Les réponses de statut de vol sont conservées au plus 7 jours et les plans d’aéroport téléchargés peuvent être réutilisés pendant 30 jours. Une surveillance sur une instance Planar s’arrête après l’arrivée ou lorsque l’application peut transmettre sa suppression. Si le réseau est indisponible, la suppression distante peut attendre ; les surveillances expirent après l’arrivée.
+Les traces restent dans le Carnet jusqu’à leur suppression. Les réponses de statut de vol sont conservées au plus 7 jours et les plans d’aéroport téléchargés peuvent être réutilisés pendant 30 jours. Une surveillance sur une instance Planar est supprimée quand l’instance reçoit un statut terminal ou une demande de suppression de l’app ; sans l’un ni l’autre, elle reste au plus 24 heures après l’heure d’arrivée prévue. Si le réseau est indisponible, la demande de suppression peut attendre. L’instance effectue au plus trois contrôles complémentaires, environ 30 minutes, 90 minutes et 3 heures après l’arrivée estimée, ou prévue si l’estimation manque.
 
 Tu peux supprimer les vols, traces et données locales depuis l’application. Pour une instance auto-hébergée, l’administrateur de cette instance contrôle les sauvegardes, journaux et données qu’elle conserve. La suppression ou désinstallation de l’application ne supprime pas automatiquement les données d’une instance distante ni les sauvegardes du système d’exploitation.
 
@@ -61,7 +63,7 @@ Planar does not create an account or operate a central server for personal data.
 
 The app stores flights and airports you add, tracks and their summaries, settings, downloaded maps and, if enabled, GNSS and barometric readings. Boarding passes are read locally from the camera, an image or Wallet; Planar does not upload their contents. Data stays until you delete it in the app. Your phone’s iCloud or Google backup may include it if system backup is enabled.
 
-Location is used to display and record a track after you start tracking. The app does not transmit that position. Exported files leave the phone only when you choose a destination in the share sheet.
+Location is used to display and record a track after you start tracking. Exported files leave the phone only when you choose a destination in the share sheet.
 
 ### Optional network requests
 
@@ -72,7 +74,7 @@ Configured providers and servers receive information needed for the requested fe
 | Usual-route lookup | Flight number to adsbdb |
 | Flight status | Flight number, date and airports to the configured provider (AeroDataBox, FlightAware, AirLabs or your Planar instance); AeroDataBox and FlightAware keys use request headers, while AirLabs requires its key in the URL |
 | METAR and TAF | Airport codes to AviationWeather.gov |
-| Incoming aircraft | Registration to adsb.lol, except when FlightAware supplies status |
+| ADS-B position of the tracked or incoming aircraft | Registration or an exact ICAO callsign to adsb.lol. If a recent status report has neither identifier, possible callsigns are built from the airline code and flight number; adsbdb receives only the airline code, and only when an IATA code must be resolved to ICAO. A FlightAware status disables this lookup. Planar compares the phone’s position with the ADS-B position on the device. ADS-B positions may be missing or stale; they are kept only in app memory, never written to storage, and reused for up to 90 seconds. |
 | Airport diagrams | Airport coordinates to the configured Overpass server |
 | Maps and terrain | Requests to the configured data source; terrain tile coordinates selected from the saved route appear in URLs, but the current GNSS position is not sent |
 | Push monitoring | Expo token and flight details to your configured Planar instance, then Expo Push to deliver notifications |
@@ -81,9 +83,11 @@ Flight numbers, dates and airports, and aircraft registrations, can reveal trave
 
 These third-party services process requests under their own terms and retention policies. Planar does not control any network logs they may keep.
 
+Built-in providers use HTTPS connections. If you replace the map-data source with a custom URL, check the security of the service you choose. Provider keys, your instance access token and its URL are stored in the operating system’s secure storage through Expo SecureStore: the iOS Keychain or Android storage encrypted by Android Keystore. They are sent only to the configured service when the related feature needs them. On iOS, Keychain entries may survive uninstall and reinstall with the same app identifier; clear them in Settings → Flight status.
+
 ### Retention and deletion
 
-Tracks stay in the logbook until deleted. Flight-status responses are kept for up to 7 days, and downloaded airport diagrams may be reused for 30 days. A watch on a Planar instance ends after arrival or when the app can send its deletion request. If the network is unavailable, remote deletion may be delayed; watches expire after arrival.
+Tracks stay in the logbook until deleted. Flight-status responses are kept for up to 7 days, and downloaded airport diagrams may be reused for 30 days. A Planar instance deletes a watch after a terminal status or an app deletion request; without either, the watch remains for no more than 24 hours after scheduled arrival. If the network is unavailable, the deletion request may be delayed. The instance makes at most three follow-up checks, around 30 minutes, 90 minutes and 3 hours after estimated arrival, or scheduled arrival if no estimate is available.
 
 You can delete flights, tracks and local data from the app. For a self-hosted instance, its administrator controls backups, logs and retained data. Deleting the app does not automatically delete data on a remote instance or in an operating-system backup.
 

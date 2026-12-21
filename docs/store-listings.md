@@ -93,6 +93,44 @@ Les captures doivent venir de l’interface réellement installée, avec des don
 
 Il reste à capturer et relire ces écrans sur un appareil iOS et Android ; aucun appareil actif n’est disponible dans l’environnement de travail.
 
+## Visuel de fonctionnalité Google Play
+
+Le visuel de fonctionnalité est prêt en variantes FR et EN :
+
+- [Français](../apps/mobile/assets/store/google-play-feature-graphic-fr.png)
+- [English](../apps/mobile/assets/store/google-play-feature-graphic-en.png)
+
+Chaque fichier est un PNG RGB opaque de 1024 × 500 px. Le graphisme reprend le bleu et les accents de Planar, avec un globe et une route stylisée. Il ne contient pas de fausse capture d’écran ni de logo tiers. Texte alternatif FR : « Planar, cartes hors ligne, suivi de vol et carnet autour d’un globe avec une route. » Texte alternatif EN : “Planar, offline maps, flight tracking and a logbook around a globe and flight route.”
+
+## Préremplissage App Privacy et Data safety
+
+Cette grille prépare la vérification dans App Store Connect et Play Console ; elle ne remplace pas les réponses du compte éditeur. Apple demande de déclarer les données que l’app ou ses partenaires peuvent conserver au-delà du traitement en temps réel ; Play demande aussi de décrire la collecte, le partage, la sécurité et les suppressions. Vérifie les pratiques de chaque fournisseur avant de soumettre. Références : [Apple — détails de confidentialité](https://developer.apple.com/app-store/app-privacy-details/) et [Google Play — Data safety](https://support.google.com/googleplay/android-developer/answer/10787469).
+
+| Flux | Données observées dans le code | Usage | Point à confirmer avant déclaration |
+|---|---|---|---|
+| Suivi GNSS et capteurs | Position, altitude, vitesse et pression traitées et enregistrées sur le téléphone. | Fonctionnement du suivi et du Carnet. | Le GPS du téléphone n’est pas envoyé aux serveurs. Le calcul d’écart entre GPS et position ADS-B est local ; les coordonnées ADS-B restent éphémères. Ne pas déclarer la localisation comme collectée si cette architecture reste inchangée. |
+| Recherche et statut d’un vol | Numéro, date, aéroports, et clé API vers le fournisseur choisi. En suivi réel, le code compagnie et le numéro servent aussi à construire des indicatifs ; adsbdb reçoit seulement le code compagnie, et uniquement si un code IATA doit être converti en ICAO. | Fonctionnalité de statut, aide à la saisie et recherche ADS-B exacte. | Confirmer si adsbdb, AeroDataBox, FlightAware ou AirLabs gardent les requêtes ou les journaux au-delà du traitement en temps réel. Les réponses affichées et certains instantanés locaux ont leur durée distincte dans la politique. |
+| Météo, plans et cartes | Codes d’aéroport ou coordonnées d’aéroport, requêtes de tuiles, relief et source personnalisée. | Fonctionnalité de carte et météo. | Confirmer les pratiques des hôtes utilisés et la sécurité de toute source de cartes personnalisée. Les services intégrés sont contactés en HTTPS. |
+| Position d’avion ADS-B | Immatriculation ou indicatif ICAO exact vers adsb.lol ; aucun GPS du téléphone. Positions gardées uniquement dans la mémoire de l’app, jamais enregistrées, réutilisées au plus 90 secondes. | Montrer la position ADS-B et la comparer localement à celle du téléphone. | Vérifier les journaux et la durée de conservation publiés par adsb.lol, ainsi que l’absence d’usage publicitaire ou de suivi inter-apps. La donnée peut être absente ou périmée. |
+| Surveillance de vols et push | Jeton Expo et détails du vol conservés par l’instance Planar configurée, puis transmis au service Expo Push pour acheminer la notification. | Notifications de changements de porte, terminal, retard et statut. | À traiter comme un identifiant d’installation potentiel et des détails de vol. Confirmer la durée des journaux de l’instance/Expo, les conditions d’usage et la relation de partage avant de choisir les catégories et l’option « liée à l’utilisateur ». |
+| Publicité et analytique | Aucun SDK publicitaire ciblé ou d’analytique d’audience n’est déclaré dans le code applicatif. | Aucun. | Vérifier les dépendances natives intégrées et les politiques de tous les partenaires avant de répondre « aucun suivi ». |
+
+### Contrôles de soumission à faire dans les consoles
+
+- Apple : ne pas cocher « aucune donnée collectée » avant d’avoir vérifié la rétention des fournisseurs et du service Expo Push. Les numéros de vol, routes, immatriculations et jetons ne correspondent pas forcément à une seule catégorie ; comparer leur traitement aux choix qui apparaissent dans App Store Connect, puis indiquer les finalités réelles (principalement fonctionnalité de l’app).
+- Google Play : déclarer les catégories et finalités correspondant aux pratiques des partenaires, l’envoi à l’instance/Expo Push, le chiffrement en transit et les moyens de suppression. Les réponses dépendent de la configuration de l’instance et de la source de données.
+- Dans les deux stores : confirmer l’association à l’utilisateur ou à l’appareil, la présence de collecte/partage, et la suppression effective sur chaque serveur. L’absence de compte Planar ne suffit pas à conclure qu’un jeton push ou une requête n’est pas associé à une installation.
+- Publication : ajouter l’URL publique de la politique aux fiches et un lien accessible depuis **Réglages → Données et confidentialité**. La politique a toujours besoin de la raison sociale de l’éditeur, d’un contact et d’une publication web accessible.
+
+## Éléments bloquants avant soumission
+
+- **Source des packs :** la source par défaut des téléchargements pointe vers une release GitHub du dépôt privé `metrixmedia/planar`. Les cartes monde embarquées couvrent seulement les faibles niveaux de zoom ; une release ou un CDN public doit être configuré avant de promettre le téléchargement des cartes hors ligne dans une version publiée.
+- **Politique et identité :** compléter l’éditeur légal et le contact dans `docs/privacy-policy.md`, publier la page, puis ajouter son URL dans les deux fiches et dans l’écran Réglages → Données et confidentialité.
+- **Captures :** produire et relire les images FR et EN depuis un build installé sur iOS et Android ; aucun simulateur ou appareil utilisable n’est disponible dans cet environnement.
+- **Widgets iOS :** créer et enregistrer le groupe App Group `group.fr.metrixmedia.planar` dans le compte Apple avant le build de publication.
+- **Déclarations de confidentialité :** confirmer la rétention des fournisseurs et du service Expo Push avant de finaliser App Privacy et Data safety dans les consoles.
+- **Build EAS :** utiliser le projet d’app `apps/mobile` et son `eas.json` : `cd apps/mobile && npx eas-cli@latest build --profile production --platform all`. Le `eas.json` de la racine a des profils différents ; le hook de post-install est déclaré dans le `package.json` de l’app.
+
 ## Références de limites
 
 - [Expo SDK 58 — configuration de l’app](https://docs.expo.dev/versions/v58.0.0/config/app/) : icône iOS, icône adaptative Android et options de lancement.
