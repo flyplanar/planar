@@ -1,0 +1,21 @@
+# Statistiques et imports du Carnet
+
+## Données géographiques
+
+Les contours nationaux viennent de Natural Earth 1:110m Admin 0 Countries. Le jeu est dans le domaine public et indique des frontières de facto. Les géométries sont quantifiées puis simplifiées pour tenir dans le bundle de l’application ; quelques petites îles peuvent ne pas être représentées. Sources : [Natural Earth – pays 1:110m](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/) et [conditions d’utilisation](https://www.naturalearthdata.com/about/terms-of-use/).
+
+Les fuseaux sont cherchés hors ligne avec `@photostructure/tz-lookup` 11.8.0, sous licence CC0. Sa base provient de timezone-boundary-builder et vise une petite taille : les zones proches d’une frontière et les lieux inhabités sont approximatifs. Les calculs d’heure locale utilisent les règles IANA disponibles dans `Intl.DateTimeFormat`.
+
+Les « pays survolés » sont obtenus en simplifiant les traces GNSS à 0,1° puis en échantillonnant tous les 25 km. Pour un vol importé sans trace, le calcul suit l’orthodromie entre les deux aéroports. « Pays visités » compte seulement les pays des aéroports de départ et d’arrivée. La représentation ne tient pas compte des frontières maritimes.
+
+Un départ de nuit est un départ entre 22 h et 4 h 59, heure locale de l’aéroport d’origine. Un import sans heure connue ne compte pas comme départ de nuit.
+
+## Imports de carnets
+
+Les fichiers sont lus localement et ne sont pas envoyés à un service. Les lignes aux aéroports inconnus sont ignorées ; une réimportation identique est dédupliquée.
+
+- **myFlightradar24** : CSV exporté depuis les réglages. L’aide officielle exige une date `YYYY-MM-DD`, un départ et une arrivée et recommande d’exporter un fichier exemple pour voir les en-têtes courants. Les en-têtes reconnus sont tolérants aux variantes ; les heures séparées sont interprétées dans les fuseaux des aéroports. [FAQ officielle](https://my.flightradar24.com/about/faq), [aide officielle d’import CSV](https://support.fr24.com/support/solutions/articles/3000115530--can-i-upload-flights-via-csv-).
+- **OpenFlights** : format CSV natif conforme à RFC 4180. La durée `HH:MM` est convertie en minutes. Une date seule garde l’année civile indiquée par le fichier ; un éventuel horaire de départ est local à l’aéroport d’origine. [Format officiel révision 0.41](https://github.com/jpatokal/openflights/blob/master/help/csv.php).
+- **App in the Air** : son export était un fichier texte `data.txt` à séparateurs point-virgule, et non un CSV tabulaire. Le service étant fermé, l’import s’appuie sur les positions de champs documentées par un convertisseur communautaire, puis lit les horodatages UTC pour la durée et les heures locales pour la zone de départ. Le format historique peut varier selon la version de l’export ; une ligne non reconnue est ignorée. [Description d’import et du fichier texte](https://github.com/johanohly/AirTrail/blob/main/docs/content/docs/features/import.mdx), [exemple de parsing communautaire](https://github.com/moshobo/appintheair-exporter).
+
+Les noms de compagnie et types d’avion sont affichés lorsqu’ils sont présents dans le fichier. Les vols importés sans durée contribuent à la distance directe, mais pas au temps en l’air.

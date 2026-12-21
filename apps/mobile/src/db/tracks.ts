@@ -155,13 +155,21 @@ export interface LoggedTrack {
   simulated: number;
   dep_code: string | null;
   arr_code: string | null;
+  carrier: string | null;
+  airline_name: string | null;
+  aircraft_type: string | null;
+  dep_lat: number | null;
+  dep_lon: number | null;
+  arr_lat: number | null;
+  arr_lon: number | null;
 }
 
 /** Ended tracks, most recent first, with their flight's route when known. */
 export async function listEndedTracks(): Promise<LoggedTrack[]> {
   const db = await getAppDb();
   return db.getAllAsync<LoggedTrack>(
-    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code
+    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code,
+            f.carrier, f.airline_name, f.aircraft_type, f.dep_lat, f.dep_lon, f.arr_lat, f.arr_lon
        FROM tracks t LEFT JOIN flights f ON f.id = t.flight_id
       WHERE t.ended_at IS NOT NULL
       ORDER BY t.started_at DESC`,
@@ -171,7 +179,8 @@ export async function listEndedTracks(): Promise<LoggedTrack[]> {
 export async function getLoggedTrack(id: string): Promise<LoggedTrack | null> {
   const db = await getAppDb();
   return db.getFirstAsync<LoggedTrack>(
-    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code
+    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code,
+            f.carrier, f.airline_name, f.aircraft_type, f.dep_lat, f.dep_lon, f.arr_lat, f.arr_lon
        FROM tracks t LEFT JOIN flights f ON f.id = t.flight_id WHERE t.id = ?`,
     [id],
   );
@@ -182,6 +191,31 @@ export function saveTrackSummary(id: string, summary: unknown): Promise<void> {
     const db = await getAppDb();
     await db.runAsync('UPDATE tracks SET summary = ? WHERE id = ?', [JSON.stringify(summary), id]);
   });
+}
+
+export interface TrackBatterySample {
+  t: number;
+  level: number;
+  charging: boolean;
+}
+
+export function recordBatterySample(trackId: string, sample: TrackBatterySample): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.runAsync(
+      'INSERT OR REPLACE INTO track_battery_samples (track_id, t, level, charging) VALUES (?, ?, ?, ?)',
+      [trackId, sample.t, sample.level, sample.charging ? 1 : 0],
+    );
+  });
+}
+
+export async function loadBatterySamples(trackId: string): Promise<TrackBatterySample[]> {
+  const db = await getAppDb();
+  const rows = await db.getAllAsync<{ t: number; level: number; charging: number }>(
+    'SELECT t, level, charging FROM track_battery_samples WHERE track_id = ? ORDER BY t',
+    [trackId],
+  );
+  return rows.map(({ t, level, charging }) => ({ t, level, charging: charging !== 0 }));
 }
 
 /** Route of a logged track, with airport coordinates, for the map of all flights. */

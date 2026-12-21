@@ -64,3 +64,17 @@ test('yearRecap groups by year, finds the top route and the badges earned that y
   assert.ok(yearRecap(flights, 2025).badges.includes('long-haul'));
   assert.equal(yearRecap(flights, 2024).flights, 0);
 });
+
+test('year recap counts companies, aircraft, countries, night flights and favorite airport', () => {
+  const recap = yearRecap([
+    f(0, { airline: 'Air Planar', aircraftType: 'A320', departureCountry: 'FR', arrivalCountry: 'US', countriesFlown: ['CA'], localHour: 23, distanceM: 500_000 }),
+    f(1, { airline: 'Air Planar', aircraftType: 'B738', departureCountry: 'US', arrivalCountry: 'FR', localHour: 5, distanceM: 300_000 }),
+  ], 2026);
+  assert.equal(recap.countriesFlown, 3);
+  assert.equal(recap.countriesVisited, 2);
+  assert.equal(recap.nightFlights, 1);
+  assert.deepEqual(recap.companies, ['Air Planar']);
+  assert.deepEqual(recap.aircraftTypes, ['A320', 'B738']);
+  assert.equal(recap.shortest?.distanceM, 300_000);
+  assert.deepEqual(recap.favoriteAirport, { code: 'CDG', count: 2 });
+});

@@ -33,3 +33,12 @@ export async function shareTextReport(content: string, name: string): Promise<vo
   await file.write(content);
   await Sharing.shareAsync(file.uri, { mimeType: 'text/plain', UTI: 'public.plain-text', dialogTitle: name });
 }
+
+/** Save a PNG payload produced by Skia and open the system share sheet. */
+export async function sharePngReport(base64: string, name: string): Promise<void> {
+  const safe = name.replace(/[^\p{L}\p{N}-]+/gu, '_').replace(/^_+|_+$/g, '') || 'planar-recap';
+  const file = new File(Paths.cache, `${safe}.png`);
+  if (file.exists) file.delete();
+  await file.write(base64, { encoding: 'base64' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: name });
+}
