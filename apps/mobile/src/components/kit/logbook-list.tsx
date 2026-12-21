@@ -261,7 +261,7 @@ function shortDate(date: string, language: string): string {
 
 /** Opens a journal entry: a flight on its flight sheet, a track on its recording. */
 export function openJournalItem(item: Pick<JournalItem, 'kind' | 'id'>): void {
-  if (item.kind === 'flight') router.push({ pathname: '/flight/[id]', params: { id: item.id } });
+  if (item.kind === 'flight') router.push({ pathname: '/logbook/flight/[id]', params: { id: item.id } });
   else router.push({ pathname: '/logbook/track/[id]', params: { id: item.id } });
 }
 
