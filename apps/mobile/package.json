@@ -68,7 +68,8 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "eas-build-post-install": "node ../../tools/data/fetch-app-data.ts || npm run data --prefix ../.."
+    "postinstall": "node ../../tools/patch-maplibre-ios-startup-style.mjs",
+    "eas-build-post-install": "node ../../tools/patch-maplibre-ios-startup-style.mjs && (node ../../tools/data/fetch-app-data.ts || npm run data --prefix ../..)"
   },
   "private": true,
   "expo": {
