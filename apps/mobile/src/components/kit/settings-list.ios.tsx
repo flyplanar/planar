@@ -66,9 +66,7 @@ import type {
 
 export * from './settings-list.types';
 
-const primary = foregroundStyle({ type: 'hierarchical', style: 'primary' });
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
-const tertiary = foregroundStyle({ type: 'hierarchical', style: 'tertiary' });
 
 /** Row background from the app theme, so these lists match the other screens. */
 function useRow() {
@@ -92,7 +90,16 @@ function IconTile({ icon }: { icon: SettingsIcon }) {
 }
 
 function TrailingSymbol({ name }: { name: 'chevron.right' | 'arrow.up.right' }) {
-  return <Image systemName={name} modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), tertiary, accessibilityHidden(true)]} />;
+  const { colors } = useTheme();
+  return (
+    <Image systemName={name} modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), foregroundStyle(colors.textMuted), accessibilityHidden(true)]} />
+  );
+}
+
+/** Row titles keep the label colour inside buttons, as in the iOS Settings app (buttons would tint them). */
+function useLabelStyle() {
+  const { colors } = useTheme();
+  return foregroundStyle(colors.text);
 }
 
 export function SettingsList({ children }: SettingsListProps) {
@@ -123,6 +130,7 @@ export function SettingsIntro({ text }: SettingsIntroProps) {
 
 export function SettingsNavRow({ title, icon, value, onPress }: SettingsNavRowProps) {
   const row = useRow();
+  const label = useLabelStyle();
   return (
     <Button
       onPress={onPress}
@@ -130,7 +138,7 @@ export function SettingsNavRow({ title, icon, value, onPress }: SettingsNavRowPr
     >
       <HStack spacing={12}>
         {icon ? <IconTile icon={icon} /> : null}
-        <Text modifiers={[primary]}>{title}</Text>
+        <Text modifiers={[label]}>{title}</Text>
         <Spacer />
         {value ? <Text modifiers={[secondary]}>{value}</Text> : null}
         <TrailingSymbol name="chevron.right" />
@@ -141,6 +149,7 @@ export function SettingsNavRow({ title, icon, value, onPress }: SettingsNavRowPr
 
 export function SettingsLinkRow({ title, lines, accessibilityLabel: label, disabled, onPress }: SettingsLinkRowProps) {
   const row = useRow();
+  const titleStyle = useLabelStyle();
   return (
     <Button
       onPress={onPress}
@@ -153,7 +162,7 @@ export function SettingsLinkRow({ title, lines, accessibilityLabel: label, disab
     >
       <HStack spacing={12}>
         <VStack alignment="leading" spacing={3}>
-          <Text modifiers={[primary]}>{title}</Text>
+          <Text modifiers={[titleStyle]}>{title}</Text>
           {lines?.map((line, i) => (
             <Text key={i} modifiers={[font({ textStyle: 'footnote' }), secondary]}>
               {line}

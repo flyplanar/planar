@@ -62,7 +62,7 @@ export const fr: Translations = {
     terrainTooLarge: 'Le relief estimé à {{size}} dépasse la limite de {{max}} par pack.',
     airportWarning: 'Plan d’aéroport indisponible pour l’instant ({{list}}). La carte fonctionne sans.',
     retry: 'Réessayer',
-    unavailable: 'Les cartes hors ligne sont injoignables pour l’instant ({{message}}). Vérifie la connexion ou la source de données dans les Réglages.',
+    unavailable: 'Les cartes hors ligne sont injoignables pour l’instant. Vérifie la connexion ou la source de données dans les Réglages.',
     worldPack: 'Carte du monde (zoom 0–6)',
     corridorPack: 'Corridor du trajet',
     packLevel: {

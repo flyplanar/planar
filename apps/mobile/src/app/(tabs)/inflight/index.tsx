@@ -243,9 +243,10 @@ export default function InFlightScreen() {
   const following = framing === 'follow' && canFollow;
   const cameraPadding = {
     top: insets.top + spacing.xs + switchRowH + spacing.lg,
-    right: spacing.xxl,
+    // Wide sides leave room for the airport labels drawn beside the end points.
+    right: spacing.xxl * 2,
     bottom: panelBlockH + spacing.lg,
-    left: spacing.xxl,
+    left: spacing.xxl * 2,
   };
   const initialView = routeBounds
     ? { bounds: routeBounds, padding: cameraPadding }

@@ -308,7 +308,9 @@ function formatReportTime(raw: string, locale: string): string {
   const month = day > now.getUTCDate() + 1 ? now.getUTCMonth() - 1 : now.getUTCMonth();
   const at = Date.UTC(now.getUTCFullYear(), month, day, Number(match[2]), Number(match[3]));
   if (!Number.isFinite(at)) return raw;
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' }).format(at);
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(at);
+  if (day === now.getUTCDate()) return `${time} UTC`;
+  return `${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at)} · ${time} UTC`;
 }
 
 const styles = StyleSheet.create({

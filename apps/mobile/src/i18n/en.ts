@@ -60,7 +60,7 @@ export const en = {
     terrainTooLarge: 'Terrain estimate {{size}} exceeds the {{max}} pack limit.',
     airportWarning: 'Airport plan unavailable for now ({{list}}). The map works without it.',
     retry: 'Retry',
-    unavailable: 'Offline maps are not reachable right now ({{message}}). Check the connection or the data source in Settings.',
+    unavailable: 'Offline maps are not reachable right now. Check the connection or the data source in Settings.',
     worldPack: 'World map (zoom 0–6)',
     corridorPack: 'Route corridor',
     packLevel: {
