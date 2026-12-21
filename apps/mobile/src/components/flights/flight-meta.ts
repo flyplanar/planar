@@ -1,4 +1,4 @@
-import type { FlightStatusReport } from '@planar/shared';
+import { arrivalInstant, departureInstantOf, type FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
 import type { FlightRow } from '@/db/flights';
 import type { statusColor } from '@/theme/brand';
@@ -15,20 +15,13 @@ export function daysUntil(date: string, now: Date): number {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
 }
 
-/** Best known departure instant from a stored status report (estimate first), in ms, or null. */
-export function departureInstant(report: FlightStatusReport | null | undefined): number | null {
-  const iso = report?.departure.gateTime.estimated ?? report?.departure.gateTime.scheduled ?? null;
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 /**
  * Friendly countdown: "dans 5 h 20" when the provider gave a time, else by calendar day
  * ("aujourd’hui", "demain", "dans 3 j", "dans 4 mois").
  */
 export function countdownLabel(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): string {
-  const at = departureInstant(report);
+  const at = departureInstantOf(flight, report);
   if (at !== null && daysUntil(flight.departure_date, now) <= 1) {
     const minutes = Math.round((at - now.getTime()) / 60_000);
     if (minutes <= 0) return t('flights.countdown.departed');
@@ -72,7 +65,14 @@ export interface FlightState {
  * so the card says the flight has left instead of showing both "scheduled" and "departed".
  */
 export function flightState(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): FlightState {
-  if (!report) return { status: null, countdown: countdownLabel(flight, report, now, t) };
+  if (!report) {
+    // No provider status: the times saved with the flight still say whether it has left or landed.
+    const departure = departureInstantOf(flight, null);
+    if (departure === null || departure > now.getTime()) return { status: null, countdown: countdownLabel(flight, report, now, t) };
+    const arrival = arrivalInstant(flight, null);
+    const landed = arrival !== null && arrival <= now.getTime();
+    return { status: { tone: 'air', label: t(landed ? 'flights.countdown.landed' : 'flights.countdown.departed') }, countdown: null };
+  }
   const label = t(`status.values.${report.status}`);
   switch (report.status) {
     case 'cancelled':
@@ -87,7 +87,7 @@ export function flightState(flight: FlightRow, report: FlightStatusReport | null
     default:
       break;
   }
-  const at = departureInstant(report);
+  const at = departureInstantOf(flight, report);
   if (at !== null && at <= now.getTime()) {
     return { status: { tone: 'air', label: t('flights.countdown.departed') }, countdown: null };
   }

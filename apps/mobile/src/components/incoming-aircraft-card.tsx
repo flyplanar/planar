@@ -20,6 +20,19 @@ function isNearDeparture(date: string): boolean {
   return departure >= today.getTime() && departure <= today.getTime() + 86_400_000;
 }
 
+const LEFT_STATUSES = new Set<FlightStatusReport['status']>(['departed', 'airborne', 'landed', 'arrived', 'diverted', 'cancelled']);
+
+/**
+ * The incoming aircraft only matters until the flight leaves: after that it is the flight itself,
+ * and once it has landed no position is expected.
+ */
+function hasLeft(report: FlightStatusReport | null | undefined, now: number): boolean {
+  if (!report) return false;
+  if (LEFT_STATUSES.has(report.status)) return true;
+  const departure = Date.parse(report.departure.gateTime.actual ?? report.departure.gateTime.estimated ?? report.departure.gateTime.scheduled ?? '');
+  return Number.isFinite(departure) && departure <= now;
+}
+
 function positionAge(seconds: number | null, t: TFunction): string {
   if (seconds === null) return t('incoming.unknownAge');
   if (seconds < 60) return t('incoming.justSeen');
@@ -37,9 +50,10 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
   const [error, setError] = useState(false);
   const registration = report?.aircraft?.registration;
   const blockedByProvider = report?.provider === 'flightaware';
+  const statusSaysLeft = report ? LEFT_STATUSES.has(report.status) : false;
 
   const refresh = useCallback(async () => {
-    if (!registration || blockedByProvider || !isNearDeparture(flight.departure_date)) return;
+    if (!registration || blockedByProvider || !isNearDeparture(flight.departure_date) || hasLeft(report, Date.now())) return;
     setBusy(true);
     setError(false);
     try {
@@ -49,19 +63,20 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
     } finally {
       setBusy(false);
     }
-  }, [blockedByProvider, flight.departure_date, registration]);
+  }, [blockedByProvider, flight.departure_date, registration, report]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!registration || blockedByProvider || !isNearDeparture(flight.departure_date)) return;
+      if (!registration || blockedByProvider || !isNearDeparture(flight.departure_date) || statusSaysLeft) return;
       setNow(Date.now());
       void refresh();
       const timer = setInterval(() => setNow(Date.now()), 15_000);
       return () => clearInterval(timer);
-    }, [blockedByProvider, flight.departure_date, refresh, registration]),
+    }, [blockedByProvider, flight.departure_date, refresh, registration, statusSaysLeft]),
   );
 
-  if (!registration || !isNearDeparture(flight.departure_date)) return null;
+  if (!registration || !isNearDeparture(flight.departure_date) || statusSaysLeft) return null;
+  if (now !== null && hasLeft(report, now)) return null;
 
   const ageSeconds = aircraft && now !== null
     ? Math.max(0, (aircraft.positionAgeSeconds ?? 0) + (now - aircraft.fetchedAt) / 1000)

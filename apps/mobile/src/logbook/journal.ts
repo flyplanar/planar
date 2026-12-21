@@ -4,9 +4,10 @@
  * A real track linked to a flight is folded into that flight, so nothing is listed twice.
  * Simulations stay listed but carry no recap facts and no globe geometry.
  */
-import { localDateString, type LatLon } from '@planar/shared';
+import { isFlightOver, localDateString, type LatLon } from '@planar/shared';
 import { yearRecap, type LoggedFlight, type YearRecap } from '@planar/stats';
 import { getAppDb } from '@/db/app-db';
+import { getFlightStatus } from '@/db/flight-status';
 import type { FlightRow } from '@/db/flights';
 import { prunePathCache, simplifiedPath } from './map-data';
 import { loadLogbook, toImportedLoggedFlight, toLoggedFlight, type LogbookEntry } from './summaries';
@@ -53,15 +54,32 @@ export interface JournalItem {
   airports: JournalAirport[];
 }
 
-/** Past flights, plus any flight (even today's) that already has a real recorded track. */
-async function listLoggedFlights(today: string): Promise<FlightRow[]> {
+/**
+ * Flights that are over (the same rule as the Flights tab, which they leave), plus any flight that
+ * already has a real recorded track. Flights from yesterday on are checked one by one, so an
+ * overnight flight still in the air stays out of the logbook.
+ */
+async function listLoggedFlights(now: Date): Promise<FlightRow[]> {
   const db = await getAppDb();
-  return db.getAllAsync<FlightRow>(
-    `SELECT * FROM flights
-      WHERE departure_date < ?
-         OR id IN (SELECT flight_id FROM tracks WHERE ended_at IS NOT NULL AND simulated = 0 AND flight_id IS NOT NULL)`,
-    [today],
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const since = localDateString(yesterday);
+  const [settled, recent] = await Promise.all([
+    db.getAllAsync<FlightRow>(
+      `SELECT * FROM flights
+        WHERE departure_date < ?
+           OR id IN (SELECT flight_id FROM tracks WHERE ended_at IS NOT NULL AND simulated = 0 AND flight_id IS NOT NULL)`,
+      [since],
+    ),
+    db.getAllAsync<FlightRow>('SELECT * FROM flights WHERE departure_date >= ?', [since]),
+  ]);
+  const known = new Set(settled.map((f) => f.id));
+  const over = await Promise.all(
+    recent
+      .filter((f) => !known.has(f.id))
+      .map(async (f) => (isFlightOver(f, await getFlightStatus(f.id).catch(() => null), now) ? f : null)),
   );
+  return [...settled, ...over.filter((f): f is FlightRow => f !== null)];
 }
 
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -144,7 +162,7 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
 
 /** The whole journal, most recent first. */
 export async function loadJournal(now = new Date()): Promise<JournalItem[]> {
-  const [entries, flights] = await Promise.all([loadLogbook(), listLoggedFlights(localDateString(now))]);
+  const [entries, flights] = await Promise.all([loadLogbook(), listLoggedFlights(now)]);
   prunePathCache(new Set(entries.map((e) => e.id)));
   const flightIds = new Set(flights.map((f) => f.id));
   // One real track per flight: the longest, if tracking was ever split in two.
