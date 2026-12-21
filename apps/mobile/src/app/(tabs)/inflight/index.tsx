@@ -31,6 +31,7 @@ import { AppText } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlightStatus } from '@/db/flight-status';
 import { getFlight, listFlights, type FlightRow } from '@/db/flights';
+import { DEBUG_TOOLS } from '@/debug';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { poisToGeoJSON } from '@/map/pois';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
@@ -344,7 +345,7 @@ export default function InFlightScreen() {
         : t('inflight.noFix');
 
   if (status === 'idle' && !error) {
-    const simulate = __DEV__ && flight
+    const simulate = DEBUG_TOOLS && flight
       ? [{ label: t('inflight.simulateShort'), systemImage: 'play.circle', fallback: '▶', testID: 'start-flight-simulation', onPress: () => void startSimulation(flight) }]
       : [];
     return flight ? (
@@ -532,7 +533,7 @@ export default function InFlightScreen() {
           }}
           secondary={
             // Simulated flights are a development tool: release builds only track real flights.
-            __DEV__ && flight && !tracking
+            DEBUG_TOOLS && flight && !tracking
               ? {
                   testID: 'start-flight-simulation',
                   label: t('inflight.simulateShort'),
