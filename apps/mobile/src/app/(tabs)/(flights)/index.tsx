@@ -1,4 +1,4 @@
-import { distanceM, localDateString, type FlightStatusReport } from '@planar/shared';
+import { connectionBetween, departureInstantOf, distanceM, flightPhase, localDateString, type FlightStatusReport } from '@planar/shared';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -8,12 +8,12 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyFlights } from '@/components/flights/empty-flights';
 import { FlightCard } from '@/components/flights/flight-card';
+import { ConnectionLink } from '@/components/flights/connection-link';
 import { CurrentFlightBanner } from '@/components/flights/current-flight-banner';
 import { withAlpha } from '@/components/flights/flight-meta';
 import { FlightsMap } from '@/components/flights/flights-map';
 import { Glyph } from '@/components/flights/glyph';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
-import { PastFlights } from '@/components/flights/past-flights';
 import { formatKm } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText } from '@/components/ui';
@@ -27,8 +27,10 @@ import { useTracking } from '@/tracking/store';
 const SHEET_RADIUS = 28;
 
 interface ScreenData {
-  upcoming: FlightRow[];
-  past: FlightRow[];
+  /** Flights that may still be ahead or under way: from yesterday on (overnight flights). */
+  flights: FlightRow[];
+  /** Flights of earlier days, already in the logbook. */
+  earlier: number;
   reports: Record<string, FlightStatusReport | null>;
   cities: Record<string, string>;
 }
@@ -56,14 +58,58 @@ async function loadCities(flights: readonly FlightRow[]): Promise<Record<string,
 }
 
 async function loadScreen(): Promise<ScreenData> {
-  const { upcoming, past } = await listFlights(localDateString(new Date()));
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const { upcoming, past } = await listFlights(localDateString(yesterday));
   const [reports, cities] = await Promise.all([
     Promise.all(upcoming.map(async (f) => [f.id, f.carrier && f.number ? await getFlightStatus(f.id).catch(() => null) : null] as const)).then(
       (entries) => Object.fromEntries(entries),
     ),
     loadCities(upcoming),
   ]);
-  return { upcoming, past, reports, cities };
+  return { flights: upcoming, earlier: past.length, reports, cities };
+}
+
+type Reports = Record<string, FlightStatusReport | null>;
+
+/** Ahead of time order: by day, then by the best known departure time (unknown times last). */
+function byDeparture(reports: Reports) {
+  return (a: FlightRow, b: FlightRow) =>
+    a.departure_date.localeCompare(b.departure_date) ||
+    (departureInstantOf(a, reports[a.id]) ?? Number.MAX_SAFE_INTEGER) - (departureInstantOf(b, reports[b.id]) ?? Number.MAX_SAFE_INTEGER);
+}
+
+/**
+ * Flights still worth showing, split into the journey under way (flights in the air or landed less
+ * than an hour ago, plus the connections that follow them) and the ones ahead.
+ */
+function splitFlights(flights: readonly FlightRow[], reports: Reports, now: Date): { current: FlightRow[]; upcoming: FlightRow[] } {
+  const current: FlightRow[] = [];
+  const upcoming: FlightRow[] = [];
+  const active = flights
+    .map((flight) => ({ flight, phase: flightPhase(flight, reports[flight.id], now) }))
+    .filter(({ phase }) => phase !== 'over')
+    .sort((a, b) => byDeparture(reports)(a.flight, b.flight));
+  for (const { flight, phase } of active) {
+    const previous = current.at(-1);
+    const continues = !upcoming.length && previous && connectionBetween(previous, reports[previous.id], flight, reports[flight.id]);
+    (phase === 'current' || continues ? current : upcoming).push(flight);
+  }
+  return { current, upcoming };
+}
+
+/** Flight cards in order, with a link between consecutive flights of one journey. */
+function FlightList({ flights, reports, cities, now }: { flights: FlightRow[]; reports: Reports; cities: Record<string, string>; now: Date }) {
+  return flights.map((flight, index) => {
+    const previous = index ? flights[index - 1]! : null;
+    const connection = previous ? connectionBetween(previous, reports[previous.id], flight, reports[flight.id]) : null;
+    return (
+      <View key={flight.id} style={styles.section}>
+        {connection ? <ConnectionLink connection={connection} code={previous!.arr_code} /> : null}
+        <FlightCard flight={flight} report={reports[flight.id]} cities={cities} now={now} />
+      </View>
+    );
+  });
 }
 
 /** Round "+" button beside the large title, tinted with the accent like a system bordered button. */
@@ -138,24 +184,25 @@ export default function FlightsScreen() {
   }, [collapsedTop, expandedTop, sheetCollapsed, sheetTop]);
 
   const toggleSheet = () => setSheetCollapsed((collapsed) => !collapsed);
-  const upcoming = data?.upcoming ?? [];
-  const past = data?.past ?? [];
+  // Flights leave this tab for the logbook an hour after landing, also while the screen stays open.
+  const reports = data?.reports ?? {};
+  const { current, upcoming } = splitFlights(data?.flights ?? [], reports, now);
+  const active = [...current, ...upcoming];
+  const logged = data ? data.earlier + data.flights.length - active.length : 0;
   const currentFlight = trackingStatus === 'tracking' && trackingFlightId
-    ? [...upcoming, ...past].find((flight) => flight.id === trackingFlightId) ?? null
+    ? (data?.flights ?? []).find((flight) => flight.id === trackingFlightId) ?? null
     : null;
   const mapFlights = currentFlight
-    ? [currentFlight, ...upcoming.filter((flight) => flight.id !== currentFlight.id)]
-    : upcoming.length
-      ? upcoming
-      : past;
-  const empty = data !== null && !upcoming.length && !past.length;
-  const totalKm = upcoming.reduce((sum, f) => sum + distanceM({ lat: f.dep_lat, lon: f.dep_lon }, { lat: f.arr_lat, lon: f.arr_lon }), 0);
+    ? [currentFlight, ...active.filter((flight) => flight.id !== currentFlight.id)]
+    : active;
+  const empty = data !== null && !active.length && !logged;
+  const totalKm = active.reduce((sum, f) => sum + distanceM({ lat: f.dep_lat, lon: f.dep_lon }, { lat: f.arr_lat, lon: f.arr_lon }), 0);
   const summary = !data
     ? ' '
-    : upcoming.length
-      ? `${t('flights.upcomingCount', { count: upcoming.length })} · ${t('flights.upcomingDistance', { distance: formatKm(totalKm, i18n.language) })}`
-      : past.length
-        ? t('flights.pastCount', { count: past.length })
+    : active.length
+      ? `${upcoming.length ? t('flights.upcomingCount', { count: upcoming.length }) : t('flights.currentCount', { count: current.length })} · ${t('flights.upcomingDistance', { distance: formatKm(totalKm, i18n.language) })}`
+      : logged
+        ? t('flights.pastCount', { count: logged })
         : t('flights.firstTakeoff');
 
   return (
@@ -163,7 +210,7 @@ export default function FlightsScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <FlightsMap
         flights={mapFlights}
-        muted={!currentFlight && !upcoming.length}
+        muted={!currentFlight && !active.length}
         bottomInset={height - expandedTop}
         style={StyleSheet.absoluteFill}
       />
@@ -211,27 +258,26 @@ export default function FlightsScreen() {
 
           {empty ? <EmptyFlights onAdd={add} /> : null}
 
+          {current.length ? (
+            <View style={styles.section}>
+              <SectionHeader title={t('flights.current')} count={current.length} />
+              <FlightList flights={current} reports={reports} cities={data?.cities ?? {}} now={now} />
+            </View>
+          ) : null}
+
           {upcoming.length ? (
             <View style={styles.section}>
               <SectionHeader title={t('flights.upcoming')} count={upcoming.length} />
-              {upcoming.map((f) => (
-                <FlightCard key={f.id} flight={f} report={data?.reports[f.id]} cities={data?.cities ?? {}} now={now} />
-              ))}
+              <FlightList flights={upcoming} reports={reports} cities={data?.cities ?? {}} now={now} />
             </View>
-          ) : data && past.length ? (
+          ) : data && logged && !current.length ? (
             <View style={styles.section}>
               <SectionHeader title={t('flights.upcoming')} />
               <InsetGroup>
                 <GroupRow icon="calendar" fallback="▢" label={t('flights.noUpcoming')} />
-                <GroupRow testID="flight-add" icon="plus.circle.fill" fallback="+" label={t('flights.add')} onPress={add} last />
+                <GroupRow testID="flight-add" icon="plus.circle.fill" fallback="+" label={t('flights.add')} onPress={add} />
+                <GroupRow icon="book" fallback="▤" label={t('flights.openLogbook')} onPress={() => router.navigate('/logbook')} last />
               </InsetGroup>
-            </View>
-          ) : null}
-
-          {past.length ? (
-            <View style={styles.section}>
-              <SectionHeader title={t('flights.past')} count={past.length} />
-              <PastFlights flights={past} />
             </View>
           ) : null}
         </ScrollView>
