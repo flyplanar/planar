@@ -321,6 +321,12 @@ export const fr: Translations = {
     dataSourceCheck: 'Vérifier',
     dataSourceOk: 'Release de données {{tag}} · {{count}} fichiers',
     dataSourceError: 'Injoignable : {{message}}',
+    overpassEndpoint: 'Serveur Overpass',
+    overpassHint: 'Adresse du point d’accès utilisé pour télécharger les plans d’aéroport. Les plans déjà enregistrés restent en cache jusqu’à 30 jours.',
+    overpassSave: 'Enregistrer',
+    overpassReset: 'Par défaut',
+    overpassInvalid: 'Saisis une adresse HTTP ou HTTPS valide.',
+    overpassSaved: 'Serveur enregistré.',
   },
   credits: {
     intro: 'Sources de données, attributions et licences utilisées par Planar.',

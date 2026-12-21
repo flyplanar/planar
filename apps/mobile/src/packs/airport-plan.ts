@@ -6,6 +6,7 @@
 import { airportPlanQuery, DEFAULT_OVERPASS_URL, localDateString, overpassToAirportPlan, type AirportPlan } from '@planar/shared';
 import { Directory, File, Paths } from 'expo-file-system';
 import { airportPackId, getPack, upsertPack, type PackRow } from '@/db/packs';
+import { useSettings } from '@/settings/store';
 
 const PLAN_MAX_AGE_MS = 30 * 86_400_000;
 const TIMEOUT_MS = 120_000;
@@ -34,7 +35,8 @@ export async function ensureAirportPlan(airport: AirportRef): Promise<PackRow> {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let text: string;
   try {
-    const res = await fetch(DEFAULT_OVERPASS_URL, {
+    const endpoint = useSettings.getState().overpassUrl?.trim() || DEFAULT_OVERPASS_URL;
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `data=${encodeURIComponent(airportPlanQuery(airport.lat, airport.lon))}`,
