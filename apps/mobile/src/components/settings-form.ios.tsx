@@ -5,13 +5,28 @@ import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
 import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
 import { useSettings } from '@/settings/store';
+import { syncBackgroundTasks } from '@/packs/background';
 import type { SettingsFormProps } from './settings-form.types';
 
 export type { DataStatus } from './settings-form.types';
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
-  const { speedUnit, altitudeUnit, verticalSpeedUnit, setSpeedUnit, setAltitudeUnit, setVerticalSpeedUnit, recordRaw, setRecordRaw, adaptiveSampling, setAdaptiveSampling } = useSettings();
+  const {
+    speedUnit,
+    altitudeUnit,
+    verticalSpeedUnit,
+    setSpeedUnit,
+    setAltitudeUnit,
+    setVerticalSpeedUnit,
+    recordRaw,
+    setRecordRaw,
+    adaptiveSampling,
+    setAdaptiveSampling,
+    autoPrepare,
+    widgetBackgroundUpdates,
+    setWidgetBackgroundUpdates,
+  } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
 
   return (
@@ -76,9 +91,21 @@ export function SettingsForm({ status }: SettingsFormProps) {
         </Section>
         <Section
           title={t('settings.advanced')}
-          footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.recordRawHint')}</Text>}
+          footer={
+            <Text modifiers={[font({ textStyle: 'footnote' })]}>
+              {t('settings.recordRawHint')}{'\n'}{t('settings.widgetBackgroundUpdatesHint')}
+            </Text>
+          }
         >
           <Toggle label={t('settings.recordRaw')} isOn={recordRaw} onIsOnChange={setRecordRaw} />
+          <Toggle
+            label={t('settings.widgetBackgroundUpdates')}
+            isOn={widgetBackgroundUpdates}
+            onIsOnChange={(on) => {
+              setWidgetBackgroundUpdates(on);
+              void syncBackgroundTasks(autoPrepare, on);
+            }}
+          />
         </Section>
         <Section title={t('settings.about')} footer={<Text modifiers={[font({ textStyle: 'footnote' })]}>{t('settings.credits')}</Text>}>
           <LabeledContent label={t('settings.version')}>

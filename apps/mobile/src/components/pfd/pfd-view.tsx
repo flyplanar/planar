@@ -127,8 +127,12 @@ export function PfdView({ width, height, data }: { width: number; height: number
         <View style={{ width: attW, height: attH }}>
           <AttitudeIndicator width={attW} height={attH} pitchDeg={attitude.pitchDeg} bankDeg={attitude.bankDeg} valid={gs !== null} flagLabel="ATT" />
           {showRadioAltitude && aglFt !== null ? (
-            <View style={[styles.radioAltitude, { borderColor: radioAltitudeColor, backgroundColor: `${radioAltitudeColor}25` }]} accessible>
-              <Text style={[styles.radioAltitudeText, { color: radioAltitudeColor }]}>{`${t('inflight.radioAltitude')} ${nf.format(aglFt)}`}</Text>
+            <View
+              style={[styles.radioAltitude, { borderColor: radioAltitudeColor, backgroundColor: `${radioAltitudeColor}25` }]}
+              accessible
+              accessibilityLabel={t('inflight.radioAltitudeA11y', { value: aglFt })}
+            >
+              <Text style={[styles.radioAltitudeText, { color: radioAltitudeColor }]}>{`RA ${nf.format(aglFt)}`}</Text>
             </View>
           ) : null}
         </View>

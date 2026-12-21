@@ -3,7 +3,6 @@ export * from './fun.ts';
 export * from './track.ts';
 export * from './achievements.ts';
 export * from './map.ts';
-export * from './globe.ts';
 export * from './battery.ts';
 export * from './countries.ts';
 export * from './timezone.ts';

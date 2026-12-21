@@ -6,14 +6,14 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { DangerButton, GradientButton } from '@/components/flight/buttons';
 import { FlightHero } from '@/components/flight/flight-hero';
-import { FlightWeatherCard } from '@/components/flight/weather-card';
 import { Glyph } from '@/components/flight/glyph';
-import { useFlightStatus } from '@/components/flight/use-flight-status';
+import { daysFromToday, useFlightStatus } from '@/components/flight/use-flight-status';
+import { AirportWeatherCard } from '@/components/flight/weather-card';
 import { FlightStatusCard } from '@/components/flight-status-card';
 import { IncomingAircraftCard } from '@/components/incoming-aircraft-card';
 import { formatMegabytes } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
-import { AppText, Card } from '@/components/ui';
+import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
@@ -252,6 +252,8 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const status = useFlightStatus(flight);
+  // Current reports say nothing about a flight that is over: weather is shown from the day before on.
+  const showWeather = daysFromToday(flight.departure_date) >= -1;
 
   const title = `${flight.dep_code} → ${flight.arr_code}`;
   const confirmDelete = () =>
@@ -271,7 +273,12 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
         <FlightHero flight={flight} report={status.report} />
         <FlightStatusCard flight={flight} state={status} />
         <IncomingAircraftCard flight={flight} report={status.report} />
-        <FlightWeatherCard flight={flight} />
+        {showWeather ? (
+          <>
+            <AirportWeatherCard ident={flight.dep_ident} title={t('flights.weatherDeparture')} />
+            <AirportWeatherCard ident={flight.arr_ident} title={t('flights.weatherArrival')} />
+          </>
+        ) : null}
         <RouteMap flight={flight} />
         <OfflineSection flight={flight} />
         <DangerButton label={t('flights.delete')} icon={{ ios: 'trash', fallback: '✕' }} onPress={confirmDelete} style={styles.delete} />
@@ -282,6 +289,7 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
 
 export default function FlightScreen() {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [flight, setFlight] = useState<FlightRow | null | undefined>(undefined);
 
@@ -292,8 +300,9 @@ export default function FlightScreen() {
   if (flight === undefined) return <ActivityIndicator style={styles.loading} />;
   if (flight === null) {
     return (
-      <View style={[styles.center, styles.loading]}>
+      <View style={[styles.center, styles.notFound, { backgroundColor: colors.background }]}>
         <AppText>{t('flights.notFound')}</AppText>
+        <PrimaryButton label={t('flights.backToFlights')} onPress={() => router.replace('/')} />
       </View>
     );
   }
@@ -302,6 +311,7 @@ export default function FlightScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.lg },
+  notFound: { flex: 1, gap: spacing.lg, padding: spacing.lg },
   map: { height: 240, borderRadius: radius.lg, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
   center: { alignItems: 'center', justifyContent: 'center' },
   loading: { flex: 1 },

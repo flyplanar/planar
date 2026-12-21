@@ -1,205 +1,500 @@
-import { Canvas, Circle, Path, Skia } from '@shopify/react-native-skia';
-import { projectOrthographic, sampleGreatCircle, type GlobeCoordinate, type GlobeRotation } from '@planar/stats';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { cancelAnimation, runOnJS, useAnimatedReaction, useSharedValue, withDecay } from 'react-native-reanimated';
-import { AppText } from '@/components/ui';
-import { NATURAL_EARTH_LAND } from '@/logbook/natural-earth-land';
-import type { LogbookMap, MapTrack } from '@/logbook/map-data';
-import { brand, routeColor } from '@/theme/brand';
-import { spacing } from '@/theme/tokens';
-import { useTheme } from '@/theme/use-theme';
+import {
+  BlurMask,
+  Canvas,
+  Circle,
+  Group,
+  Path,
+  RadialGradient,
+  Skia,
+  vec,
+  usePathValue,
+  type SkPathBuilder,
+  type SkSize,
+} from '@shopify/react-native-skia';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  usePanGesture,
+} from 'react-native-gesture-handler';
+import {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+  withDecay,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
+import { EARTH_LAND_RINGS } from './earth-land';
 
-const START_ROTATION: GlobeRotation = { latitude: 20, longitude: -18 };
+const DEGREES = Math.PI / 180;
+const TWO_PI = Math.PI * 2;
+const SPIN_DURATION_MS = 140_000;
+const ROTATION_LIMIT = 1.48;
+const MAX_ROUTE_STEPS_PER_LEG = 48;
+const ROUTE_SAMPLE_ANGLE = 4 * DEGREES;
 
-/** Offline orthographic globe for the annual logbook recap. */
-export function LogbookGlobe({ data, year }: { data: LogbookMap | null; year: number }) {
-  const { t } = useTranslation();
-  const { colors, scheme } = useTheme();
-  const { width } = useWindowDimensions();
-  const diameter = Math.min(320, Math.max(220, width - spacing.lg * 4));
-  const [rotation, setRotation] = useState(START_ROTATION);
-  const longitude = useSharedValue(START_ROTATION.longitude);
-  const latitude = useSharedValue(START_ROTATION.latitude);
-  const dragging = useSharedValue(false);
-  const tracks = useMemo(() => data?.tracks.filter((track) => track.year === year) ?? [], [data, year]);
-  const airportCodes = useMemo(() => new Set(tracks.flatMap((track) => [track.from, track.to].filter((code): code is string => !!code))), [tracks]);
-  const airports = useMemo(() => data?.airports.filter((airport) => airportCodes.has(airport.code)) ?? [], [airportCodes, data]);
-
-  const updateRotation = useCallback((nextLongitude: number, nextLatitude: number) => {
-    setRotation({ longitude: nextLongitude, latitude: nextLatitude });
-  }, []);
-  useAnimatedReaction(
-    () => [longitude.value, latitude.value] as const,
-    ([nextLongitude, nextLatitude]) => runOnJS(updateRotation)(nextLongitude, nextLatitude),
-    [updateRotation],
-  );
-
-  // Reanimated gesture worklets update shared values directly on the UI thread.
-  /* eslint-disable react-hooks/immutability */
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .onBegin(() => {
-          dragging.value = true;
-          cancelAnimation(longitude);
-          cancelAnimation(latitude);
-        })
-        .onChange((event) => {
-          longitude.value -= (event.changeX / diameter) * 180;
-          latitude.value = Math.max(-82, Math.min(82, latitude.value + (event.changeY / diameter) * 180));
-        })
-        .onEnd((event) => {
-          longitude.value = withDecay({ velocity: (-event.velocityX / diameter) * 180, deceleration: 0.994 });
-          latitude.value = withDecay({ velocity: (event.velocityY / diameter) * 180, deceleration: 0.994, clamp: [-82, 82] });
-        })
-        .onFinalize(() => {
-          dragging.value = false;
-        }),
-    [diameter, dragging, latitude, longitude],
-  );
-  /* eslint-enable react-hooks/immutability */
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!dragging.value) longitude.value += 0.08;
-    }, 60);
-    return () => clearInterval(timer);
-  }, [dragging, longitude]);
-
-  const centre = diameter / 2;
-  const radius = diameter * 0.41;
-  const landPath = useMemo(() => makeLandPath(centre, radius, rotation), [centre, radius, rotation]);
-  const routePaths = useMemo(
-    () => tracks.map((track) => ({ id: track.id, color: track.from && track.to ? routeColor(track.from, track.to) : brand.lagoon[1], path: makeRoutePath(track, centre, radius, rotation) })),
-    [centre, radius, rotation, tracks],
-  );
-  const airportPoints = useMemo(
-    () =>
-      airports.flatMap((airport) => {
-        const point = projectToCanvas(airport, centre, radius, rotation);
-        return point && point.depth >= 0 ? [{ code: airport.code, x: point.x, y: point.y }] : [];
-      }),
-    [airports, centre, radius, rotation],
-  );
-
-  return (
-    <View style={styles.section}>
-      <AppText variant="title" accessibilityRole="header">
-        {t('logbook.globeTitle', { year })}
-      </AppText>
-      <GestureDetector gesture={pan}>
-        <View accessible accessibilityLabel={t('logbook.globeA11y', { count: tracks.length, year })} style={styles.canvasWrap}>
-          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {/* Canvas is deliberately transparent so the circular atmosphere halo can sit behind it. */}
-          </View>
-          <CanvasContents
-            diameter={diameter}
-            centre={centre}
-            radius={radius}
-            landPath={landPath}
-            routePaths={routePaths}
-            airportPoints={airportPoints}
-            isDark={scheme === 'dark'}
-            outline={colors.border}
-          />
-        </View>
-      </GestureDetector>
-      <AppText variant="caption" muted style={styles.hint}>
-        {tracks.length ? t('logbook.globeHint') : t('logbook.globeEmpty')}
-      </AppText>
-    </View>
-  );
+/** A geographic point in decimal degrees. */
+export interface GlobeCoordinate {
+  latitude: number;
+  longitude: number;
 }
 
-function CanvasContents({
-  diameter,
-  centre,
-  radius,
-  landPath,
-  routePaths,
-  airportPoints,
-  isDark,
-  outline,
-}: {
-  diameter: number;
-  centre: number;
+/** A route drawn on the visible hemisphere. Two endpoints are enough for a great-circle arc. */
+export interface GlobeRoute {
+  id: string;
+  coordinates: readonly GlobeCoordinate[];
+  color: string;
+}
+
+/** An airport marker; its optional color defaults to the Planar lagoon accent. */
+export interface GlobeAirport extends GlobeCoordinate {
+  id: string;
+  color?: string;
+}
+
+export interface GlobeProps {
+  routes: readonly GlobeRoute[];
+  airports?: readonly GlobeAirport[];
+  /** Initial point facing the viewer. Later rotation is managed by the globe. */
+  initialCenter?: GlobeCoordinate;
+  /** Slowly turn the globe while idle. Disabled automatically for reduced-motion users. */
+  autoRotate?: boolean;
+  /** Screen-reader description supplied by the caller so it can be localized. */
+  accessibilityLabel: string;
+  style?: StyleProp<ViewStyle>;
+}
+
+interface Projection {
+  x: number;
+  y: number;
+  depth: number;
+}
+
+interface ProjectionTransform {
+  cx: number;
+  cy: number;
   radius: number;
-  landPath: ReturnType<typeof Skia.Path.Make>;
-  routePaths: { id: string; color: string; path: ReturnType<typeof Skia.Path.Make> }[];
-  airportPoints: { code: string; x: number; y: number }[];
-  isDark: boolean;
-  outline: string;
-}) {
-  return (
-    <Canvas style={{ width: diameter, height: diameter }}>
-      <Circle cx={centre} cy={centre} r={radius + 8} color={isDark ? 'rgba(24,200,232,0.12)' : 'rgba(58,123,255,0.11)'} />
-      <Circle cx={centre} cy={centre} r={radius} color={isDark ? '#102B52' : '#C9E9F5'} />
-      <Circle cx={centre} cy={centre} r={radius} color={isDark ? '#133961' : '#D9F0F6'} />
-      <Path path={landPath} color={isDark ? '#2E8C78' : '#62B486'} />
-      {routePaths.map((route) => (
-        <Path key={route.id} path={route.path} color={route.color} style="stroke" stroke={{ width: 1.65 }} />
-      ))}
-      {airportPoints.map((airport) => (
-        <Circle key={`${airport.code}-${airport.x.toFixed(2)}-${airport.y.toFixed(2)}`} cx={airport.x} cy={airport.y} r={2.25} color="#FFFFFF" />
-      ))}
-      <Circle cx={centre} cy={centre} r={radius} color={outline} style="stroke" strokeWidth={1} />
-    </Canvas>
-  );
+  sinCenterLon: number;
+  cosCenterLon: number;
+  sinCenterLat: number;
+  cosCenterLat: number;
 }
 
-function makeLandPath(centre: number, radius: number, rotation: GlobeRotation) {
-  const path = Skia.PathBuilder.Make();
-  for (const ring of NATURAL_EARTH_LAND) {
-    let open = false;
-    for (let index = 0; index < ring.length; index += 2) {
-      const point = projectToCanvas({ lat: ring[index + 1]! / 100, lon: ring[index]! / 100 }, centre, radius, rotation);
-      if (!point || point.depth < 0) {
-        if (open) path.close();
-        open = false;
-        continue;
-      }
-      if (open) path.lineTo(point.x, point.y);
-      else {
-        path.moveTo(point.x, point.y);
+interface UnitVector {
+  x: number;
+  y: number;
+  z: number;
+}
+
+interface RoutePathGroup {
+  color: string;
+  routes: readonly (readonly UnitVector[])[];
+}
+
+/** Orthographic projection after rotating the globe's center to (centerLon, centerLat). */
+function project(
+  longitude: number,
+  latitude: number,
+  centerLon: number,
+  centerLat: number,
+  cx: number,
+  cy: number,
+  radius: number,
+): Projection {
+  'worklet';
+  const lat = latitude * DEGREES;
+  const dLon = (longitude * DEGREES) - centerLon;
+  const sinLat = Math.sin(lat);
+  const cosLat = Math.cos(lat);
+  const sinCenterLat = Math.sin(centerLat);
+  const cosCenterLat = Math.cos(centerLat);
+  const east = cosLat * Math.sin(dLon);
+  const north = cosCenterLat * sinLat - sinCenterLat * cosLat * Math.cos(dLon);
+  const depth = sinCenterLat * sinLat + cosCenterLat * cosLat * Math.cos(dLon);
+  return { x: cx + radius * east, y: cy - radius * north, depth };
+}
+
+function createProjectionTransform(
+  centerLon: number,
+  centerLat: number,
+  cx: number,
+  cy: number,
+  radius: number,
+): ProjectionTransform {
+  'worklet';
+  return {
+    cx,
+    cy,
+    radius,
+    sinCenterLon: Math.sin(centerLon),
+    cosCenterLon: Math.cos(centerLon),
+    sinCenterLat: Math.sin(centerLat),
+    cosCenterLat: Math.cos(centerLat),
+  };
+}
+
+function projectUnitVector(vector: UnitVector, transform: ProjectionTransform): Projection {
+  'worklet';
+  const centerPlane = vector.x * transform.cosCenterLon + vector.y * transform.sinCenterLon;
+  return {
+    x: transform.cx + transform.radius * (vector.y * transform.cosCenterLon - vector.x * transform.sinCenterLon),
+    y: transform.cy - transform.radius * (transform.cosCenterLat * vector.z - transform.sinCenterLat * centerPlane),
+    depth: transform.sinCenterLat * vector.z + transform.cosCenterLat * centerPlane,
+  };
+}
+
+/** Interpolates two geographic endpoints over the shorter great-circle arc. */
+function greatCirclePoint(a: GlobeCoordinate, b: GlobeCoordinate, t: number): GlobeCoordinate {
+  'worklet';
+  const aLat = a.latitude * DEGREES;
+  const aLon = a.longitude * DEGREES;
+  const bLat = b.latitude * DEGREES;
+  const bLon = b.longitude * DEGREES;
+  const ax = Math.cos(aLat) * Math.cos(aLon);
+  const ay = Math.cos(aLat) * Math.sin(aLon);
+  const az = Math.sin(aLat);
+  const bx = Math.cos(bLat) * Math.cos(bLon);
+  const by = Math.cos(bLat) * Math.sin(bLon);
+  const bz = Math.sin(bLat);
+  const dot = Math.max(-1, Math.min(1, ax * bx + ay * by + az * bz));
+  const angle = Math.acos(dot);
+  if (angle < 1e-5) {
+    return { latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
+  }
+  const sinAngle = Math.sin(angle);
+  const left = Math.sin((1 - t) * angle) / sinAngle;
+  const right = Math.sin(t * angle) / sinAngle;
+  const x = left * ax + right * bx;
+  const y = left * ay + right * by;
+  const z = left * az + right * bz;
+  return {
+    latitude: Math.atan2(z, Math.sqrt(x * x + y * y)) / DEGREES,
+    longitude: Math.atan2(y, x) / DEGREES,
+  };
+}
+
+/** Converts route coordinates to unit vectors once, before the animated path rebuilds. */
+function toUnitVector(coordinate: GlobeCoordinate): UnitVector {
+  const latitude = coordinate.latitude * DEGREES;
+  const longitude = coordinate.longitude * DEGREES;
+  const cosLatitude = Math.cos(latitude);
+  return {
+    x: cosLatitude * Math.cos(longitude),
+    y: cosLatitude * Math.sin(longitude),
+    z: Math.sin(latitude),
+  };
+}
+
+/** Samples every geodesic leg with a mobile-friendly, bounded number of points. */
+function sampleRoute(coordinates: readonly GlobeCoordinate[]): readonly UnitVector[] {
+  if (coordinates.length < 2) return [];
+  const samples: UnitVector[] = [];
+  for (let leg = 0; leg < coordinates.length - 1; leg += 1) {
+    const a = coordinates[leg]!;
+    const b = coordinates[leg + 1]!;
+    const latA = a.latitude * DEGREES;
+    const latB = b.latitude * DEGREES;
+    const lonA = a.longitude * DEGREES;
+    const lonB = b.longitude * DEGREES;
+    const dot = Math.max(
+      -1,
+      Math.min(1, Math.sin(latA) * Math.sin(latB) + Math.cos(latA) * Math.cos(latB) * Math.cos(lonA - lonB)),
+    );
+    const angle = Math.acos(dot);
+    const steps = Math.max(1, Math.min(MAX_ROUTE_STEPS_PER_LEG, Math.ceil(angle / ROUTE_SAMPLE_ANGLE)));
+    for (let step = leg === 0 ? 0 : 1; step <= steps; step += 1) {
+      samples.push(toUnitVector(greatCirclePoint(a, b, step / steps)));
+    }
+  }
+  return samples;
+}
+
+/** Returns the point where a projected segment crosses the sphere's circular horizon. */
+function horizonPoint(a: Projection, b: Projection, cx: number, cy: number, radius: number): { x: number; y: number } {
+  'worklet';
+  const denominator = a.depth - b.depth;
+  const t = denominator === 0 ? 0.5 : a.depth / denominator;
+  const rawX = a.x + (b.x - a.x) * t;
+  const rawY = a.y + (b.y - a.y) * t;
+  const dx = rawX - cx;
+  const dy = rawY - cy;
+  const length = Math.sqrt(dx * dx + dy * dy) || 1;
+  return { x: cx + (dx * radius) / length, y: cy + (dy * radius) / length };
+}
+
+function appendLandRing(
+  builder: SkPathBuilder,
+  mode: 'fill' | 'stroke',
+  ring: readonly UnitVector[],
+  transform: ProjectionTransform,
+): void {
+  'worklet';
+  if (ring.length < 3 || transform.radius <= 0) return;
+  let open = false;
+  for (let index = 0; index <= ring.length; index += 1) {
+    const a = ring[index % ring.length]!;
+    const b = ring[(index + 1) % ring.length]!;
+    const pa = projectUnitVector(a, transform);
+    const pb = projectUnitVector(b, transform);
+    const aVisible = pa.depth >= 0;
+    const bVisible = pb.depth >= 0;
+
+    if (aVisible && bVisible) {
+      if (!open) {
+        builder.moveTo(pa.x, pa.y);
         open = true;
       }
-    }
-    if (open) path.close();
-  }
-  return path.build();
-}
-
-function makeRoutePath(track: MapTrack, centre: number, radius: number, rotation: GlobeRotation) {
-  const path = Skia.PathBuilder.Make();
-  const start = track.path[0];
-  const end = track.path[track.path.length - 1];
-  if (!start || !end) return path.build();
-  let open = false;
-  for (const coordinate of sampleGreatCircle({ lat: start.lat, lon: start.lon }, { lat: end.lat, lon: end.lon }, 72)) {
-    const point = projectToCanvas(coordinate, centre, radius, rotation);
-    if (point.depth < 0) {
+      builder.lineTo(pb.x, pb.y);
+    } else if (aVisible && !bVisible) {
+      const edge = horizonPoint(pa, pb, transform.cx, transform.cy, transform.radius);
+      if (!open) {
+        builder.moveTo(pa.x, pa.y);
+        open = true;
+      }
+      builder.lineTo(edge.x, edge.y);
+      if (mode === 'fill') builder.close();
       open = false;
-      continue;
-    }
-    if (open) path.lineTo(point.x, point.y);
-    else {
-      path.moveTo(point.x, point.y);
+    } else if (!aVisible && bVisible) {
+      const edge = horizonPoint(pa, pb, transform.cx, transform.cy, transform.radius);
+      builder.moveTo(edge.x, edge.y).lineTo(pb.x, pb.y);
       open = true;
     }
   }
-  return path.build();
+  if (open && mode === 'fill') builder.close();
 }
 
-function projectToCanvas(coordinate: GlobeCoordinate, centre: number, radius: number, rotation: GlobeRotation) {
-  const projected = projectOrthographic(coordinate, rotation);
-  return { x: centre + projected.x * radius, y: centre - projected.y * radius, depth: projected.depth };
+function appendRoute(
+  builder: SkPathBuilder,
+  samples: readonly UnitVector[],
+  transform: ProjectionTransform,
+): void {
+  'worklet';
+  if (samples.length < 2 || transform.radius <= 0) return;
+  let open = false;
+  let previous: Projection | null = null;
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = samples[index]!;
+    const current = projectUnitVector(sample, transform);
+    if (current.depth >= 0) {
+      if (!open) {
+        if (previous && previous.depth < 0) {
+          const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+          builder.moveTo(edge.x, edge.y);
+        } else {
+          builder.moveTo(current.x, current.y);
+        }
+        open = true;
+      }
+      builder.lineTo(current.x, current.y);
+    } else if (open && previous) {
+      const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
+      builder.lineTo(edge.x, edge.y);
+      open = false;
+    }
+    previous = current;
+  }
+}
+
+function startIdleRotation(rotationLon: { value: number }): void {
+  'worklet';
+  // Reanimated repeats negative counts forever; the 2π reset is projection-periodic.
+  rotationLon.value = withRepeat(
+    withTiming(rotationLon.value + TWO_PI, {
+      duration: SPIN_DURATION_MS,
+      easing: Easing.linear,
+      reduceMotion: ReduceMotion.System,
+    }),
+    -1,
+    false,
+    undefined,
+    ReduceMotion.System,
+  );
+}
+
+function RouteArcs({ group, canvasSize, rotationLon, rotationLat }: {
+  group: RoutePathGroup;
+  canvasSize: { value: SkSize };
+  rotationLon: { value: number };
+  rotationLat: { value: number };
+}) {
+  const path = usePathValue((builder) => {
+    'worklet';
+    const { width, height } = canvasSize.value;
+    const radius = Math.max(0, Math.min(width, height) * 0.405);
+    const transform = createProjectionTransform(rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
+    for (const route of group.routes) {
+      appendRoute(builder, route, transform);
+    }
+  }, Skia.Path.Make());
+
+  return (
+    <Group>
+      <Path path={path} style="stroke" strokeWidth={5} strokeCap="round" strokeJoin="round" color={group.color} opacity={0.2} />
+      <Path path={path} style="stroke" strokeWidth={1.8} strokeCap="round" strokeJoin="round" color={group.color} />
+    </Group>
+  );
+}
+
+function AirportDot({ airport, canvasSize, rotationLon, rotationLat }: {
+  airport: GlobeAirport;
+  canvasSize: { value: SkSize };
+  rotationLon: { value: number };
+  rotationLat: { value: number };
+}) {
+  const position = useDerivedValue(() => {
+    const { width, height } = canvasSize.value;
+    const radius = Math.max(0, Math.min(width, height) * 0.405);
+    const point = project(airport.longitude, airport.latitude, rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
+    return { x: point.x, y: point.y };
+  });
+  const dotRadius = useDerivedValue(() => {
+    const { width, height } = canvasSize.value;
+    const radius = Math.max(0, Math.min(width, height) * 0.405);
+    const point = project(airport.longitude, airport.latitude, rotationLon.value, rotationLat.value, width / 2, height / 2, radius);
+    return point.depth >= 0 ? 3.2 : 0;
+  });
+
+  return <Circle c={position} r={dotRadius} color={airport.color ?? '#FF9A3C'} />;
+}
+
+/**
+ * Offline orthographic globe for the annual logbook. Feed it the real route points and their
+ * stable Planar route colors; the screen can wrap it in any editorial card it needs.
+ */
+export function Globe({
+  routes,
+  airports = [],
+  initialCenter = { latitude: 22, longitude: 8 },
+  autoRotate = true,
+  accessibilityLabel,
+  style,
+}: GlobeProps) {
+  const reducedMotion = useReducedMotion();
+  const rotationLon = useSharedValue(initialCenter.longitude * DEGREES);
+  const rotationLat = useSharedValue(Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, initialCenter.latitude * DEGREES)));
+  const canvasSize = useSharedValue<SkSize>({ width: 0, height: 0 });
+  const autoRotateEnabled = useSharedValue(autoRotate && !reducedMotion);
+  const landVectors = useMemo(
+    () => EARTH_LAND_RINGS.map((ring) => ring.map((coordinate) => toUnitVector({ longitude: coordinate[0], latitude: coordinate[1] }))),
+    [],
+  );
+  const centerX = useDerivedValue(() => canvasSize.value.width / 2);
+  const centerY = useDerivedValue(() => canvasSize.value.height / 2);
+  const radius = useDerivedValue(() => Math.max(0, Math.min(canvasSize.value.width, canvasSize.value.height) * 0.405));
+  const gradientCenter = useDerivedValue(() => vec(centerX.value - radius.value * 0.34, centerY.value - radius.value * 0.38));
+  const gradientRadius = useDerivedValue(() => radius.value * 1.55);
+  const routeGroups = useMemo(() => {
+    const groups = new Map<string, { color: string; routes: UnitVector[][] }>();
+    for (const route of routes) {
+      const points = sampleRoute(route.coordinates);
+      if (points.length < 2) continue;
+      let group = groups.get(route.color);
+      if (!group) {
+        group = { color: route.color, routes: [] };
+        groups.set(route.color, group);
+      }
+      group.routes.push([...points]);
+    }
+    return [...groups.values()];
+  }, [routes]);
+
+  const pan = usePanGesture({
+    minDistance: 4,
+    onActivate: () => {
+      cancelAnimation(rotationLon);
+      cancelAnimation(rotationLat);
+    },
+    onUpdate: (event) => {
+      const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * 0.405);
+      rotationLon.value -= event.changeX / dragRadius;
+      rotationLat.value = Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, rotationLat.value + event.changeY / dragRadius));
+    },
+    onDeactivate: (event) => {
+      const dragRadius = Math.max(1, Math.min(canvasSize.value.width, canvasSize.value.height) * 0.405);
+      if (!event.canceled) {
+        rotationLon.value = withDecay(
+          { velocity: -event.velocityX / dragRadius, deceleration: 0.994 },
+          (finished) => {
+            if (finished && autoRotateEnabled.value) startIdleRotation(rotationLon);
+          },
+        );
+        rotationLat.value = withDecay({ velocity: event.velocityY / dragRadius, deceleration: 0.994, clamp: [-ROTATION_LIMIT, ROTATION_LIMIT] });
+      } else if (autoRotateEnabled.value) {
+        startIdleRotation(rotationLon);
+      }
+    },
+  });
+
+  const fillPath = usePathValue((fill) => {
+    'worklet';
+    const { width, height } = canvasSize.value;
+    const sphereRadius = Math.max(0, Math.min(width, height) * 0.405);
+    const transform = createProjectionTransform(rotationLon.value, rotationLat.value, width / 2, height / 2, sphereRadius);
+    for (const ring of landVectors) {
+      appendLandRing(fill, 'fill', ring, transform);
+    }
+  }, Skia.Path.Make());
+
+  const outlinePath = usePathValue((stroke) => {
+    'worklet';
+    const { width, height } = canvasSize.value;
+    const sphereRadius = Math.max(0, Math.min(width, height) * 0.405);
+    const transform = createProjectionTransform(rotationLon.value, rotationLat.value, width / 2, height / 2, sphereRadius);
+    for (const ring of landVectors) {
+      appendLandRing(stroke, 'stroke', ring, transform);
+    }
+  }, Skia.Path.Make());
+
+  useEffect(() => {
+    autoRotateEnabled.value = autoRotate && !reducedMotion;
+    cancelAnimation(rotationLon);
+    if (autoRotateEnabled.value) startIdleRotation(rotationLon);
+    return () => cancelAnimation(rotationLon);
+  }, [autoRotate, autoRotateEnabled, reducedMotion, rotationLon]);
+
+  const dark = useColorScheme() !== 'light';
+  const oceanColors = dark ? ['#48BFE2', '#12618D', '#0A2340'] : ['#A6E5F0', '#3EA4C4', '#1D5882'];
+  const landColor = dark ? '#64C7A1' : '#338D76';
+  const atmosphereColor = dark ? '#46D9F4' : '#26A8D8';
+
+  return (
+    <GestureHandlerRootView style={[styles.root, style]} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+      <GestureDetector gesture={pan}>
+        <Canvas style={styles.canvas} onSize={canvasSize}>
+          <Circle cx={centerX} cy={centerY} r={radius} color={atmosphereColor} opacity={0.22}>
+            <BlurMask blur={10} style="normal" />
+          </Circle>
+          <Circle cx={centerX} cy={centerY} r={radius} color={dark ? '#0A2A49' : '#E5F3F4'} />
+          <Circle cx={centerX} cy={centerY} r={radius}>
+            <RadialGradient c={gradientCenter} r={gradientRadius} colors={oceanColors} positions={[0, 0.58, 1]} />
+          </Circle>
+          <Path path={fillPath} color={landColor} opacity={dark ? 0.95 : 0.88} />
+          <Path path={outlinePath} style="stroke" strokeWidth={0.7} color={dark ? '#B2F1D2' : '#195F5B'} opacity={0.65} />
+          {routeGroups.map((group) => (
+            <RouteArcs key={group.color} group={group} canvasSize={canvasSize} rotationLon={rotationLon} rotationLat={rotationLat} />
+          ))}
+          {airports.map((airport) => (
+            <AirportDot key={airport.id} airport={airport} canvasSize={canvasSize} rotationLon={rotationLon} rotationLat={rotationLat} />
+          ))}
+          <Circle cx={centerX} cy={centerY} r={radius} style="stroke" strokeWidth={1} color={atmosphereColor} opacity={0.8} />
+        </Canvas>
+      </GestureDetector>
+    </GestureHandlerRootView>
+  );
 }
 
 const styles = StyleSheet.create({
-  section: { alignItems: 'center', gap: spacing.sm },
-  canvasWrap: { alignItems: 'center', justifyContent: 'center' },
-  hint: { textAlign: 'center', paddingHorizontal: spacing.lg },
+  root: {
+    width: '100%',
+    aspectRatio: 1,
+    overflow: 'hidden',
+  },
+  canvas: {
+    ...StyleSheet.absoluteFill,
+  },
 });

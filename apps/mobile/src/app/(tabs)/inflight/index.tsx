@@ -8,12 +8,14 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatKm } from '@/components/format';
+import { OverflightList } from '@/components/inflight/overflight-list';
 import { PFD } from '@/components/pfd/instruments';
 import { PfdView, type PfdData } from '@/components/pfd/pfd-view';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlight, nextFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
+import { poisToGeoJSON } from '@/map/pois';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { runwaysToGeoJSON } from '@/map/runways';
 import { useBasemap } from '@/map/use-basemap';
@@ -30,6 +32,10 @@ import { cycleSpeedup, startSimulation } from '@/tracking/simulator';
 import { useTracking } from '@/tracking/store';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+/** Places shown on the map and in the list: those within this distance along the route of the aircraft. */
+const POI_NEARBY_WINDOW_M = 200_000;
+const POI_MAP_LIMIT = 20;
+const POI_LIST_LIMIT = 3;
 
 function useRunways(): GeoJSON.FeatureCollection {
   const [data, setData] = useState<GeoJSON.FeatureCollection>(EMPTY);
@@ -162,23 +168,20 @@ export default function InFlightScreen() {
     flight && here
       ? routeProgress({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, here)
       : null;
-  const poiSides = useMemo(() => {
-    const alongM = progress?.alongM ?? 0;
-    const upcoming = flightPois.filter((poi) => poi.alongM >= alongM - 20_000);
-    const next = (side: 'left' | 'right') => upcoming.find((poi) => poi.side === side) ?? null;
-    return { left: next('left'), right: next('right') };
-  }, [flightPois, progress?.alongM]);
-  const poiLabels = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
-    () => ({
-      type: 'FeatureCollection',
-      features: flightPois.slice(0, 120).map((poi) => ({
-        type: 'Feature',
-        properties: { name: poi.name, kind: poi.kind },
-        geometry: { type: 'Point', coordinates: [poi.lon, poi.lat] },
-      })),
-    }),
-    [flightPois],
-  );
+  const currentAlongM = progress?.alongM ?? 0;
+  // Nearest places to the aircraft along the route, from the flight's offline POI pack.
+  const visiblePois = flightPois
+    .filter((poi) => Math.abs(poi.alongM - currentAlongM) <= POI_NEARBY_WINDOW_M)
+    .sort((a, b) => Math.abs(a.alongM - currentAlongM) - Math.abs(b.alongM - currentAlongM) || a.distanceM - b.distanceM)
+    .slice(0, POI_MAP_LIMIT);
+  const poiGeoJSON = poisToGeoJSON(visiblePois);
+  const overflightItems = visiblePois.slice(0, POI_LIST_LIMIT).map((poi) => ({
+    id: poi.id,
+    name: poi.name,
+    sideLabel: t(`inflight.poiSide.${poi.side}`),
+    distanceLabel: t('inflight.poiDistance', { distance: formatKm(poi.distanceM, i18n.language) }),
+  }));
+  const mapPanelHeight = PANEL_H + (overflightItems.length ? OVERFLIGHT_LIST_H : 0);
   const eta = progress && last ? estimateArrival(estimate ? now : last.t, progress.toGoM, last.groundSpeedMps) : null;
   const cabinAltM = pressureHpa && mode !== 'simulation' ? pressureAltitudeM(pressureHpa) : null;
   const aglM = flight && last ? trackPointAgl(last, flight.id) : null;
@@ -236,14 +239,14 @@ export default function InFlightScreen() {
                   // Follow the aircraft above the panel, at a regional scale.
                   center: [here.lon, here.lat] as [number, number],
                   zoom: 5.5,
-                  padding: { top: insets.top + 60, right: 0, bottom: PANEL_H + insets.bottom + 16, left: 0 },
+                  padding: { top: insets.top + 60, right: 0, bottom: mapPanelHeight + insets.bottom + 16, left: 0 },
                   duration: 800,
                 }
               : routeBounds
                 ? {
                     bounds: routeBounds,
                     // Keep the route clear of the view switch and the panel at the bottom.
-                    padding: { top: insets.top + 80, right: 40, bottom: PANEL_H + insets.bottom + 30, left: 40 },
+                    padding: { top: insets.top + 80, right: 40, bottom: mapPanelHeight + insets.bottom + 30, left: 40 },
                     duration: 600,
                   }
                 : {})}
@@ -278,13 +281,19 @@ export default function InFlightScreen() {
               paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 1.5 }}
             />
           </GeoJSONSource>
-          <GeoJSONSource id="flight-pois" data={poiLabels}>
+          <GeoJSONSource id="overflight-places" data={poiGeoJSON}>
             <Layer
-              id="flight-poi-labels"
+              id="overflight-place-circles"
+              type="circle"
+              minzoom={4}
+              paint={{ 'circle-radius': 3.5, 'circle-color': colors.accent, 'circle-stroke-color': colors.background, 'circle-stroke-width': 1.5 }}
+            />
+            <Layer
+              id="overflight-place-labels"
               type="symbol"
-              minzoom={5}
-              layout={{ 'text-field': ['get', 'name'], 'text-font': ['noto-sans-medium'], 'text-size': 11, 'text-max-width': 10 }}
-              paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 1.5 }}
+              minzoom={4}
+              layout={{ 'text-field': ['get', 'name'], 'text-font': ['noto-sans-medium'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-max-width': 10 }}
+              paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 1.25 }}
             />
           </GeoJSONSource>
           <GeoJSONSource id="track" data={trackLine}>
@@ -350,6 +359,7 @@ export default function InFlightScreen() {
 
       {/* The bottom safe-area inset already includes the floating tab bar: sit just above it. */}
       <View style={[styles.panelWrap, { paddingBottom: insets.bottom + spacing.sm }]} pointerEvents="box-none">
+        {view === 'map' ? <OverflightList title={t('inflight.overflights')} items={overflightItems} /> : null}
         <Card style={[styles.panel, view === 'pfd' ? { backgroundColor: '#0E131C', borderColor: PFD.grey } : null]}>
           <View style={styles.statusRow}>
             {statusChip}
@@ -383,24 +393,6 @@ export default function InFlightScreen() {
               <Compact dark label={t('inflight.accuracy')} value={last?.horizontalAccuracyM != null ? `±${nf.format(last.horizontalAccuracyM)}` : dash} unit="m" />
             </View>
           )}
-          {view === 'map' && (poiSides.left || poiSides.right) ? (
-            <View style={[styles.poiPanel, { backgroundColor: colors.surfaceMuted }]} accessibilityRole="summary">
-              <AppText variant="caption" style={{ color: colors.accent, fontWeight: '700' }}>
-                {t('inflight.poiTitle')}
-              </AppText>
-              <View style={styles.poiRows}>
-                {(['left', 'right'] as const).map((side) => {
-                  const poi = poiSides[side];
-                  if (!poi) return null;
-                  return (
-                    <AppText key={side} variant="caption" numberOfLines={1} style={styles.poiText}>
-                      {t(`inflight.poiSide.${side}`)} · {poi.name} · {formatKm(poi.distanceM, i18n.language)}
-                    </AppText>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
           {progress && Math.abs(progress.crossTrackM) > 50_000 ? (
             <AppText variant="caption" style={{ color: colors.warning }}>
               {t('inflight.offRoute', { km: nf.format(Math.abs(progress.crossTrackM) / 1000) })}
@@ -450,6 +442,8 @@ function Compact({ label, value, unit, dark }: { label: string; value: string; u
 
 /** Height of the bottom panel, kept out of the map's camera padding and the PFD. */
 const PANEL_H = 170;
+/** Extra camera padding while the overflight list sits above the panel. */
+const OVERFLIGHT_LIST_H = 150;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -458,15 +452,12 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: spacing.md, gap: spacing.sm },
   switch: { flexDirection: 'row', alignSelf: 'center', borderRadius: radius.pill, padding: 3, gap: 2 },
   switchItem: { borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: 6, minWidth: 72, alignItems: 'center' },
-  panelWrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: spacing.md },
+  panelWrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: spacing.md, gap: spacing.sm },
   panel: { borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chip: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, flexShrink: 1 },
   values: { flexDirection: 'row', gap: spacing.md },
   mapValues: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.sm },
-  poiPanel: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.md, gap: spacing.xs },
-  poiRows: { gap: spacing.xs },
-  poiText: { flexShrink: 1 },
   mapCompact: { width: '29%', flexGrow: 1 },
   compact: { flex: 1, gap: 1 },
   mono: { fontVariant: ['tabular-nums'] },

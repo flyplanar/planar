@@ -1,5 +1,8 @@
 import tzLookup from '@photostructure/tz-lookup';
-import type { LatLon } from '@planar/shared';
+import { distanceM, interpolateGreatCircle, type LatLon } from '@planar/shared';
+
+/** Sampling step along a route; finer than most time-zone strips crossed at cruise. */
+const ROUTE_STEP_M = 25_000;
 
 export interface LocalDateTime {
   year: number;
@@ -13,6 +16,27 @@ export interface LocalDateTime {
 /** Estimate an IANA zone from airport coordinates using the offline CC0 timezone-boundary dataset. */
 export function timeZoneAt(point: LatLon): string {
   return tzLookup(point.lat, point.lon);
+}
+
+/** IANA zones crossed by a route, sampled every 25 km on great circles, in order of first contact. */
+export function timeZonesAlongPath(path: readonly LatLon[]): string[] {
+  const found = new Set<string>();
+  const add = (point: LatLon) => {
+    try {
+      found.add(timeZoneAt(point));
+    } catch {
+      // Invalid samples are skipped; the remaining route still yields its zones.
+    }
+  };
+  if (!path.length) return [];
+  add(path[0]!);
+  for (let segment = 1; segment < path.length; segment++) {
+    const from = path[segment - 1]!;
+    const to = path[segment]!;
+    const steps = Math.max(1, Math.ceil(distanceM(from, to) / ROUTE_STEP_M));
+    for (let index = 1; index <= steps; index++) add(interpolateGreatCircle(from, to, index / steps));
+  }
+  return [...found];
 }
 
 /** Resolve a UTC instant into an airport's local wall-clock time, with UTC as a safe fallback. */

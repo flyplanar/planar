@@ -1,218 +1,448 @@
-/** Small, dependency-free AviationWeather.gov client and METAR/TAF text decoder. */
-export type WeatherLocale = 'en' | 'fr';
+/**
+ * Small, dependency-free readers for the common body of an ICAO METAR and TAF.
+ *
+ * These functions keep the original code on every decoded line so a screen can show it as
+ * supporting detail. Times remain in UTC; a report does not include enough information to
+ * resolve its day-of-month against a calendar month by itself.
+ */
 
-export interface AirportWeather {
-  airport: string;
-  metar: string | null;
-  metarObservedAt: number | null;
-  taf: string | null;
+export type WeatherLanguage = 'en' | 'fr';
+
+export type WeatherLineKind = 'wind' | 'visibility' | 'weather' | 'clouds' | 'temperature' | 'pressure' | 'note';
+
+export interface DecodedWeatherLine {
+  kind: WeatherLineKind;
+  raw: string;
+  text: string;
 }
 
-export type WeatherFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown> }>;
-
-export function aviationWeatherUrl(product: 'metar' | 'taf', airports: readonly string[]): string {
-  const ids = [...new Set(airports.map((code) => code.trim().toUpperCase()).filter((code) => /^[A-Z0-9]{4}$/.test(code)))].sort();
-  if (!ids.length) throw new Error('At least one ICAO airport code is required');
-  return `https://aviationweather.gov/api/data/${product}?ids=${encodeURIComponent(ids.join(','))}&format=json`;
+export interface DecodedMetar {
+  station: string | null;
+  /** Raw DDHHMMZ report time. */
+  observedAt: string | null;
+  lines: DecodedWeatherLine[];
 }
 
-function rows(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value) ? value.filter((row): row is Record<string, unknown> => !!row && typeof row === 'object') : [];
+export interface DecodedTafSegment {
+  /** Raw FMddhhmm or ddhh/ddhh period, if present. */
+  rawPeriod: string | null;
+  periodText: string | null;
+  modifiers: string[];
+  modifierText: string | null;
+  conditions: DecodedWeatherLine[];
 }
 
-function rowAirport(row: Record<string, unknown>): string | null {
-  const code = row.icaoId ?? row.icao_id ?? row.station_id;
-  return typeof code === 'string' ? code.toUpperCase() : null;
+export interface DecodedTaf {
+  station: string | null;
+  /** Raw DDHHMMZ issue time. */
+  issuedAt: string | null;
+  /** Raw DDHH/DDHH validity interval. */
+  validPeriod: string | null;
+  segments: DecodedTafSegment[];
 }
 
-function reportText(row: Record<string, unknown>, key: 'rawOb' | 'rawTAF'): string | null {
-  const value = row[key];
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+type PhrasePair = readonly [en: string, fr: string];
+
+const pick = (language: WeatherLanguage, pair: PhrasePair): string => pair[language === 'fr' ? 1 : 0];
+const line = (kind: WeatherLineKind, raw: string, text: string): DecodedWeatherLine => ({ kind, raw, text });
+/** "Wind: …" in English, "Vent : …" in French (typographic space before the colon). */
+const labelled = (language: WeatherLanguage, label: PhrasePair, value: string): string => `${pick(language, label)}${language === 'fr' ? ' : ' : ': '}${value}`;
+const feet = (value: number, language: WeatherLanguage): string => value.toLocaleString(language === 'fr' ? 'fr-FR' : 'en-US');
+
+const WEATHER_CODES: Record<string, PhrasePair> = {
+  DZ: ['drizzle', 'bruine'],
+  RA: ['rain', 'pluie'],
+  SN: ['snow', 'neige'],
+  SG: ['snow grains', 'neige en grains'],
+  IC: ['ice crystals', 'cristaux de glace'],
+  PL: ['ice pellets', 'granules de glace'],
+  GR: ['hail', 'grêle'],
+  GS: ['small hail or snow pellets', 'petite grêle ou neige roulée'],
+  UP: ['unknown precipitation', 'précipitation indéterminée'],
+  BR: ['mist', 'brume'],
+  FG: ['fog', 'brouillard'],
+  FU: ['smoke', 'fumée'],
+  VA: ['volcanic ash', 'cendres volcaniques'],
+  DU: ['widespread dust', 'poussière généralisée'],
+  SA: ['sand', 'sable'],
+  HZ: ['haze', 'brume sèche'],
+  PY: ['spray', 'embruns'],
+  PO: ['dust or sand whirls', 'tourbillons de poussière ou de sable'],
+  SQ: ['squalls', 'grains'],
+  FC: ['funnel cloud or tornado', 'trombe ou tornade'],
+  SS: ['sandstorm', 'tempête de sable'],
+  DS: ['duststorm', 'tempête de poussière'],
+};
+
+const DESCRIPTORS: Record<string, PhrasePair> = {
+  MI: ['shallow', 'mince'],
+  PR: ['partial', 'partiel'],
+  BC: ['patches of', 'bancs de'],
+  DR: ['low drifting', 'chassé au sol'],
+  BL: ['blowing', 'soulevé par le vent'],
+  SH: ['showers of', 'averses de'],
+  TS: ['thunderstorms with', 'orages avec'],
+  FZ: ['freezing', 'verglaçant'],
+};
+
+const WEATHER_PHRASES: Record<string, PhrasePair> = {
+  NOSIG: ['No significant change expected', 'Pas de changement significatif prévu'],
+  NSW: ['No significant weather', 'Pas de phénomène météo significatif'],
+};
+
+const SKY_COVER: Record<string, PhrasePair> = {
+  SKC: ['Clear sky', 'Ciel dégagé'],
+  CLR: ['Clear below 12,000 ft', 'Ciel dégagé sous 12 000 ft'],
+  NSC: ['No significant clouds', 'Pas de nuages significatifs'],
+  NCD: ['No clouds detected', 'Aucun nuage détecté'],
+};
+
+const CLOUD_COVER: Record<string, PhrasePair> = {
+  FEW: ['few clouds', 'quelques nuages'],
+  SCT: ['scattered clouds', 'nuages épars'],
+  BKN: ['broken clouds', 'nuages fragmentés'],
+  OVC: ['overcast', 'ciel couvert'],
+};
+
+function parseTemperature(raw: string): number | null {
+  if (raw === '//' || raw === '///') return null;
+  const sign = raw.startsWith('M') ? -1 : 1;
+  return sign * Number(raw.replace(/^M/, ''));
 }
 
-function reportTime(row: Record<string, unknown>): number | null {
-  const value = row.obsTime ?? row.observationTime ?? row.reportTime;
-  if (typeof value === 'number' && Number.isFinite(value)) return value < 10_000_000_000 ? value * 1000 : value;
-  if (typeof value === 'string') {
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? parsed : null;
+function formatDayTime(day: string, hour: string, language: WeatherLanguage, minute = '00'): string {
+  return language === 'fr' ? `${day} à ${hour}:${minute}Z` : `day ${day} at ${hour}:${minute}Z`;
+}
+
+function formatPeriod(raw: string, language: WeatherLanguage): string | null {
+  const from = raw.match(/^(\d{2})(\d{2})\/(\d{2})(\d{2})$/);
+  if (from) {
+    const start = formatDayTime(from[1]!, from[2]!, language);
+    const end = formatDayTime(from[3]!, from[4]!, language);
+    return language === 'fr' ? `du ${start} au ${end}` : `from ${start} to ${end}`;
+  }
+  const since = raw.match(/^FM(\d{2})(\d{2})(\d{2})$/);
+  if (since) return language === 'fr' ? `à partir du ${formatDayTime(since[1]!, since[2]!, language, since[3]!)}` : `from ${formatDayTime(since[1]!, since[2]!, language, since[3]!)}`;
+  return null;
+}
+
+function formatModifiers(modifiers: readonly string[], language: WeatherLanguage): string | null {
+  if (modifiers.length === 0) return null;
+  const phrases: Record<string, PhrasePair> = {
+    TEMPO: ['temporary', 'temporairement'],
+    BECMG: ['becoming', 'devenant'],
+    INTER: ['intermittently', 'par intermittence'],
+    PROB30: ['30% probability', 'probabilité de 30 %'],
+    PROB40: ['40% probability', 'probabilité de 40 %'],
+  };
+  return modifiers.map((modifier) => {
+    const phrase = phrases[modifier];
+    return phrase ? pick(language, phrase) : modifier;
+  }).join(language === 'fr' ? ', ' : ', ');
+}
+
+function decodeWind(raw: string, language: WeatherLanguage): DecodedWeatherLine | null {
+  const match = raw.match(/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KMH)$/);
+  if (!match) return null;
+  const [, direction, speed, gust, unit] = match;
+  const unitText = unit === 'KT' ? 'kt' : unit === 'MPS' ? 'm/s' : 'km/h';
+  const wind = direction === 'VRB'
+    ? (language === 'fr' ? `direction variable à ${Number(speed)} ${unitText}` : `variable direction at ${Number(speed)} ${unitText}`)
+    : direction === '000' && Number(speed) === 0
+      ? (language === 'fr' ? 'calme' : 'calm')
+      : (language === 'fr' ? `du ${direction}° à ${Number(speed)} ${unitText}` : `from ${direction}° at ${Number(speed)} ${unitText}`);
+  const gustText = gust
+    ? (language === 'fr' ? `, rafales à ${Number(gust)} ${unitText}` : `, gusting ${Number(gust)} ${unitText}`)
+    : '';
+  return line('wind', raw, labelled(language, ['Wind', 'Vent'], `${wind}${gustText}`));
+}
+
+function decodeWindVariation(raw: string, language: WeatherLanguage): DecodedWeatherLine | null {
+  const match = raw.match(/^(\d{3})V(\d{3})$/);
+  if (!match) return null;
+  const from = Number(match[1]);
+  const to = Number(match[2]);
+  if (from > 360 || to > 360) return null;
+  return line('wind', raw, language === 'fr'
+    ? `Direction du vent variable entre ${from}° et ${to}°`
+    : `Wind direction variable between ${from}° and ${to}°`);
+}
+
+function parseStatuteMiles(raw: string): { amount: number; bound: 'at least' | 'less than' | null; label: string } | null {
+  const value = raw.match(/^([PM]?)(\d+(?:\.\d+)?|\d\/\d)SM$/);
+  if (!value) return null;
+  const [, prefix, amountText] = value;
+  const amount = amountText!.includes('/')
+    ? Number(amountText!.split('/')[0]) / Number(amountText!.split('/')[1])
+    : Number(amountText);
+  if (!Number.isFinite(amount)) return null;
+  return { amount, bound: prefix === 'P' ? 'at least' : prefix === 'M' ? 'less than' : null, label: raw };
+}
+
+function decodeVisibility(raw: string, next: string | undefined, language: WeatherLanguage): { decoded: DecodedWeatherLine; consumedNext: boolean } | null {
+  if (raw === 'CAVOK') {
+    return { decoded: line('visibility', raw, pick(language, ['Visibility 10 km or more; no significant weather or low cloud', 'Visibilité d’au moins 10 km, sans phénomène significatif ni nuage bas'])), consumedNext: false };
+  }
+  let statute = parseStatuteMiles(raw);
+  let source = raw;
+  let consumedNext = false;
+  if (!statute && /^\d$/.test(raw) && next && /^(?:\d\/\d)SM$/.test(next)) {
+    const combined = `${raw} ${next}`.match(/^(\d+) (\d+\/\d)SM$/);
+    if (combined) {
+      const fraction = combined[2]!.split('/');
+      const amount = Number(combined[1]) + Number(fraction[0]) / Number(fraction[1]);
+      statute = { amount, bound: null, label: `${raw} ${next}` };
+      source = `${raw} ${next}`;
+      consumedNext = true;
+    }
+  }
+  if (statute) {
+    const converted = `${statute.amount.toFixed(2).replace(/\.?0+$/, '')} mi`;
+    const bound = statute.bound === 'at least'
+      ? (language === 'fr' ? 'au moins ' : 'at least ')
+      : statute.bound === 'less than'
+        ? (language === 'fr' ? 'moins de ' : 'less than ')
+        : '';
+    return {
+      decoded: line('visibility', source, labelled(language, ['Visibility', 'Visibilité'], `${bound}${converted}`)),
+      consumedNext,
+    };
+  }
+  const metric = raw.match(/^(\d{4})(NDV|NE|NW|SE|SW|N|E|S|W)?$/);
+  if (metric) {
+    const meters = Number(metric[1]);
+    const suffix = metric[2];
+    const description = meters === 0
+      ? pick(language, ['less than 50 m', 'moins de 50 m'])
+      : meters === 9999
+        ? pick(language, ['10 km or more', '10 km ou plus'])
+        : `${(meters / 1000).toFixed(meters % 1000 === 0 ? 0 : 1).replace('.', language === 'fr' ? ',' : '.')} km`;
+    const directions: Record<string, PhrasePair> = {
+      N: ['north', 'au nord'],
+      NE: ['northeast', 'au nord-est'],
+      E: ['east', 'à l’est'],
+      SE: ['southeast', 'au sud-est'],
+      S: ['south', 'au sud'],
+      SW: ['southwest', 'au sud-ouest'],
+      W: ['west', 'à l’ouest'],
+      NW: ['northwest', 'au nord-ouest'],
+    };
+    const visibilityLabel: PhrasePair = suffix && suffix !== 'NDV' ? ['Minimum visibility', 'Visibilité minimale'] : ['Visibility', 'Visibilité'];
+    const directionalText = suffix === 'NDV'
+      ? pick(language, ['; no directional variation', '; sans variation directionnelle'])
+      : suffix
+        ? language === 'fr'
+          ? ` ${pick(language, directions[suffix]!)}`
+          : ` to the ${pick(language, directions[suffix]!)}`
+        : '';
+    return {
+      decoded: line('visibility', raw, labelled(language, visibilityLabel, `${description}${directionalText}`)),
+      consumedNext: false,
+    };
+  }
+  // ICAO reports RVR in metres without a unit suffix; U.S. reports append FT.
+  // P/M bound the value and U/D/N report the recent tendency.
+  const rvr = raw.match(/^R(\d{2}[LCR]?)\/(P|M)?(\d{4})(?:V(P|M)?(\d{4}))?(FT)?([UDN])?$/);
+  if (rvr) {
+    const formatValue = (bound: string | undefined, value: string) => `${bound === 'P' ? '>' : bound === 'M' ? '<' : ''}${Number(value)}`;
+    const value = formatValue(rvr[2], rvr[3]!);
+    const variation = rvr[5] ? `–${formatValue(rvr[4], rvr[5])}` : '';
+    const unit = rvr[6] ? 'ft' : 'm';
+    const tendency = rvr[7]
+      ? ` (${pick(language, rvr[7] === 'U'
+        ? ['increasing', 'en hausse']
+        : rvr[7] === 'D'
+          ? ['decreasing', 'en baisse']
+          : ['no distinct tendency', 'sans tendance nette'])})`
+      : '';
+    const text = language === 'fr'
+      ? `Portée visuelle piste ${rvr[1]} : ${value}${variation} ${unit}${tendency}`
+      : `Runway ${rvr[1]} visual range: ${value}${variation} ${unit}${tendency}`;
+    return { decoded: line('visibility', raw, text), consumedNext: false };
   }
   return null;
 }
 
-export async function fetchAirportWeather(airports: readonly string[], get: WeatherFetch): Promise<AirportWeather[]> {
-  const ids = [...new Set(airports.map((code) => code.trim().toUpperCase()).filter((code) => /^[A-Z0-9]{4}$/.test(code)))].sort();
-  if (!ids.length) return [];
-  const request = async (product: 'metar' | 'taf') => {
-    const response = await get(aviationWeatherUrl(product, ids), {
-      headers: { Accept: 'application/json', 'User-Agent': 'Planar/1.0 (mobile aviation weather)' },
-    });
-    if (response.status === 204) return [];
-    if (response.status < 200 || response.status >= 300) throw new Error(`Aviation weather request failed (${response.status})`);
-    return rows(await response.json());
-  };
-  const [metars, tafs] = await Promise.all([request('metar'), request('taf')]);
-  const metarByAirport = new Map(metars.flatMap((row) => {
-    const airport = rowAirport(row);
-    return airport ? [[airport, row] as const] : [];
-  }));
-  const tafByAirport = new Map(tafs.flatMap((row) => {
-    const airport = rowAirport(row);
-    return airport ? [[airport, row] as const] : [];
-  }));
-  return ids.map((airport) => {
-    const metar = metarByAirport.get(airport);
-    return {
-      airport,
-      metar: metar ? reportText(metar, 'rawOb') : null,
-      metarObservedAt: metar ? reportTime(metar) : null,
-      taf: reportText(tafByAirport.get(airport) ?? {}, 'rawTAF'),
-    };
-  });
-}
-
-const PHENOMENA: Record<string, Record<WeatherLocale, string>> = {
-  RA: { en: 'rain', fr: 'pluie' },
-  DZ: { en: 'drizzle', fr: 'bruine' },
-  SN: { en: 'snow', fr: 'neige' },
-  SG: { en: 'snow grains', fr: 'neige en grains' },
-  PL: { en: 'ice pellets', fr: 'granules de glace' },
-  GR: { en: 'hail', fr: 'grêle' },
-  GS: { en: 'small hail', fr: 'petite grêle' },
-  TS: { en: 'thunderstorm', fr: 'orage' },
-  SH: { en: 'showers', fr: 'averses' },
-  FG: { en: 'fog', fr: 'brouillard' },
-  BR: { en: 'mist', fr: 'brume' },
-  HZ: { en: 'haze', fr: 'brume sèche' },
-  FU: { en: 'smoke', fr: 'fumée' },
-  FZ: { en: 'freezing', fr: 'verglaçant' },
-  VA: { en: 'volcanic ash', fr: 'cendres volcaniques' },
-  DU: { en: 'dust', fr: 'poussière' },
-  SA: { en: 'sand', fr: 'sable' },
-  SQ: { en: 'squalls', fr: 'grains' },
-  FC: { en: 'funnel cloud or tornado', fr: 'trombe ou tornade' },
-};
-
-function decodeWeatherGroup(group: string, locale: WeatherLocale): string | null {
-  const body = group.replace(/^[+-]/, '').replace(/^VC/, '');
-  if (body.includes('SHRA')) {
-    const phrase = locale === 'fr' ? 'averses de pluie' : 'rain showers';
-    return `${group.startsWith('-') ? (locale === 'fr' ? 'faibles ' : 'light ') : group.startsWith('+') ? (locale === 'fr' ? 'fortes ' : 'heavy ') : ''}${phrase}`;
-  }
-  const found = Object.keys(PHENOMENA).filter((code) => body.includes(code)).map((code) => PHENOMENA[code]![locale]);
-  if (!found.length) return null;
-  const intensity = group.startsWith('-') ? (locale === 'fr' ? 'faible ' : 'light ') : group.startsWith('+') ? (locale === 'fr' ? 'forte ' : 'heavy ') : '';
-  return intensity + found.join(locale === 'fr' ? ' et ' : ' and ');
-}
-
-/** Decodes the commonly useful METAR/TAF groups without changing or hiding the source string. */
-export function decodeWeatherReport(raw: string, locale: WeatherLocale): string[] {
-  const tokens = raw.trim().split(/\s+/).filter(Boolean);
-  const result: string[] = [];
-  const wind = tokens.find((token) => /^(?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?(?:KT|MPS|KPH)$/.test(token));
-  if (wind) {
-    const match = /^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KPH)$/.exec(wind)!;
-    const units = match[4] === 'KT' ? 'kt' : match[4] === 'MPS' ? 'm/s' : 'km/h';
-    const heading = match[1] === 'VRB' ? (locale === 'fr' ? 'direction variable' : 'variable direction') : `${match[1]}°`;
-    const calm = match[2] === '00' && match[1] === '000';
-    if (calm) result.push(locale === 'fr' ? 'vent calme' : 'calm wind');
-    else {
-      const gust = match[3] ? (locale === 'fr' ? `, rafales ${match[3]} ${units}` : `, gusts ${match[3]} ${units}`) : '';
-      result.push(locale === 'fr' ? `vent ${heading} à ${match[2]} ${units}${gust}` : `wind ${heading} at ${match[2]} ${units}${gust}`);
+function describeWeather(raw: string, language: WeatherLanguage): string | null {
+  const direct = WEATHER_PHRASES[raw];
+  if (direct) return pick(language, direct);
+  const match = raw.match(/^([+-]?|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)+)?$/);
+  if (!match) return null;
+  const [, intensity, descriptor, sequence] = match;
+  if (!sequence && descriptor !== 'TS' && descriptor !== 'SH') return null;
+  const parts: string[] = [];
+  if (sequence) {
+    for (let index = 0; index < sequence.length;) {
+      const code = sequence.slice(index, index + 2);
+      const phrase = WEATHER_CODES[code];
+      if (!phrase) return null;
+      parts.push(pick(language, phrase));
+      index += 2;
     }
   }
-
-  if (tokens.includes('CAVOK')) result.push(locale === 'fr' ? 'visibilité ≥ 10 km, pas de nuage bas significatif' : 'visibility ≥ 10 km, no significant low cloud');
-  else {
-    const statuteMiles = /(?:^|\s)(M|P)?(?:(\d+)\s+)?(?:(\d+)\/(\d+))?SM(?:\s|$)/.exec(` ${raw} `);
-    if (statuteMiles) {
-      const miles = (Number(statuteMiles[2] ?? 0) + (statuteMiles[4] ? Number(statuteMiles[3]) / Number(statuteMiles[4]) : 0)) * (statuteMiles[1] === 'M' ? 0.9 : 1);
-      const km = miles * 1.60934;
-      result.push(locale === 'fr' ? `visibilité ${statuteMiles[1] === 'M' ? '< ' : statuteMiles[1] === 'P' ? '> ' : ''}${km.toFixed(1)} km` : `visibility ${statuteMiles[1] === 'M' ? '< ' : statuteMiles[1] === 'P' ? '> ' : ''}${km.toFixed(1)} km`);
-    } else {
-      const metric = tokens.find((token) => /^\d{4}$/.test(token));
-      if (metric) result.push(locale === 'fr' ? `visibilité ${metric === '9999' ? '≥ 10 km' : `${Number(metric) / 1000} km`}` : `visibility ${metric === '9999' ? '≥ 10 km' : `${Number(metric) / 1000} km`}`);
-    }
-  }
-
-  for (const token of tokens) {
-    const weather = decodeWeatherGroup(token, locale);
-    if (weather) result.push(weather);
-  }
-  const cloudNames: Record<string, Record<WeatherLocale, string>> = {
-    FEW: { en: 'few clouds', fr: 'quelques nuages' },
-    SCT: { en: 'scattered clouds', fr: 'nuages épars' },
-    BKN: { en: 'broken cloud', fr: 'nuages fragmentés' },
-    OVC: { en: 'overcast', fr: 'couvert' },
-    VV: { en: 'vertical visibility', fr: 'visibilité verticale' },
-  };
-  for (const token of tokens) {
-    const cloud = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)$/.exec(token);
-    if (cloud) {
-      const feet = Number(cloud[2]) * 100;
-      result.push(`${cloudNames[cloud[1]!]![locale]}${cloud[2] === '///' ? '' : ` · ${feet.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-US')} ft AGL`}`);
-    }
-  }
-  const temperature = tokens.find((token) => /^M?\d{2}\/M?\d{2}$/.test(token));
-  if (temperature) {
-    const [temp, dew] = temperature.split('/');
-    const degrees = (value: string) => value.startsWith('M') ? -Number(value.slice(1)) : Number(value);
-    result.push(locale === 'fr' ? `${degrees(temp!)} °C, point de rosée ${degrees(dew!)} °C` : `${degrees(temp!)} °C, dew point ${degrees(dew!)} °C`);
-  }
-  const altimeter = tokens.find((token) => /^(?:A\d{4}|Q\d{4})$/.test(token));
-  if (altimeter) {
-    const hpa = altimeter.startsWith('Q') ? Number(altimeter.slice(1)) : Number(altimeter.slice(1)) / 100 * 33.8638866667;
-    result.push(locale === 'fr' ? `pression ${Math.round(hpa)} hPa` : `pressure ${Math.round(hpa)} hPa`);
-  }
+  const isLight = intensity === '-';
+  const isHeavy = intensity === '+';
+  let result = parts.join(language === 'fr' ? ' et ' : ' and ');
+  if (!sequence && descriptor === 'SH') result = language === 'fr' ? 'averses' : 'showers';
+  else if (!sequence && descriptor === 'TS') result = language === 'fr' ? 'orages' : 'thunderstorms';
+  else if (descriptor === 'SH') result = language === 'fr' ? `averses de ${result}` : `${result} showers`;
+  else if (descriptor === 'TS') result = language === 'fr' ? `orages avec ${result}` : `thunderstorms with ${result}`;
+  else if (descriptor === 'FZ') result = language === 'fr' ? `${result} verglaçante` : `freezing ${result}`;
+  else if (descriptor) result = `${pick(language, DESCRIPTORS[descriptor]!)} ${result}`;
+  if (intensity === 'VC') result = language === 'fr' ? `${result} à proximité` : `${result} nearby`;
+  else if (isLight) result = language === 'fr' ? `${descriptor === 'SH' || descriptor === 'TS' ? 'faibles' : 'faible'} ${result}` : `light ${result}`;
+  else if (isHeavy) result = language === 'fr' ? `${descriptor === 'SH' || descriptor === 'TS' ? 'fortes' : 'forte'} ${result}` : `heavy ${result}`;
   return result;
 }
 
-export interface IncomingAircraft {
-  registration: string;
-  callsign: string | null;
-  type: string | null;
-  latitude: number;
-  longitude: number;
-  altitudeFt: number | null;
-  groundSpeedKt: number | null;
-  trackDeg: number | null;
-  positionAgeSeconds: number | null;
-  fetchedAt: number;
+function decodeCloud(raw: string, language: WeatherLanguage): DecodedWeatherLine | null {
+  const sky = SKY_COVER[raw];
+  if (sky) return line('clouds', raw, pick(language, sky));
+  const vertical = raw.match(/^VV(\d{3}|\/\/\/)$/);
+  if (vertical) {
+    const height = vertical[1] === '///' ? null : Number(vertical[1]) * 100;
+    return line('clouds', raw, height === null
+      ? pick(language, ['Vertical visibility unknown', 'Visibilité verticale inconnue'])
+      : labelled(language, ['Vertical visibility', 'Visibilité verticale'], `${feet(height, language)} ft`));
+  }
+  const layer = raw.match(/^(FEW|SCT|BKN|OVC)(\d{3}|\/\/\/)?(CB|TCU)?$/);
+  if (!layer) return null;
+  const [, amount, height, type] = layer;
+  const coverage = pick(language, CLOUD_COVER[amount!]!);
+  const heightText = height && height !== '///'
+    ? `${language === 'fr' ? 'à' : 'at'} ${feet(Number(height) * 100, language)} ft`
+    : '';
+  const typeText = type === 'CB' ? (language === 'fr' ? ' cumulonimbus' : ' cumulonimbus') : type === 'TCU' ? ' TCU' : '';
+  return line('clouds', raw, `${coverage}${heightText ? ` ${heightText}` : ''}${typeText}`);
 }
 
-export function adsbRegistrationUrl(registration: string): string {
-  const normalized = registration.trim().toUpperCase();
-  if (!/^[A-Z0-9-]{2,8}$/.test(normalized)) throw new Error('Invalid aircraft registration');
-  return `https://api.adsb.lol/v2/reg/${encodeURIComponent(normalized)}`;
+function decodeTemperature(raw: string, language: WeatherLanguage): DecodedWeatherLine | null {
+  const match = raw.match(/^(M?\d{2}|\/\/)\/(M?\d{2}|\/\/)$/);
+  if (!match) return null;
+  const temperature = parseTemperature(match[1]!);
+  const dewpoint = parseTemperature(match[2]!);
+  const parts = [
+    temperature === null ? null : `${language === 'fr' ? 'température' : 'temperature'} ${temperature}°C`,
+    dewpoint === null ? null : `${language === 'fr' ? 'point de rosée' : 'dew point'} ${dewpoint}°C`,
+  ].filter(Boolean);
+  return line('temperature', raw, parts.length ? labelled(language, ['Air', 'Air'], parts.join(', ')) : pick(language, ['Temperature unavailable', 'Température indisponible']));
 }
 
-export async function fetchIncomingAircraft(
-  registration: string,
-  get: (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown> }>,
-  now = Date.now(),
-): Promise<IncomingAircraft | null> {
-  const response = await get(adsbRegistrationUrl(registration), { headers: { Accept: 'application/json' } });
-  if (response.status === 204 || response.status === 404) return null;
-  if (response.status === 429) throw new Error('ADS-B request limit reached');
-  if (response.status < 200 || response.status >= 300) throw new Error(`ADS-B request failed (${response.status})`);
-  const body = await response.json();
-  const aircraft = body && typeof body === 'object' && Array.isArray((body as { ac?: unknown }).ac) ? (body as { ac: unknown[] }).ac : [];
-  const normalized = registration.trim().toUpperCase();
-  const candidates = aircraft.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object');
-  const item = candidates.find((candidate) => String(candidate.r ?? '').trim().toUpperCase() === normalized);
-  if (!item || typeof item.lat !== 'number' || typeof item.lon !== 'number' || !Number.isFinite(item.lat) || !Number.isFinite(item.lon)) return null;
-  const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
-  const altitude = item.alt_baro === 'ground' ? null : number(item.alt_baro);
-  return {
-    registration: normalized,
-    callsign: typeof item.flight === 'string' ? item.flight.trim() || null : null,
-    type: typeof item.t === 'string' ? item.t.trim() || null : null,
-    latitude: item.lat,
-    longitude: item.lon,
-    altitudeFt: altitude,
-    groundSpeedKt: number(item.gs),
-    trackDeg: number(item.track),
-    positionAgeSeconds: number(item.seen_pos) ?? number(item.seen),
-    fetchedAt: now,
-  };
+function decodePressure(raw: string, language: WeatherLanguage): DecodedWeatherLine | null {
+  const qnh = raw.match(/^Q(\d{4})$/);
+  if (qnh) return line('pressure', raw, labelled(language, ['Pressure', 'Pression'], `${Number(qnh[1])} hPa`));
+  const altimeter = raw.match(/^A(\d{4})$/);
+  if (altimeter) {
+    const inHg = Number(altimeter[1]) / 100;
+    const hPa = Math.round(inHg * 33.8638866667);
+    return line('pressure', raw, labelled(language, ['Pressure', 'Pression'], `${hPa} hPa (${inHg.toFixed(2)} inHg)`));
+  }
+  return null;
+}
+
+function decodeToken(raw: string, next: string | undefined, language: WeatherLanguage): { lines: DecodedWeatherLine[]; consumedNext: boolean } {
+  const wind = decodeWind(raw, language);
+  if (wind) return { lines: [wind], consumedNext: false };
+  const windVariation = decodeWindVariation(raw, language);
+  if (windVariation) return { lines: [windVariation], consumedNext: false };
+  const visibility = decodeVisibility(raw, next, language);
+  if (visibility) return { lines: [visibility.decoded], consumedNext: visibility.consumedNext };
+  const weather = describeWeather(raw, language);
+  if (weather) return { lines: [line('weather', raw, weather)], consumedNext: false };
+  const cloud = decodeCloud(raw, language);
+  if (cloud) return { lines: [cloud], consumedNext: false };
+  const temperature = decodeTemperature(raw, language);
+  if (temperature) return { lines: [temperature], consumedNext: false };
+  const pressure = decodePressure(raw, language);
+  if (pressure) return { lines: [pressure], consumedNext: false };
+  if (raw === 'AUTO') return { lines: [line('note', raw, pick(language, ['Automated observation', 'Observation automatique']))], consumedNext: false };
+  if (raw === 'COR' || raw === 'AMD') return { lines: [line('note', raw, pick(language, ['Corrected report', 'Bulletin corrigé']))], consumedNext: false };
+  return { lines: [], consumedNext: false };
+}
+
+function splitReport(raw: string): string[] {
+  return raw.trim().split(/\s+/).map((token) => token.replace(/=$/, '')).filter(Boolean);
+}
+
+function isStation(token: string): boolean {
+  return /^[A-Z]{4}$/.test(token) && token !== 'AUTO' && token !== 'NIL';
+}
+
+function isIssueTime(token: string): boolean {
+  return /^\d{6}Z$/.test(token);
+}
+
+function isRange(token: string): boolean {
+  return /^\d{4}\/\d{4}$/.test(token);
+}
+
+/** Decode the common METAR body into concise French or English phrases. */
+export function decodeMetar(raw: string, language: WeatherLanguage = 'en'): DecodedMetar {
+  const tokens = splitReport(raw);
+  const station = tokens.find(isStation) ?? null;
+  const observedAt = tokens.find(isIssueTime) ?? null;
+  const lines: DecodedWeatherLine[] = [];
+  let inRemarks = false;
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]!;
+    if (token === 'RMK') inRemarks = true;
+    if (inRemarks || token === 'METAR' || token === 'SPECI' || token === station || token === observedAt || token === 'COR') continue;
+    const decoded = decodeToken(token, tokens[index + 1], language);
+    lines.push(...decoded.lines);
+    if (decoded.consumedNext) index++;
+  }
+  return { station, observedAt, lines };
+}
+
+/** Decode the prevailing and temporary groups of a TAF while retaining their UTC code periods. */
+export function decodeTaf(raw: string, language: WeatherLanguage = 'en'): DecodedTaf {
+  const tokens = splitReport(raw);
+  const station = tokens.find(isStation) ?? null;
+  const issuedAt = tokens.find(isIssueTime) ?? null;
+  const validPeriod = tokens.find(isRange) ?? null;
+  const segments: DecodedTafSegment[] = [{
+    rawPeriod: validPeriod,
+    periodText: validPeriod ? formatPeriod(validPeriod, language) : null,
+    modifiers: [],
+    modifierText: null,
+    conditions: [],
+  }];
+  let active = segments[0]!;
+  let inRemarks = false;
+
+  for (const token of tokens) {
+    if (token === 'RMK') inRemarks = true;
+    if (inRemarks || token === 'TAF' || token === 'COR' || token === 'AMD' || token === station || token === issuedAt || token === validPeriod) continue;
+
+    const from = token.match(/^FM\d{6}$/);
+    if (from) {
+      active = { rawPeriod: token, periodText: formatPeriod(token, language), modifiers: [], modifierText: null, conditions: [] };
+      segments.push(active);
+      continue;
+    }
+
+    if (/^(?:TEMPO|BECMG|INTER|PROB(?:30|40))$/.test(token)) {
+      if (active.rawPeriod === null && active.conditions.length === 0 && active.modifiers.length > 0) {
+        active.modifiers.push(token);
+        active.modifierText = formatModifiers(active.modifiers, language);
+      } else {
+        active = { rawPeriod: null, periodText: null, modifiers: [token], modifierText: formatModifiers([token], language), conditions: [] };
+        segments.push(active);
+      }
+      continue;
+    }
+
+    if (isRange(token)) {
+      if (active.rawPeriod === null && active.modifiers.length > 0) {
+        active.rawPeriod = token;
+        active.periodText = formatPeriod(token, language);
+      }
+      continue;
+    }
+
+    const decoded = decodeToken(token, undefined, language);
+    active.conditions.push(...decoded.lines);
+  }
+
+  return { station, issuedAt, validPeriod, segments };
 }
