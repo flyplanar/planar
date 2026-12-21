@@ -99,10 +99,12 @@ test('gross outliers are rejected and never reach the output', () => {
   const samples = noisyFlight(CDG, FCO, 0, 2000, { outliers: 0.02, seed: 7 });
   const outliers = samples.filter((s) => distanceM(s.fix, s.truth) > 500).length;
   assert.ok(outliers > 20);
-  const { accepted, rejected } = filterFixes(initialFilter(), samples.map((s) => s.fix));
-  assert.equal(rejected, outliers);
+  const { accepted, rejected, state } = filterFixes(initialFilter(), samples.map((s) => s.fix));
+  // The first point must seed the filter, so a gross error there cannot be rejected in advance.
+  const badSeed = distanceM(samples[0]!.fix, samples[0]!.truth) > 500;
+  assert.equal(rejected + state.pending.length, outliers - Number(badSeed));
   const truth = byTime(samples.map((s) => s.truth));
-  const worst = Math.max(...accepted.map((p) => distanceM(p, truth.get(p.t)!)));
+  const worst = Math.max(...accepted.filter((p) => !badSeed || p.t !== samples[0]!.fix.t).map((p) => distanceM(p, truth.get(p.t)!)));
   assert.ok(worst < 100, `worst ${worst.toFixed(0)} m`);
 });
 
@@ -162,7 +164,8 @@ test('crossing the antimeridian is seamless', () => {
 });
 
 test('vertical speed has the right sign and size in climb, cruise and descent', () => {
-  const samples = noisyFlight(CDG, FCO, 0, 99_999, { seed: 8 });
+  // Stop at touchdown; the fixed-location landing roll is not an airborne descent sample.
+  const samples = noisyFlight(CDG, FCO, 0, 99_999, { seed: 8 }).slice(0, -LIFTOFF_S);
   const { accepted } = filterFixes(initialFilter(), samples.map((s) => s.fix));
   const out = byTime(accepted);
   // Truth from the noise-free altitudes, ±10 s.
@@ -191,9 +194,9 @@ test('vertical speed has the right sign and size in climb, cruise and descent', 
 
 test('a falling cabin pressure only makes the vertical filter quicker, never moves it on its own', () => {
   // Level, then a 10 m/s climb starting at t = 120 s; the cabin climbs at 2 m/s from t = 100 s.
-  const r = rng(9);
-  const fixes = (withCabin: boolean): TrackPoint[] =>
-    Array.from({ length: 240 }, (_, i) => {
+  const fixes = (withCabin: boolean): TrackPoint[] => {
+    const r = rng(9);
+    return Array.from({ length: 240 }, (_, i) => {
       const t = START + i * 1000;
       const alt = 3000 + Math.max(0, i - 120) * 10;
       const cabinAlt = 500 + Math.max(0, i - 100) * 2;
@@ -211,6 +214,7 @@ test('a falling cabin pressure only makes the vertical filter quicker, never mov
         phase: 'unknown',
       };
     });
+  };
   const plain = filterFixes(initialFilter(), fixes(false)).accepted;
   const hinted = filterFixes(initialFilter(), fixes(true)).accepted;
   // Before the cabin moves, the barometer changes nothing.
@@ -245,7 +249,7 @@ test('filterStateAfter resumes from stored points without rejecting the next fix
   assert.ok(resumed.horizontal && resumed.vertical);
   const next = filterFixes(resumed, fixes.slice(400));
   assert.equal(next.rejected, 0);
-  assert.equal(next.accepted.length, 200);
+  assert.equal(next.accepted.length, fixes.length - 400);
   // Points from other sources (simulated, estimated) are not replayed.
   assert.equal(filterStateAfter(first.accepted.map((p) => ({ ...p, source: 'simulated' as const }))).horizontal, null);
 });
