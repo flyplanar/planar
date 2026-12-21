@@ -460,7 +460,8 @@ export default function InFlightScreen() {
             onPress: () => void (tracking ? stopTracking() : startTracking(flight?.id ?? null)),
           }}
           secondary={
-            flight && !tracking
+            // Simulated flights are a development tool: release builds only track real flights.
+            __DEV__ && flight && !tracking
               ? {
                   testID: 'start-flight-simulation',
                   label: t('inflight.simulateShort'),
