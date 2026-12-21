@@ -168,7 +168,7 @@ export default function InFlightScreen() {
 
   const pfdWidth = width - 2 * spacing.md;
   // What is left between the view switch and the panel for the attitude and tapes.
-  const pfdHeight = height - insets.top - insets.bottom - 44 - 40 - 52 - 24 - PANEL_H - 110;
+  const pfdHeight = height - insets.top - insets.bottom - 44 - 40 - 52 - 24 - PANEL_H - 24;
   const statusChip = (
     <View style={[styles.chip, { backgroundColor: simulating || estimate ? colors.estimated : last ? colors.success : colors.surfaceMuted }]}>
       <AppText variant="caption" style={{ color: last || simulating ? colors.accentText : colors.textMuted }} numberOfLines={1}>
@@ -194,14 +194,14 @@ export default function InFlightScreen() {
                   // Follow the aircraft above the panel, at a regional scale.
                   center: [here.lon, here.lat] as [number, number],
                   zoom: 5.5,
-                  padding: { top: insets.top + 60, right: 0, bottom: PANEL_H + insets.bottom + 96, left: 0 },
+                  padding: { top: insets.top + 60, right: 0, bottom: PANEL_H + insets.bottom + 16, left: 0 },
                   duration: 800,
                 }
               : routeBounds
                 ? {
                     bounds: routeBounds,
                     // Keep the route clear of the view switch and the panel at the bottom.
-                    padding: { top: insets.top + 80, right: 40, bottom: PANEL_H + insets.bottom + 110, left: 40 },
+                    padding: { top: insets.top + 80, right: 40, bottom: PANEL_H + insets.bottom + 30, left: 40 },
                     duration: 600,
                   }
                 : {})}
@@ -297,7 +297,8 @@ export default function InFlightScreen() {
         {view === 'pfd' ? <PfdView width={pfdWidth} height={pfdHeight} data={pfdData} /> : null}
       </View>
 
-      <View style={[styles.panelWrap, { paddingBottom: insets.bottom + spacing.xxl * 2 }]} pointerEvents="box-none">
+      {/* The bottom safe-area inset already includes the floating tab bar: sit just above it. */}
+      <View style={[styles.panelWrap, { paddingBottom: insets.bottom + spacing.sm }]} pointerEvents="box-none">
         <Card style={[styles.panel, view === 'pfd' ? { backgroundColor: '#0E131C', borderColor: PFD.grey } : null]}>
           <View style={styles.statusRow}>
             {statusChip}
