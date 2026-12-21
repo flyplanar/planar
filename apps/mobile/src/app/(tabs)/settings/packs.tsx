@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { formatMegabytes } from '@/components/format';
 import { AppText, Card } from '@/components/ui';
-import { syncBackgroundPrepare } from '@/packs/background';
+import { syncBackgroundTasks } from '@/packs/background';
 import { syncReminders } from '@/notifications/reminders';
 import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
 import { dataBaseUrl, fetchManifest } from '@/packs/remote';
@@ -34,6 +34,7 @@ export default function PacksScreen() {
     setOverpassUrl,
     autoPrepare,
     setAutoPrepare,
+    widgetBackgroundUpdates,
     wifiOnly,
     setWifiOnly,
   } = useSettings();
@@ -91,7 +92,7 @@ export default function PacksScreen() {
           value={autoPrepare}
           onChange={(on) => {
             setAutoPrepare(on);
-            void syncBackgroundPrepare(on);
+            void syncBackgroundTasks(on, widgetBackgroundUpdates);
           }}
         />
         {autoPrepare ? <ToggleRow label={t('settings.wifiOnly')} value={wifiOnly} onChange={setWifiOnly} /> : null}

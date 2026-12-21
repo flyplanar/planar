@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
 import { syncReminders } from '@/notifications/reminders';
-import { syncBackgroundPrepare } from '@/packs/background';
+import { syncBackgroundTasks } from '@/packs/background';
 import { useSettings } from '@/settings/store';
 import { restoreTracking } from '@/tracking/controller';
 import { useTheme } from '@/theme/use-theme';
@@ -20,7 +20,8 @@ export default function RootLayout() {
     const restored = restoreTracking();
     void syncReminders();
     void purgeOldFlightStatuses().catch(() => {});
-    void syncBackgroundPrepare(useSettings.getState().autoPrepare);
+    const settings = useSettings.getState();
+    void syncBackgroundTasks(settings.autoPrepare, settings.widgetBackgroundUpdates);
     const stopActivity = watchFlightActivity(restored);
     // Back in the foreground: the day or the time zone may have changed since the last sync.
     const appState = AppState.addEventListener('change', (state) => {

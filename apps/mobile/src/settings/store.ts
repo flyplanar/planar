@@ -17,6 +17,9 @@ interface SettingsState {
   /** Download a flight's offline maps as soon as it is added, and retry in the background. */
   autoPrepare: boolean;
   setAutoPrepare: (on: boolean) => void;
+  /** Refresh the Android next-flight widget with the system's background task scheduler. */
+  widgetBackgroundUpdates: boolean;
+  setWidgetBackgroundUpdates: (on: boolean) => void;
   /** Only download automatically on Wi-Fi (or another unmetered network). */
   wifiOnly: boolean;
   setWifiOnly: (on: boolean) => void;
@@ -41,6 +44,8 @@ export const useSettings = create<SettingsState>()(
       setOverpassUrl: (url) => set({ overpassUrl: url?.trim() ? url.trim() : null }),
       autoPrepare: true,
       setAutoPrepare: (autoPrepare) => set({ autoPrepare }),
+      widgetBackgroundUpdates: false,
+      setWidgetBackgroundUpdates: (widgetBackgroundUpdates) => set({ widgetBackgroundUpdates }),
       wifiOnly: true,
       setWifiOnly: (wifiOnly) => set({ wifiOnly }),
       statusGateway: 'rapidapi',
@@ -58,12 +63,13 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, wifiOnly, statusGateway, recordRaw }) => ({
+      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusGateway, recordRaw }) => ({
         speedUnit,
         altitudeUnit,
         dataBaseUrl,
         overpassUrl,
         autoPrepare,
+        widgetBackgroundUpdates,
         wifiOnly,
         statusGateway,
         recordRaw,

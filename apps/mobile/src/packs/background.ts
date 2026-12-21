@@ -9,6 +9,8 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { listFlights } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
+import { useSettings } from '@/settings/store';
+import { syncNextFlightWidget } from '@/widgets/sync';
 import { flightPackStatus } from './manager';
 import { mayAutoDownload, runPrepare } from './run';
 
@@ -19,7 +21,11 @@ const MAX_PER_RUN = 2;
 
 TaskManager.defineTask(PREPARE_TASK, async () => {
   try {
-    if (!(await mayAutoDownload())) return BackgroundTask.BackgroundTaskResult.Success;
+    const { autoPrepare, widgetBackgroundUpdates } = useSettings.getState();
+    if (!autoPrepare || !(await mayAutoDownload())) {
+      if (widgetBackgroundUpdates) await syncNextFlightWidget();
+      return BackgroundTask.BackgroundTaskResult.Success;
+    }
     const today = new Date();
     const horizon = localDateString(new Date(today.getTime() + HORIZON_DAYS * 86_400_000));
     const { upcoming } = await listFlights(localDateString(today));
@@ -36,20 +42,22 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
     }
     // Reminder texts depend on readiness; finish updating them before the OS ends the task.
     if (done) await syncReminders();
+    else if (widgetBackgroundUpdates) await syncNextFlightWidget();
     return failed ? BackgroundTask.BackgroundTaskResult.Failed : BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;
   }
 });
 
-/** Register (or unregister) the task according to the setting. Never throws. */
-export async function syncBackgroundPrepare(enabled: boolean): Promise<void> {
+/** Register or unregister the shared background worker according to its enabled features. */
+export async function syncBackgroundTasks(autoPrepare: boolean, widgetBackgroundUpdates: boolean): Promise<void> {
   try {
     if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
     const registered = await TaskManager.isTaskRegisteredAsync(PREPARE_TASK);
+    const enabled = autoPrepare || widgetBackgroundUpdates;
     if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
     if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
   } catch (e) {
-    console.warn('syncBackgroundPrepare failed', e);
+    console.warn('syncBackgroundTasks failed', e);
   }
 }
