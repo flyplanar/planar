@@ -427,7 +427,7 @@ export const en = {
     retentionTitle: 'Storage and control',
     retentionBody: 'Tracks stay in the logbook until you delete them; their raw readings are deleted with them. Airport plans are reused for up to 30 days and flight-status responses are deleted after 7 days. Exports leave the phone only when you choose an app or recipient in the share sheet.',
   },
-  units: { kmh: 'km/h', kt: 'kt', mph: 'mph', m: 'm', ft: 'ft' },
+  units: { kmh: 'km/h', kt: 'kt', mph: 'mph', m: 'm', ft: 'ft', mps: 'm/s', fpm: 'ft/min' },
   flightSheet: {
     flightLabel: 'Flight {{number}}',
     routeLabel: 'From {{from}} to {{to}}',

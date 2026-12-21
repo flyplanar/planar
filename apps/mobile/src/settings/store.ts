@@ -1,4 +1,4 @@
-import type { AeroDataBoxGateway, AltitudeUnit, SpeedUnit, StatusProviderId } from '@planar/shared';
+import type { AeroDataBoxGateway, AltitudeUnit, SpeedUnit, StatusProviderId, VerticalSpeedUnit } from '@planar/shared';
 import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -6,8 +6,10 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 interface SettingsState {
   speedUnit: SpeedUnit;
   altitudeUnit: AltitudeUnit;
+  verticalSpeedUnit: VerticalSpeedUnit;
   setSpeedUnit: (u: SpeedUnit) => void;
   setAltitudeUnit: (u: AltitudeUnit) => void;
+  setVerticalSpeedUnit: (u: VerticalSpeedUnit) => void;
   /** Offline data host (see @planar/shared data.ts); null = the project's default. */
   dataBaseUrl: string | null;
   setDataBaseUrl: (url: string | null) => void;
@@ -43,11 +45,13 @@ interface SettingsState {
 export const useSettings = create<SettingsState>()(
   persist(
     (set) => ({
-      // Aviation units by default: knots, feet (and feet per minute for vertical speed).
+      // Aviation units by default: knots, feet and feet per minute.
       speedUnit: 'kt',
       altitudeUnit: 'ft',
+      verticalSpeedUnit: 'fpm',
       setSpeedUnit: (speedUnit) => set({ speedUnit }),
       setAltitudeUnit: (altitudeUnit) => set({ altitudeUnit }),
+      setVerticalSpeedUnit: (verticalSpeedUnit) => set({ verticalSpeedUnit }),
       dataBaseUrl: null,
       setDataBaseUrl: (url) => set({ dataBaseUrl: url?.trim() ? url.trim() : null }),
       overpassUrl: null,
@@ -79,9 +83,10 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw }) => ({
         speedUnit,
         altitudeUnit,
+        verticalSpeedUnit,
         dataBaseUrl,
         overpassUrl,
         autoPrepare,

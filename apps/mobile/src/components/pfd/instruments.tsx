@@ -198,7 +198,7 @@ export function Tape({
 }
 
 /** Vertical speed: a needle from the centre, scaled ±`full` (non-linear beyond half). */
-export function VerticalSpeed({ height, value, full, valid, label }: { height: number; value: number; full: number; valid: boolean; label: string }) {
+export function VerticalSpeed({ height, value, full, valid, label, unit }: { height: number; value: number; full: number; valid: boolean; label: string; unit: string }) {
   const half = height / 2 - 10;
   const scaled = (x: number) => {
     const a = Math.min(Math.abs(x) / full, 1);
@@ -215,8 +215,9 @@ export function VerticalSpeed({ height, value, full, valid, label }: { height: n
       {[1, -1].map((s) => [0.33, 1].map((f) => <View key={`${s}${f}`} style={[styles.vsiMark, { top: height / 2 - s * half * (f === 1 ? 1 : 0.5) }]} />))}
       <View style={[styles.vsiMark, { top: height / 2, width: 12 }]} />
       <Animated.View style={[styles.vsiNeedle, needle]} />
+      <Text style={[styles.mono, styles.vsiUnit]} numberOfLines={1} adjustsFontSizeToFit>{unit}</Text>
       {showNumber ? (
-        <Text style={[styles.mono, styles.vsiNumber, value > 0 ? { top: 2 } : { bottom: 2 }]} numberOfLines={1} adjustsFontSizeToFit>
+        <Text style={[styles.mono, styles.vsiNumber, value > 0 ? { top: 12 } : { bottom: 2 }]} numberOfLines={1} adjustsFontSizeToFit>
           {label}
         </Text>
       ) : null}
@@ -330,9 +331,10 @@ const styles = StyleSheet.create({
   },
   readout: { color: PFD.green, fontSize: 20, fontWeight: '700', textAlign: 'center' },
   caption: { position: 'absolute', top: 2, color: PFD.cyan, fontSize: 11 },
-  vsi: { width: 30, backgroundColor: PFD.grey, borderRadius: 4, overflow: 'hidden' },
+  vsi: { width: 38, backgroundColor: PFD.grey, borderRadius: 4, overflow: 'hidden' },
   vsiMark: { position: 'absolute', left: 0, width: 8, height: 2, backgroundColor: PFD.white },
   vsiNeedle: { position: 'absolute', left: 13, width: 4, backgroundColor: PFD.green },
+  vsiUnit: { position: 'absolute', top: 2, left: 0, right: 0, color: PFD.cyan, fontSize: 8, textAlign: 'center' },
   vsiNumber: { position: 'absolute', left: 0, right: 0, color: PFD.green, fontSize: 10, textAlign: 'center' },
   heading: { height: 52, overflow: 'hidden', backgroundColor: PFD.grey, borderRadius: 4 },
   headingLabel: { color: PFD.white, fontSize: 13, marginTop: 2 },

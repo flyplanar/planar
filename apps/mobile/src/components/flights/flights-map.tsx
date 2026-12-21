@@ -1,5 +1,5 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FlightRow } from '@/db/flights';
@@ -61,10 +61,13 @@ export function FlightsMap({
   const { top } = useSafeAreaInsets();
   const { style: mapStyle } = useBasemap(PACKS);
   const data = useMemo(() => routesData(flights), [flights]);
+  // Measured height: before layout (or on a short map) fixed paddings would exceed the map and
+  // MapLibre could not fit the bounds; keep them within a share of the real height.
+  const [height, setHeight] = useState(0);
   const padding = {
-    top: top + 40,
+    top: Math.min(top + 40, height * 0.35),
     right: 48,
-    bottom: bottomInset + 32,
+    bottom: Math.min(bottomInset + 32, height * 0.4),
     left: 48,
   };
 
@@ -74,8 +77,9 @@ export function FlightsMap({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
     >
-      {mapStyle ? (
+      {mapStyle && height > 0 ? (
         <Map
           style={StyleSheet.absoluteFill}
           mapStyle={mapStyle}

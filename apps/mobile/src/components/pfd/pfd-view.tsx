@@ -4,7 +4,7 @@
  * from the trajectory (see @planar/flight-engine attitude.ts), not measured.
  */
 import { estimateAttitude, type DeadReckoning } from '@planar/flight-engine';
-import { convertAltitude, convertSpeed, type AltitudeUnit, type FlightPhase, type SpeedUnit, type TrackPoint } from '@planar/shared';
+import { convertAltitude, convertSpeed, convertVerticalSpeed, type AltitudeUnit, type FlightPhase, type SpeedUnit, type TrackPoint, type VerticalSpeedUnit } from '@planar/shared';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
@@ -31,8 +31,6 @@ const ALT_TAPE: Record<AltitudeUnit, { step: number; labelEvery: number; px: num
   ft: { step: 100, labelEvery: 500, px: 0.1 },
   m: { step: 50, labelEvery: 200, px: 0.3 },
 };
-const FPM_PER_MPS = 196.850394;
-
 export interface PfdData {
   last: TrackPoint | null;
   /** Recent accepted fixes, oldest first (for the turn rate). */
@@ -41,17 +39,18 @@ export interface PfdData {
   simulating: boolean;
   speedUnit: SpeedUnit;
   altitudeUnit: AltitudeUnit;
+  verticalSpeedUnit: VerticalSpeedUnit;
   eta: string | null;
   toGo: string | null;
 }
 
 export function PfdView({ width, height, data }: { width: number; height: number; data: PfdData }) {
   const { t } = useTranslation();
-  const { last, recent, estimate, simulating, speedUnit, altitudeUnit } = data;
+  const { last, recent, estimate, simulating, speedUnit, altitudeUnit, verticalSpeedUnit } = data;
   const attitude = useMemo(() => estimateAttitude(recent), [recent]);
 
   const tapeW = Math.round(Math.max(58, width * 0.17));
-  const vsiW = 30;
+  const vsiW = 38;
   const gap = 4;
   const attW = width - 2 * tapeW - vsiW - 3 * gap;
   const attH = Math.max(160, Math.min(height, attW * 1.3));
@@ -61,9 +60,9 @@ export function PfdView({ width, height, data }: { width: number; height: number
   const vs = last?.verticalSpeedMps ?? null;
   const trk = last?.trackDeg ?? null;
   const phase = last?.phase ?? 'unknown';
-  const vsValue = vs === null ? 0 : altitudeUnit === 'ft' ? vs * FPM_PER_MPS : vs;
+  const vsValue = vs === null ? 0 : convertVerticalSpeed(vs, verticalSpeedUnit);
   const vsLabel =
-    vs === null ? '' : altitudeUnit === 'ft' ? `${vs >= 0 ? '+' : '−'}${Math.round(Math.abs(vsValue) / 100)}` : `${vs >= 0 ? '+' : '−'}${Math.abs(vs).toFixed(1)}`;
+    vs === null ? '' : verticalSpeedUnit === 'fpm' ? `${vs >= 0 ? '+' : '−'}${Math.round(Math.abs(vsValue) / 100)}` : `${vs >= 0 ? '+' : '−'}${Math.abs(vsValue).toFixed(1)}`;
   const source = simulating ? { text: 'SIM', color: PFD.cyan } : estimate ? { text: 'EST', color: PFD.amber } : last ? { text: 'GNSS', color: PFD.green } : { text: 'NO GNSS', color: PFD.amber };
   const sp = SPEED_TAPE[speedUnit];
   const al = ALT_TAPE[altitudeUnit];
@@ -72,6 +71,7 @@ export function PfdView({ width, height, data }: { width: number; height: number
     t(`inflight.phases.${phase}`),
     gs !== null ? `${t('inflight.groundSpeed')} ${Math.round(convertSpeed(gs, speedUnit))} ${t(`units.${speedUnit}`)}` : null,
     alt !== null ? `${t('inflight.altitude')} ${Math.round(convertAltitude(alt, altitudeUnit))} ${t(`units.${altitudeUnit}`)}` : null,
+    vs !== null ? `${t('inflight.verticalSpeed')} ${Math.round(vsValue)} ${t(`units.${verticalSpeedUnit}`)}` : null,
     trk !== null ? `${t('inflight.track')} ${Math.round(trk)}°` : null,
     data.eta ? `${t('inflight.eta')} ${data.eta}` : null,
   ]
@@ -116,7 +116,7 @@ export function PfdView({ width, height, data }: { width: number; height: number
           flagLabel="ALT"
           caption={t(`units.${altitudeUnit}`)}
         />
-        <VerticalSpeed height={attH} value={vsValue} full={altitudeUnit === 'ft' ? 6000 : 30} valid={vs !== null} label={vsLabel} />
+        <VerticalSpeed height={attH} value={vsValue} full={verticalSpeedUnit === 'fpm' ? 6000 : 30} valid={vs !== null} label={vsLabel} unit={t(`units.${verticalSpeedUnit}`)} />
       </View>
       <HeadingTape width={width} value={trk ?? 0} valid={trk !== null} caption="TRK" />
       <Text style={styles.note}>{t('inflight.pfdNote')}</Text>

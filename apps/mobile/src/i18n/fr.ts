@@ -429,7 +429,7 @@ export const fr: Translations = {
     retentionTitle: 'Conservation et contrôle',
     retentionBody: 'Les traces restent dans le carnet jusqu’à leur suppression ; leurs relevés bruts sont supprimés avec elles. Les plans d’aéroport sont réutilisés jusqu’à 30 jours et les réponses de statut sont supprimées au bout de 7 jours. Les exports ne quittent le téléphone que lorsque tu choisis une app ou un destinataire dans la feuille de partage.',
   },
-  units: { kmh: 'km/h', kt: 'kt', mph: 'mph', m: 'm', ft: 'ft' },
+  units: { kmh: 'km/h', kt: 'kt', mph: 'mph', m: 'm', ft: 'ft', mps: 'm/s', fpm: 'ft/min' },
   flightSheet: {
     flightLabel: 'Vol {{number}}',
     routeLabel: 'De {{from}} à {{to}}',
