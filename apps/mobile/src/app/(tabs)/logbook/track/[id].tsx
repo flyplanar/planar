@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-na
 import { formatKm, formatMegabytes } from '@/components/format';
 import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
-import { deleteTrack, getLoggedTrack, loadPoints, type LoggedTrack } from '@/db/tracks';
+import { deleteTrack, getLoggedTrack, loadBatterySamples, loadPoints, type LoggedTrack } from '@/db/tracks';
 import { shareTrack } from '@/logbook/export';
 import { summaryOf } from '@/logbook/summaries';
 import { pathBounds, routeGeoJSON } from '@/map/route';
@@ -15,7 +15,7 @@ import { useBasemap } from '@/map/use-basemap';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import type { TrackSummary } from '@planar/stats';
+import { batteryDrainPerHour, type TrackSummary } from '@planar/stats';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { deleteRaw, rawSize, shareRaw } from '@/tracking/recorder';
 import { startReplay } from '@/tracking/replay';
@@ -28,7 +28,9 @@ export default function TrackScreen() {
   const { speedUnit, altitudeUnit } = useSettings();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { style } = useBasemap();
-  const [data, setData] = useState<{ track: LoggedTrack; points: TrackPoint[]; stats: TrackSummary } | null | undefined>(undefined);
+  const [data, setData] = useState<
+    { track: LoggedTrack; points: TrackPoint[]; stats: TrackSummary; batteryDrain: number | null } | null | undefined
+  >(undefined);
   /** Size of the track's raw sensor recording (J1e), null when it has none. */
   const [raw, setRaw] = useState<number | null>(null);
 
@@ -36,8 +38,8 @@ export default function TrackScreen() {
     void (async () => {
       const track = await getLoggedTrack(id);
       if (!track) return setData(null);
-      const [points, stats] = await Promise.all([loadPoints(id), summaryOf(track)]);
-      setData({ track, points, stats });
+      const [points, stats, batterySamples] = await Promise.all([loadPoints(id), summaryOf(track), loadBatterySamples(id)]);
+      setData({ track, points, stats, batteryDrain: batteryDrainPerHour(batterySamples) });
       setRaw(rawSize(id));
     })();
   }, [id]);
@@ -55,7 +57,7 @@ export default function TrackScreen() {
       </View>
     );
   }
-  const { track, stats } = data;
+  const { track, stats, batteryDrain } = data;
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
   const exportFormats = [
@@ -116,6 +118,7 @@ export default function TrackScreen() {
             />
             <Stat label={t('logbook.duration')} value={formatDuration(stats.durationS / 60)} />
             <Stat label={t('logbook.points')} value={nf.format(stats.points)} />
+            <Stat label={t('logbook.batteryUsage')} value={batteryDrain === null ? '—' : `${nf.format(batteryDrain)} %/h`} />
           </View>
         </Card>
         <Card style={styles.card}>
