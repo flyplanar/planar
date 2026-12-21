@@ -36,8 +36,25 @@ function basemapLayers(source: string, scheme: Scheme, lang: string): LayerSpeci
   const kept: LayerSpecification[] = [];
   for (const layer of layers(source, namedFlavor(scheme === 'dark' ? 'dark' : 'light'), { lang })) {
     if (layer.type === 'symbol') {
+      // The basemap style normally relies on its remote sprite for POI symbols. Keep the offline
+      // map self-contained by drawing a small native circle for the same filtered POI features.
+      if (layer['source-layer'] === 'pois') {
+        kept.push({
+          id: `${source}-poi-markers`,
+          type: 'circle',
+          source,
+          'source-layer': 'pois',
+          ...(layer.filter ? { filter: layer.filter } : {}),
+          paint: {
+            'circle-radius': 2.5,
+            'circle-color': scheme === 'dark' ? '#f4cc63' : '#2e6f95',
+            'circle-stroke-color': scheme === 'dark' ? '#171a20' : '#ffffff',
+            'circle-stroke-width': 1,
+          },
+        } as LayerSpecification);
+      }
       const layout = { ...(layer.layout ?? {}) } as Record<string, unknown>;
-      // No sprite is bundled yet: icon-only layers go, text keeps its label.
+      // No sprite is bundled yet: icon-only labels go, text and the POI circles above remain.
       if (layout['icon-image'] !== undefined) {
         if (layout['text-field'] === undefined) continue;
         delete layout['icon-image'];
