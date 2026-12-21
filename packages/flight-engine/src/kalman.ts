@@ -40,8 +40,8 @@ export const KALMAN = {
   stoppedMaxMps: 5,
   /** Velocity σ of a filter started without a velocity measurement: anything an airliner does. */
   initVelSigmaMps: 150,
-  /** χ² gate on the 2D position innovation (2 dof, 99.9 %). */
-  gateChi2: 13.82,
+  /** χ² gate on the 2D position innovation (2 dof, 99.999 %; keeps rare GNSS noise bursts). */
+  gateChi2: 23.03,
   /** χ² gate on the 2D velocity innovation; a failing velocity is ignored, the fix is kept. */
   velocityGateChi2: 13.82,
   /** Consecutive, mutually consistent rejected fixes that re-initialise the filter on them. */
@@ -67,7 +67,7 @@ export const KALMAN_VERTICAL = {
   gateChi2: 10.83,
   reinitAfter: 3,
   /** Vertical speed is output only when this certain (m/s); otherwise the phase detector estimates it. */
-  maxOutputVsSigmaMps: 2,
+  maxOutputVsSigmaMps: 4,
 } as const;
 
 export const KALMAN_CABIN = {
@@ -525,17 +525,19 @@ export function filterFixes(state: FilterState, fixes: readonly TrackPoint[]): F
   return { state: { horizontal, vertical, cabin, last, pending }, accepted, rejected };
 }
 
-/** Span of stored points replayed to rebuild the filter when reattaching to an open track. */
-export const RESTORE_TAIL_S = 120;
-
-/**
- * Filter state after already stored (filtered) points, e.g. after a relaunch: the last couple
- * of minutes of GNSS points are replayed, which is enough to settle velocity and covariance.
- */
+/** Restore from the latest stored filtered point without treating correlated outputs as new fixes. */
 export function filterStateAfter(points: readonly TrackPoint[]): FilterState {
   const gnss = points.filter((p) => p.source === 'gnss');
   const end = gnss[gnss.length - 1];
   if (!end) return initialFilter();
-  const tail = gnss.filter((p) => p.t >= end.t - RESTORE_TAIL_S * 1000);
-  return filterFixes(initialFilter(), tail).state;
+  const horizontal = seedHorizontal(end);
+  let vertical: ChannelState | null = null;
+  if (end.altGnssM !== null) {
+    vertical = seedChannel(end.t, end.altGnssM, KALMAN_VERTICAL.minAltSigmaM, KALMAN_VERTICAL.initVelSigmaMps);
+    if (end.verticalSpeedMps !== null) {
+      vertical.x[1] = end.verticalSpeedMps;
+      vertical.P[3] = KALMAN_VERTICAL.maxOutputVsSigmaMps ** 2;
+    }
+  }
+  return { horizontal, vertical, cabin: null, last: end, pending: [] };
 }
