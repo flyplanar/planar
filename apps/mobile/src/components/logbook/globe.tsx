@@ -248,8 +248,8 @@ function appendHorizonArc(builder: SkPathBuilder, transform: ProjectionTransform
 
 /**
  * Land ring clipped to the visible hemisphere. For fills, each hidden stretch is replaced by the
- * horizon arc it winds along (measured from the hidden points' screen directions), so a landmass
- * that crosses the horizon is closed by the edge of the globe instead of a straight chord.
+ * shorter horizon arc between where the coast leaves and re-enters the visible side, so land that
+ * crosses the horizon is closed by the edge of the globe instead of a straight chord.
  */
 function appendLandRing(
   builder: SkPathBuilder,
@@ -280,10 +280,8 @@ function appendLandRing(
     return;
   }
 
-  const angleOf = (point: { x: number; y: number }) => Math.atan2(point.y - transform.cy, point.x - transform.cx);
   let started = false;
-  let hiddenAngle = 0;
-  let hiddenSweep = 0;
+  let exitAngle = 0;
   for (let step = 0; step <= count; step += 1) {
     const index = (firstEntry + step) % count;
     const current = points[index]!;
@@ -295,8 +293,8 @@ function appendLandRing(
           builder.moveTo(edge.x, edge.y);
           started = true;
         } else if (mode === 'fill') {
-          hiddenSweep += wrapAngle(angleOf(edge) - hiddenAngle);
-          appendHorizonArc(builder, transform, angleOf(edge) - hiddenSweep, hiddenSweep);
+          const entryAngle = Math.atan2(edge.y - transform.cy, edge.x - transform.cx);
+          appendHorizonArc(builder, transform, exitAngle, wrapAngle(entryAngle - exitAngle));
         } else {
           builder.moveTo(edge.x, edge.y);
         }
@@ -305,15 +303,7 @@ function appendLandRing(
     } else if (previous.depth >= 0) {
       const edge = horizonPoint(previous, current, transform.cx, transform.cy, transform.radius);
       builder.lineTo(edge.x, edge.y);
-      hiddenAngle = angleOf(edge);
-      hiddenSweep = 0;
-      const angle = angleOf(current);
-      hiddenSweep += wrapAngle(angle - hiddenAngle);
-      hiddenAngle = angle;
-    } else {
-      const angle = angleOf(current);
-      hiddenSweep += wrapAngle(angle - hiddenAngle);
-      hiddenAngle = angle;
+      exitAngle = Math.atan2(edge.y - transform.cy, edge.x - transform.cx);
     }
   }
   if (mode === 'fill') builder.close();
