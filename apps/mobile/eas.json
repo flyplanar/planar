@@ -25,6 +25,9 @@
     },
     "preprod": {
       "extends": "base",
+      "env": {
+        "EXPO_PUBLIC_DEBUG_TOOLS": "1"
+      },
       "distribution": "store",
       "autoIncrement": true,
       "ios": {
