@@ -27,8 +27,13 @@ async function installAsset(module: number, destination: File): Promise<void> {
   await asset.downloadAsync();
   if (!asset.localUri) throw new Error(`asset ${asset.name} has no local file`);
   destination.parentDirectory.create({ intermediates: true, idempotent: true });
+  // Copy beside the destination, then swap it in: MapLibre may be reading the current file, and
+  // replacing it in place would hand that reader a half-written archive.
+  const staged = new File(destination.parentDirectory, `.${destination.name}.staged`);
+  if (staged.exists) staged.delete();
+  await new File(asset.localUri).copy(staged);
   if (destination.exists) destination.delete();
-  await new File(asset.localUri).copy(destination);
+  await staged.move(destination);
   if (asset.hash) await marker.write(asset.hash);
 }
 
