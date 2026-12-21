@@ -37,10 +37,16 @@
   },
   "submit": {
     "preprod": {
-      "ios": {}
+      "ios": {
+        "appName": "Planar – Suivi de vol",
+        "language": "fr-FR"
+      }
     },
     "production": {
-      "ios": {}
+      "ios": {
+        "appName": "Planar – Suivi de vol",
+        "language": "fr-FR"
+      }
     }
   }
 }
