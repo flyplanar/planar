@@ -1,8 +1,8 @@
 import { distanceM, greatCirclePath, unwrapLongitudes, type LatLon } from '@planar/shared';
-import { distanceBucket, pathsBounds, placeAirports, simplifyForMap, type MapAirport } from '@planar/stats';
-import { listTrackRoutes, loadPointsDecimated } from '@/db/tracks';
-import { listImportedFlights } from '@/db/flights';
-import { loadLogbook } from './summaries';
+import { pathsBounds, placeAirports, simplifyForMap, type MapAirport } from '@planar/stats';
+import { loadPointsDecimated } from '@/db/tracks';
+import { routeColor } from '@/theme/brand';
+import type { JournalItem } from './journal';
 
 /** Rows read per track before simplification: enough to keep holdings and turns recognisable. */
 const SQL_POINTS = 2000;
@@ -10,11 +10,15 @@ const SQL_POINTS = 2000;
 const DRAWN_POINTS = 300;
 
 export interface MapTrack {
+  /** Journal key, unique across flights and tracks. */
+  key: string;
+  kind: JournalItem['kind'];
+  /** Flight id for flights, track id for tracks: what a tap opens. */
   id: string;
-  bucket: number;
   year: number;
   from: string | null;
   to: string | null;
+  color: string;
   path: LatLon[];
 }
 
@@ -31,9 +35,14 @@ export interface LogbookMap {
  * for the whole session. Entries of tracks no longer in the logbook are dropped on each load.
  */
 const pathCache = new Map<string, LatLon[]>();
+
+/** Forget simplified paths of tracks that no longer exist (deleted since the last load). */
+export function prunePathCache(liveTrackIds: ReadonlySet<string>): void {
+  for (const id of pathCache.keys()) if (!liveTrackIds.has(id)) pathCache.delete(id);
+}
 let mapCache: { signature: string; value: LogbookMap } | null = null;
 
-async function simplifiedPath(trackId: string): Promise<LatLon[]> {
+export async function simplifiedPath(trackId: string): Promise<LatLon[]> {
   const cached = pathCache.get(trackId);
   if (cached) return cached;
   // Unwrap before simplifying: Douglas-Peucker on raw longitudes would see an antimeridian
@@ -43,71 +52,43 @@ async function simplifiedPath(trackId: string): Promise<LatLon[]> {
   return path;
 }
 
-/** Every ended, non-simulated track as a light line, plus the airports they join. */
-export async function loadLogbookMap(): Promise<LogbookMap> {
-  const [entries, routes, imported] = await Promise.all([loadLogbook(), listTrackRoutes(), listImportedFlights()]);
-  const real = entries.filter((e) => !e.simulated);
-  const signature = JSON.stringify([
-    real.map((e) => [e.id, e.started_at, e.stats.distanceM]),
-    routes.map((route) => [route.id, route.dep_code, route.dep_lat, route.dep_lon, route.arr_code, route.arr_lat, route.arr_lon]),
-    imported.map((flight) => [flight.id, flight.departure_date, flight.dep_code, flight.dep_lat, flight.dep_lon, flight.arr_code, flight.arr_lat, flight.arr_lon]),
-  ]);
+/**
+ * Every real flight of the journal as a line: the recorded path when there is one, else the
+ * great circle between both airports. Lines use the route colour, as on the globe and in the list.
+ * `fallbackColor` colours tracks whose route is unknown.
+ */
+export async function logbookMapOf(items: readonly JournalItem[], fallbackColor: string): Promise<LogbookMap> {
+  const real = items.filter((item) => item.logged !== null);
+  const signature = JSON.stringify([fallbackColor, real.map((item) => [item.key, item.trackId, item.from, item.to, item.airports])]);
   if (mapCache?.signature === signature) return mapCache.value;
-  // A track deleted since the last load must not keep its path in memory (or ever be redrawn).
-  const live = new Set(entries.map((e) => e.id));
-  for (const id of pathCache.keys()) if (!live.has(id)) pathCache.delete(id);
   const tracks: MapTrack[] = [];
-  for (const e of real) {
-    const path = await simplifiedPath(e.id);
-    if (path.length > 1) {
-      tracks.push({
-        id: e.id,
-        bucket: distanceBucket(e.stats.distanceM),
-        year: new Date(e.started_at).getFullYear(),
-        from: e.dep_code,
-        to: e.arr_code,
-        path,
-      });
+  const uses: { airport: MapAirport; nearLon: number }[] = [];
+  for (const item of real) {
+    let path: LatLon[] = item.trackId ? await simplifiedPath(item.trackId) : [];
+    if (path.length < 2 && item.path.length > 1) {
+      // No recorded path: great circle through the journal's points (both airports).
+      path = unwrapLongitudes(item.path.slice(1).flatMap((point, i) => greatCirclePath(item.path[i]!, point, 48).slice(i ? 1 : 0)));
     }
-  }
-  for (const flight of imported) {
-    const from = { lat: flight.dep_lat, lon: flight.dep_lon };
-    const to = { lat: flight.arr_lat, lon: flight.arr_lon };
-    const path = greatCirclePath(from, to, 48);
+    if (path.length < 2) continue;
     tracks.push({
-      id: flight.id,
-      bucket: distanceBucket(distanceM(from, to)),
-      year: Number(flight.departure_date.slice(0, 4)),
-      from: flight.dep_code,
-      to: flight.arr_code,
+      key: item.key,
+      kind: item.kind,
+      id: item.id,
+      year: item.year,
+      from: item.from,
+      to: item.to,
+      color: item.from && item.to ? routeColor(item.from, item.to) : fallbackColor,
       path,
     });
+    // Each dot goes to the world copy of the path end it joins: unwrapped transpacific paths
+    // leave [-180, 180], and raw airport longitudes would both miss the line end and stretch the
+    // bounds over the whole world.
+    const departure = item.airports.find((airport) => airport.code === item.from);
+    const arrival = item.airports.find((airport) => airport.code === item.to);
+    if (departure) uses.push({ airport: departure, nearLon: path[0]!.lon });
+    if (arrival) uses.push({ airport: arrival, nearLon: path[path.length - 1]!.lon });
   }
-  const drawn = new Map(tracks.map((t) => [t.id, t.path]));
-  // Each dot goes to the world copy of the path ends it joins: unwrapped transpacific paths
-  // leave [-180, 180], and raw airport longitudes would both miss the line end and stretch the
-  // bounds over the whole world.
-  const airports = placeAirports(
-    [
-      ...routes,
-      ...imported.map((flight) => ({
-        id: flight.id,
-        dep_code: flight.dep_code,
-        dep_lat: flight.dep_lat,
-        dep_lon: flight.dep_lon,
-        arr_code: flight.arr_code,
-        arr_lat: flight.arr_lat,
-        arr_lon: flight.arr_lon,
-      })),
-    ].flatMap((r) => {
-      const path = drawn.get(r.id);
-      if (!path) return [];
-      return [
-        { airport: { code: r.dep_code, lat: r.dep_lat, lon: r.dep_lon }, nearLon: path[0]!.lon },
-        { airport: { code: r.arr_code, lat: r.arr_lat, lon: r.arr_lon }, nearLon: path[path.length - 1]!.lon },
-      ];
-    }),
-  );
+  const airports = placeAirports(uses);
   const value: LogbookMap = {
     tracks,
     airports,
@@ -115,11 +96,11 @@ export async function loadLogbookMap(): Promise<LogbookMap> {
       type: 'FeatureCollection',
       // Longest first, so short hops are drawn on top and stay tappable.
       features: [...tracks]
-        .sort((a, b) => b.bucket - a.bucket)
+        .sort((a, b) => pathLength(b.path) - pathLength(a.path))
         .map((t) => ({
           type: 'Feature',
-          id: t.id,
-          properties: { id: t.id, bucket: t.bucket },
+          id: t.key,
+          properties: { id: t.id, kind: t.kind, color: t.color },
           geometry: { type: 'LineString', coordinates: t.path.map((p) => [p.lon, p.lat]) },
         })),
     },
@@ -131,4 +112,10 @@ export async function loadLogbookMap(): Promise<LogbookMap> {
   };
   mapCache = { signature, value };
   return value;
+}
+
+function pathLength(path: readonly LatLon[]): number {
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += distanceM(path[i - 1]!, path[i]!);
+  return total;
 }

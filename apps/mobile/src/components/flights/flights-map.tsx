@@ -3,10 +3,10 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FlightRow } from '@/db/flights';
-import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
+import { pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
 import { routeOf } from '@/packs/manager';
-import { gradient, routeColor } from '@/theme/brand';
+import { routeColor } from '@/theme/brand';
 import { useTheme } from '@/theme/use-theme';
 
 /** Never more arcs than this on the hero map: it stays a glance, not a logbook. */
@@ -15,6 +15,7 @@ const PACKS = { world: null, corridor: null } as const;
 
 function routesData(flights: readonly FlightRow[]) {
   const lines: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+  // Airports in list order: the next flight's airports keep their labels when space runs out.
   const ends = new globalThis.Map<string, { lat: number; lon: number; code: string }>();
   let bounds: [number, number, number, number] | null = null;
   for (const f of flights.slice(0, MAX_ROUTES)) {
@@ -34,15 +35,23 @@ function routesData(flights: readonly FlightRow[]) {
       type: 'FeatureCollection',
       features: lines,
     } as GeoJSON.FeatureCollection<GeoJSON.LineString>,
-    ends: endpointsGeoJSON([...ends.values()]),
+    ends: {
+      type: 'FeatureCollection',
+      features: [...ends.values()].map((p, rank) => ({
+        type: 'Feature',
+        properties: { code: p.code, rank },
+        geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
+      })),
+    } as GeoJSON.FeatureCollection<GeoJSON.Point>,
     bounds,
   };
 }
 
 /**
  * Interactive route map beneath the Flights sheet. The camera keeps routes within the part of
- * the map that remains visible above the expanded sheet. A lagoon gradient shows while the
- * offline basemap loads, or if it cannot.
+ * the map that remains visible above the expanded sheet. A flat backdrop shows while the
+ * offline basemap loads, or if it cannot. Airport codes never overlap: when two collide, the
+ * label tries another side of its dot, then gives way to the one of an earlier flight.
  */
 export function FlightsMap({
   flights,
@@ -73,7 +82,7 @@ export function FlightsMap({
 
   return (
     <View
-      style={[styles.hero, { backgroundImage: gradient('lagoon', 160) }, style]}
+      style={[styles.hero, { backgroundColor: colors.surfaceMuted }, style]}
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
     >
       {mapStyle && height > 0 ? (
@@ -96,8 +105,8 @@ export function FlightsMap({
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
               paint={{
                 'line-color': ['get', 'color'],
-                'line-width': 9,
-                'line-opacity': muted ? 0.08 : 0.22,
+                'line-width': 8,
+                'line-opacity': muted ? 0.06 : 0.18,
                 'line-blur': 4,
               }}
             />
@@ -117,10 +126,10 @@ export function FlightsMap({
               id="flights-ends-dot"
               type="circle"
               paint={{
-                'circle-radius': 5,
+                'circle-radius': 4.5,
                 'circle-color': colors.surface,
                 'circle-stroke-color': colors.text,
-                'circle-stroke-width': 2,
+                'circle-stroke-width': 1.75,
               }}
             />
             <Layer
@@ -130,9 +139,14 @@ export function FlightsMap({
                 'text-field': ['get', 'code'],
                 'text-font': ['noto-sans-medium'],
                 'text-size': 13,
-                'text-offset': [0, 1.1],
-                'text-anchor': 'top',
+                'text-letter-spacing': 0.04,
+                'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+                'text-radial-offset': 0.75,
+                'text-justify': 'auto',
+                'text-padding': 3,
                 'text-allow-overlap': false,
+                'text-ignore-placement': false,
+                'symbol-sort-key': ['get', 'rank'],
               }}
               paint={{
                 'text-color': colors.text,

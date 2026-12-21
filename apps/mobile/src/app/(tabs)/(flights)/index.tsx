@@ -6,11 +6,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BoardingTag } from '@/components/flights/boarding-tag';
 import { EmptyFlights } from '@/components/flights/empty-flights';
+import { FlightCard } from '@/components/flights/flight-card';
+import { CurrentFlightBanner } from '@/components/flights/current-flight-banner';
 import { withAlpha } from '@/components/flights/flight-meta';
 import { FlightsMap } from '@/components/flights/flights-map';
 import { Glyph } from '@/components/flights/glyph';
+import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
 import { PastFlights } from '@/components/flights/past-flights';
 import { formatKm } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
@@ -18,9 +20,9 @@ import { AppText } from '@/components/ui';
 import { getAirportByCode } from '@/db/airports';
 import { getFlightStatus } from '@/db/flight-status';
 import { listFlights, type FlightRow } from '@/db/flights';
-import { brand } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { useTracking } from '@/tracking/store';
 
 const SHEET_RADIUS = 28;
 
@@ -64,43 +66,20 @@ async function loadScreen(): Promise<ScreenData> {
   return { upcoming, past, reports, cities };
 }
 
-function SectionTitle({ title, count, tint }: { title: string; count: number; tint: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.sectionTitle}>
-      <AppText variant="title" accessibilityRole="header" style={styles.heavy}>
-        {title}
-      </AppText>
-      <View style={[styles.countChip, { backgroundColor: withAlpha(tint, 0.18) }]} accessibilityElementsHidden importantForAccessibility="no">
-        <AppText variant="caption" style={[styles.heavy, styles.tabular, { color: colors.text }]}>
-          {count}
-        </AppText>
-      </View>
-    </View>
-  );
-}
-
-function AddPill({ onPress }: { onPress: () => void }) {
+/** Round "+" button beside the large title, tinted with the accent like a system bordered button. */
+function AddButton({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   return (
     <Pressable
-      testID="flight-add"
+      testID="flight-add-header"
       accessibilityRole="button"
       accessibilityLabel={t('flights.add')}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.addPill,
-        {
-          backgroundColor: colors.accent,
-          opacity: pressed ? 0.85 : 1,
-        },
-      ]}
+      hitSlop={4}
+      style={({ pressed }) => [styles.addButton, { backgroundColor: withAlpha(colors.accent, 0.14), opacity: pressed ? 0.6 : 1 }]}
     >
-      <Glyph ios="plus" fallback="+" size={15} color={colors.accentText} />
-      <AppText variant="headline" numberOfLines={1} style={{ color: colors.accentText }}>
-        {t('flights.add')}
-      </AppText>
+      <Glyph ios="plus" fallback="+" size={18} color={colors.accent} />
     </Pressable>
   );
 }
@@ -110,7 +89,10 @@ export default function FlightsScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { t, i18n } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const trackingStatus = useTracking((s) => s.status);
+  const trackingMode = useTracking((s) => s.mode);
+  const trackingFlightId = useTracking((s) => s.flightId);
   const [data, setData] = useState<ScreenData | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
@@ -158,6 +140,14 @@ export default function FlightsScreen() {
   const toggleSheet = () => setSheetCollapsed((collapsed) => !collapsed);
   const upcoming = data?.upcoming ?? [];
   const past = data?.past ?? [];
+  const currentFlight = trackingStatus === 'tracking' && trackingFlightId
+    ? [...upcoming, ...past].find((flight) => flight.id === trackingFlightId) ?? null
+    : null;
+  const mapFlights = currentFlight
+    ? [currentFlight, ...upcoming.filter((flight) => flight.id !== currentFlight.id)]
+    : upcoming.length
+      ? upcoming
+      : past;
   const empty = data !== null && !upcoming.length && !past.length;
   const totalKm = upcoming.reduce((sum, f) => sum + distanceM({ lat: f.dep_lat, lon: f.dep_lon }, { lat: f.arr_lat, lon: f.arr_lon }), 0);
   const summary = !data
@@ -172,8 +162,8 @@ export default function FlightsScreen() {
     <GestureHandlerRootView style={[styles.fill, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
       <FlightsMap
-        flights={upcoming.length ? upcoming : past}
-        muted={!upcoming.length}
+        flights={mapFlights}
+        muted={!currentFlight && !upcoming.length}
         bottomInset={height - expandedTop}
         style={StyleSheet.absoluteFill}
       />
@@ -183,7 +173,7 @@ export default function FlightsScreen() {
           sheetStyle,
           {
             backgroundColor: colors.background,
-            boxShadow: `0 -8px 24px ${withAlpha(brand.night[0], 0.18)}`,
+            boxShadow: `0 -4px 20px ${withAlpha('#000000', scheme === 'dark' ? 0.5 : 0.12)}`,
           },
         ]}
       >
@@ -207,37 +197,40 @@ export default function FlightsScreen() {
         >
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <AppText variant="display" accessibilityRole="header" style={styles.heavy}>
+              <AppText variant="display" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
                 {t('flights.myFlights')}
               </AppText>
               <AppText variant="callout" muted style={styles.tabular}>
                 {summary}
               </AppText>
             </View>
-            {empty ? null : <AddPill onPress={add} />}
+            <AddButton onPress={add} />
           </View>
+
+          {currentFlight ? <CurrentFlightBanner flight={currentFlight} mode={trackingMode ?? 'gnss'} /> : null}
 
           {empty ? <EmptyFlights onAdd={add} /> : null}
 
           {upcoming.length ? (
             <View style={styles.section}>
-              <SectionTitle title={t('flights.upcoming')} count={upcoming.length} tint={brand.lagoon[0]} />
+              <SectionHeader title={t('flights.upcoming')} count={upcoming.length} />
               {upcoming.map((f) => (
-                <BoardingTag key={f.id} flight={f} report={data?.reports[f.id]} cities={data?.cities ?? {}} now={now} />
+                <FlightCard key={f.id} flight={f} report={data?.reports[f.id]} cities={data?.cities ?? {}} now={now} />
               ))}
             </View>
           ) : data && past.length ? (
-            <View style={[styles.nothingPlanned, { borderColor: colors.border }]}>
-              <Glyph ios="sun.horizon" fallback="☀" size={22} color={brand.sunset[0]} />
-              <AppText variant="callout" muted style={styles.flex}>
-                {t('flights.noUpcoming')}
-              </AppText>
+            <View style={styles.section}>
+              <SectionHeader title={t('flights.upcoming')} />
+              <InsetGroup>
+                <GroupRow icon="calendar" fallback="▢" label={t('flights.noUpcoming')} />
+                <GroupRow testID="flight-add" icon="plus.circle.fill" fallback="+" label={t('flights.add')} onPress={add} last />
+              </InsetGroup>
             </View>
           ) : null}
 
           {past.length ? (
             <View style={styles.section}>
-              <SectionTitle title={t('flights.past')} count={past.length} tint={colors.textMuted} />
+              <SectionHeader title={t('flights.past')} count={past.length} />
               <PastFlights flights={past} />
             </View>
           ) : null}
@@ -259,8 +252,6 @@ export default function FlightsScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  flex: { flex: 1 },
-  heavy: { fontWeight: '800' },
   tabular: { fontVariant: ['tabular-nums'] },
   statusFade: { position: 'absolute', top: 0, left: 0, right: 0 },
   sheet: {
@@ -278,37 +269,16 @@ const styles = StyleSheet.create({
   sheetHandle: { width: 34, height: 4, borderRadius: radius.pill, opacity: 0.55 },
   header: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: spacing.md,
   },
-  headerText: { flexGrow: 1, flexShrink: 1, minWidth: 160 },
-  addPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 44,
-  },
-  section: { gap: spacing.md },
-  sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  countChip: {
-    borderRadius: radius.pill,
-    minWidth: 26,
-    height: 26,
-    paddingHorizontal: spacing.sm,
+  headerText: { flex: 1, minWidth: 0 },
+  addButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nothingPlanned: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
+  section: { gap: spacing.sm + 2 },
 });

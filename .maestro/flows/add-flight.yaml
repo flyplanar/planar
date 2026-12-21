@@ -19,5 +19,6 @@ name: Add an offline flight
 - tapOn:
     text: "NCE, .*"
 - tapOn:
-    text: ".*(Save|Enregistrer).*"
-- assertVisible: "CDG → NCE"
+    text: "(Add|Ajouter)"
+- assertVisible:
+    text: ".*CDG.*NCE.*"

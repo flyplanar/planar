@@ -1,32 +1,30 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Platform } from 'react-native';
+import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL } from '@planar/shared';
 import { formatMegabytes } from '@/components/format';
-import { AppText, Card } from '@/components/ui';
-import { syncBackgroundTasks } from '@/packs/background';
+import {
+  SettingsButtonRow,
+  SettingsDeletableRow,
+  SettingsList,
+  SettingsMessageRow,
+  SettingsProgressRow,
+  SettingsSection,
+  SettingsTextFieldRow,
+  SettingsToggleRow,
+  SettingsValueRow,
+} from '@/components/kit/settings-list';
 import { syncReminders } from '@/notifications/reminders';
+import { syncBackgroundTasks } from '@/packs/background';
 import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
 import { dataBaseUrl, fetchManifest } from '@/packs/remote';
-import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL } from '@planar/shared';
 import { useSettings } from '@/settings/store';
-import { radius, spacing } from '@/theme/tokens';
-import { useTheme } from '@/theme/use-theme';
-import { useTabBarClearance } from '@/components/tab-clearance';
 
-function TextButton({ label, onPress, tone }: { label: string; onPress: () => void; tone?: 'danger' }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={styles.textButton}>
-      <AppText style={{ color: tone === 'danger' ? colors.danger : colors.accent }}>{label}</AppText>
-    </Pressable>
-  );
-}
+type Message = { ok: boolean; text: string } | null;
 
 export default function PacksScreen() {
-  const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
-  const { colors } = useTheme();
   const {
     dataBaseUrl: customUrl,
     setDataBaseUrl,
@@ -40,9 +38,10 @@ export default function PacksScreen() {
   } = useSettings();
   const [packs, setPacks] = useState<PackListItem[] | null>(null);
   const [url, setUrl] = useState(customUrl ?? '');
-  const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [check, setCheck] = useState<Message>(null);
   const [overpassInput, setOverpassInput] = useState(customOverpassUrl ?? '');
-  const [overpassMessage, setOverpassMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [overpassMessage, setOverpassMessage] = useState<Message>(null);
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
   const reload = useCallback(() => {
@@ -50,8 +49,23 @@ export default function PacksScreen() {
   }, []);
   useFocusEffect(reload);
 
+  const packTitle = (p: PackListItem) => {
+    switch (p.kind) {
+      case 'world':
+        return t('settings.worldPack');
+      case 'terrain':
+        return p.route ? t('settings.terrainFor', { route: p.route }) : t('settings.orphanPack');
+      case 'poi':
+        return p.route ? t('settings.poisFor', { route: p.route }) : t('settings.orphanPack');
+      case 'airport':
+        return t('settings.airportPlan', { code: p.id.slice('airport:'.length) });
+      default:
+        return p.route ? t('settings.corridorFor', { route: p.route }) : t('settings.orphanPack');
+    }
+  };
+
   const confirmDelete = (p: PackListItem) =>
-    Alert.alert(t('settings.deletePackConfirm'), undefined, [
+    Alert.alert(t('settings.deletePackConfirm'), packTitle(p), [
       { text: t('settings.cancel'), style: 'cancel' },
       { text: t('settings.deletePack'), style: 'destructive', onPress: () => void deletePack(p).then(() => (reload(), syncReminders())) },
     ]);
@@ -59,11 +73,14 @@ export default function PacksScreen() {
   // Checks the address typed in the field, saved or not.
   const checkSource = async () => {
     setCheck(null);
+    setChecking(true);
     try {
       const m = await fetchManifest(url.trim() || DEFAULT_DATA_BASE_URL);
       setCheck({ ok: true, text: t('settings.dataSourceOk', { tag: m.tag, count: m.files.length }) });
     } catch (e) {
       setCheck({ ok: false, text: t('settings.dataSourceError', { message: e instanceof Error ? e.message : String(e) }) });
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -85,162 +102,87 @@ export default function PacksScreen() {
 
   const total = packs?.reduce((s, p) => s + p.bytes, 0) ?? 0;
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]} keyboardShouldPersistTaps="handled">
-      <Card style={styles.source}>
-        <ToggleRow
+    <SettingsList>
+      <SettingsSection footer={t('settings.autoPrepareHint')}>
+        <SettingsToggleRow
           label={t('settings.autoPrepare')}
-          hint={t('settings.autoPrepareHint')}
           value={autoPrepare}
           onChange={(on) => {
             setAutoPrepare(on);
             void syncBackgroundTasks(on, widgetBackgroundUpdates);
           }}
         />
-        {autoPrepare ? <ToggleRow label={t('settings.wifiOnly')} value={wifiOnly} onChange={setWifiOnly} /> : null}
-      </Card>
-      <AppText variant="headline">{t('settings.packsTotal', { size: mb(total) })}</AppText>
-      {packs && !packs.length ? <AppText muted>{t('settings.packsEmpty')}</AppText> : null}
-      {packs?.map((p) => (
-        <Card key={p.id} style={styles.row}>
-          <View style={styles.flex}>
-            <AppText>
-              {p.kind === 'world'
-                ? t('settings.worldPack')
-                : p.kind === 'terrain'
-                  ? p.route
-                    ? t('settings.terrainFor', { route: p.route })
-                    : t('settings.orphanPack')
-                  : p.kind === 'poi'
-                    ? p.route
-                      ? t('settings.poisFor', { route: p.route })
-                      : t('settings.orphanPack')
-                  : p.kind === 'airport'
-                  ? t('settings.airportPlan', { code: p.id.slice('airport:'.length) })
-                  : p.route
-                    ? t('settings.corridorFor', { route: p.route })
-                    : t('settings.orphanPack')}
-            </AppText>
-            <AppText variant="caption" muted>
-              {mb(p.bytes)} · {p.data_tag}
-            </AppText>
-          </View>
-          <TextButton label={t('settings.deletePack')} tone="danger" onPress={() => confirmDelete(p)} />
-        </Card>
-      ))}
+        {autoPrepare ? <SettingsToggleRow label={t('settings.wifiOnly')} value={wifiOnly} onChange={setWifiOnly} /> : null}
+      </SettingsSection>
 
-      <Card style={styles.source}>
-        <AppText variant="headline" accessibilityRole="header">
-          {t('settings.dataSource')}
-        </AppText>
-        <AppText variant="caption" muted>
-          {t('settings.dataSourceHint')}
-        </AppText>
-        <TextInput
-          value={url}
-          onChangeText={setUrl}
-          placeholder={dataBaseUrl()}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          accessibilityLabel={t('settings.dataSource')}
-          style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
+      <SettingsSection
+        title={t('settings.packsDownloaded')}
+        footer={packs && packs.length ? (Platform.OS === 'ios' ? t('settings.packsSwipeHint') : undefined) : t('settings.packsEmpty')}
+      >
+        {packs ? <SettingsValueRow label={t('settings.packsStorage')} value={mb(total)} /> : <SettingsProgressRow />}
+        {packs?.map((p) => (
+          <SettingsDeletableRow
+            key={p.id}
+            title={packTitle(p)}
+            subtitle={p.data_tag}
+            value={mb(p.bytes)}
+            deleteLabel={t('settings.deletePack')}
+            onDelete={() => confirmDelete(p)}
+          />
+        ))}
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.dataSource')} footer={t('settings.dataSourceHint')}>
+        <SettingsTextFieldRow label={t('settings.dataSource')} value={url} onChange={setUrl} placeholder={dataBaseUrl()} keyboard="url" />
+        <SettingsButtonRow
+          label={t('settings.dataSourceCheck')}
+          busyLabel={checking ? t('settings.statusChecking') : null}
+          onPress={() => void checkSource()}
         />
-        <View style={styles.actions}>
-          <TextButton
-            label={t('settings.dataSourceSave')}
-            onPress={() => {
-              setDataBaseUrl(url);
-              resetManifest();
-              setCheck(null);
-            }}
-          />
-          <TextButton
-            label={t('settings.dataSourceReset')}
-            onPress={() => {
-              setUrl('');
-              setDataBaseUrl(null);
-              resetManifest();
-              setCheck(null);
-            }}
-          />
-          <TextButton label={t('settings.dataSourceCheck')} onPress={() => void checkSource()} />
-        </View>
-        {check ? (
-          <AppText variant="callout" style={{ color: check.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">
-            {check.text}
-          </AppText>
-        ) : null}
-      </Card>
-      <Card style={styles.source}>
-        <AppText variant="headline" accessibilityRole="header">
-          {t('settings.overpassEndpoint')}
-        </AppText>
-        <AppText variant="caption" muted>
-          {t('settings.overpassHint')}
-        </AppText>
-        <TextInput
+        {check ? <SettingsMessageRow tone={check.ok ? 'success' : 'warning'} text={check.text} /> : null}
+        <SettingsButtonRow
+          label={t('settings.dataSourceSave')}
+          onPress={() => {
+            setDataBaseUrl(url);
+            resetManifest();
+            setCheck(null);
+          }}
+        />
+        <SettingsButtonRow
+          label={t('settings.restoreDefault')}
+          disabled={!url && !customUrl}
+          onPress={() => {
+            setUrl('');
+            setDataBaseUrl(null);
+            resetManifest();
+            setCheck(null);
+          }}
+        />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.overpassEndpoint')} footer={t('settings.overpassHint')}>
+        <SettingsTextFieldRow
+          label={t('settings.overpassEndpoint')}
           value={overpassInput}
-          onChangeText={(value) => {
+          onChange={(value) => {
             setOverpassInput(value);
             setOverpassMessage(null);
           }}
           placeholder={DEFAULT_OVERPASS_URL}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          accessibilityLabel={t('settings.overpassEndpoint')}
-          style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
+          keyboard="url"
         />
-        <View style={styles.actions}>
-          <TextButton label={t('settings.overpassSave')} onPress={saveOverpassSource} />
-          <TextButton
-            label={t('settings.overpassReset')}
-            onPress={() => {
-              setOverpassInput('');
-              setOverpassUrl(null);
-              setOverpassMessage({ ok: true, text: t('settings.overpassSaved') });
-            }}
-          />
-        </View>
-        {overpassMessage ? (
-          <AppText variant="callout" style={{ color: overpassMessage.ok ? colors.success : colors.warning }} accessibilityLiveRegion="polite">
-            {overpassMessage.text}
-          </AppText>
-        ) : null}
-      </Card>
-    </ScrollView>
+        {overpassMessage ? <SettingsMessageRow tone={overpassMessage.ok ? 'success' : 'warning'} text={overpassMessage.text} /> : null}
+        <SettingsButtonRow label={t('settings.overpassSave')} onPress={saveOverpassSource} />
+        <SettingsButtonRow
+          label={t('settings.restoreDefault')}
+          disabled={!overpassInput && !customOverpassUrl}
+          onPress={() => {
+            setOverpassInput('');
+            setOverpassUrl(null);
+            setOverpassMessage({ ok: true, text: t('settings.overpassSaved') });
+          }}
+        />
+      </SettingsSection>
+    </SettingsList>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { padding: spacing.lg, gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  flex: { flex: 1, gap: 2 },
-  source: { gap: spacing.sm, marginTop: spacing.lg },
-  input: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 15 },
-  actions: { flexDirection: 'row', gap: spacing.lg },
-  textButton: { paddingVertical: spacing.xs, minHeight: 44, justifyContent: 'center' },
-});
-
-function ToggleRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <View style={toggle.row}>
-      <View style={toggle.text}>
-        <AppText>{label}</AppText>
-        {hint ? (
-          <AppText variant="caption" muted>
-            {hint}
-          </AppText>
-        ) : null}
-      </View>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
-    </View>
-  );
-}
-
-const toggle = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  text: { flex: 1, gap: 2 },
-});

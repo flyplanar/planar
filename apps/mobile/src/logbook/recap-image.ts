@@ -1,4 +1,5 @@
 import { FontEdging, ImageFormat, PaintStyle, Skia } from '@shopify/react-native-skia';
+import { t } from '@/i18n';
 
 export interface RecapImageContent {
   year: string;
@@ -81,7 +82,7 @@ export function createRecapPng(content: RecapImageContent): string {
     drawText(label.slice(0, 64), 132, y + 48, 29, '#FFFFFF', true);
     y += 86;
   }
-  drawText('Offline-first flight logbook', 76, 1300, 24, '#8FA4C2');
+  drawText(t('logbook.recapSubtitle'), 76, 1300, 24, '#8FA4C2');
 
   surface.flush();
   const image = surface.makeImageSnapshot();

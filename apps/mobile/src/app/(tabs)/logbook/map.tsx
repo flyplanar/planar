@@ -1,46 +1,59 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { DISTANCE_BUCKETS_M } from '@planar/stats';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { formatKm } from '@/components/format';
+import { LogbookSymbol, logbookIcons } from '@/components/kit/logbook-symbol';
 import { useTabBarClearance } from '@/components/tab-clearance';
-import { AppText, Card } from '@/components/ui';
-import { loadLogbookMap, type LogbookMap } from '@/logbook/map-data';
+import { AppText } from '@/components/ui';
+import { loadJournal } from '@/logbook/journal';
+import { logbookMapOf, type LogbookMap } from '@/logbook/map-data';
 import { useBasemap } from '@/map/use-basemap';
-import { brand } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
+/** Centered message with a symbol, in the spirit of the system's "content unavailable" views. */
+function Unavailable({ title, body }: { title: string; body?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.fill, styles.center, styles.padded, { backgroundColor: colors.background }]}>
+      <LogbookSymbol icon={logbookIcons.map} size={44} color={colors.textMuted} />
+      <AppText variant="title" accessibilityRole="header" style={[styles.centerText, styles.unavailableTitle]}>
+        {title}
+      </AppText>
+      {body ? (
+        <AppText muted style={styles.centerText}>
+          {body}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
 export default function LogbookMapScreen() {
   const clearance = useTabBarClearance();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { colors } = useTheme();
   const { style, error } = useBasemap();
   const [data, setData] = useState<LogbookMap | null>(null);
 
-  // Reloaded on every focus: a track opened from this map can be deleted before coming back.
-  // Cheap after the first load, since simplified paths are cached in memory across visits; the
+  // Reloaded on every focus: a flight or track opened from this map can be deleted before coming
+  // back. Cheap after the first load, since recorded paths are cached in memory across visits; the
   // previous data stays on screen meanwhile.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void loadLogbookMap().then((d) => active && setData(d));
+      void loadJournal()
+        .then((items) => logbookMapOf(items, colors.accent))
+        .then(
+          (d) => active && setData(d),
+          () => active && setData({ tracks: [], airports: [], lines: { type: 'FeatureCollection', features: [] }, dots: { type: 'FeatureCollection', features: [] }, bounds: null }),
+        );
       return () => {
         active = false;
       };
-    }, []),
+    }, [colors.accent]),
   );
-
-  // Distance classes use Planar's own bright accents so they stay distinct on map styles.
-  const bucketColors = [brand.meadow[1], brand.lagoon[0], brand.sunset[0], brand.dusk[0]];
-  const km = (m: number) => formatKm(m, i18n.language);
-  const legend = [
-    t('logbookMap.legendUnder', { max: km(DISTANCE_BUCKETS_M[0]) }),
-    ...DISTANCE_BUCKETS_M.slice(1).map((max, i) => t('logbookMap.legendBetween', { min: km(DISTANCE_BUCKETS_M[i]!), max: km(max) })),
-    t('logbookMap.legendOver', { min: km(DISTANCE_BUCKETS_M.at(-1)!) }),
-  ];
 
   if (!data || (data.tracks.length && !style && !error)) {
     return (
@@ -49,36 +62,14 @@ export default function LogbookMapScreen() {
       </View>
     );
   }
-  if (!data.tracks.length || !data.bounds) {
-    return (
-      <View style={[styles.fill, styles.center, styles.padded, { backgroundColor: colors.background }]}>
-        <Card style={styles.emptyCard}>
-          <RouteMark color={colors.accent} />
-          <AppText variant="headline" accessibilityRole="header" style={styles.centerText}>
-            {t('logbookMap.emptyTitle')}
-          </AppText>
-          <AppText muted style={styles.centerText}>
-            {t('logbookMap.emptyBody')}
-          </AppText>
-        </Card>
-      </View>
-    );
-  }
-  if (!style) {
-    return (
-      <View style={[styles.fill, styles.center, styles.padded, { backgroundColor: colors.background }]}>
-        <Card style={styles.unavailable}>
-          <RouteMark color={colors.textMuted} />
-          <AppText variant="headline" muted style={styles.centerText}>
-            {t('logbookMap.mapUnavailable')}
-          </AppText>
-        </Card>
-      </View>
-    );
-  }
+  if (!data.tracks.length || !data.bounds) return <Unavailable title={t('logbookMap.emptyTitle')} body={t('logbookMap.emptyBodyAll')} />;
+  if (!style) return <Unavailable title={t('logbookMap.mapUnavailable')} />;
 
-  const openTrack = (id: unknown) => {
-    if (typeof id === 'string') router.push({ pathname: '/logbook/track/[id]', params: { id } });
+  const open = (properties: Record<string, unknown> | null | undefined) => {
+    const id = properties?.id;
+    if (typeof id !== 'string') return;
+    if (properties?.kind === 'flight') router.push({ pathname: '/flight/[id]', params: { id } });
+    else router.push({ pathname: '/logbook/track/[id]', params: { id } });
   };
 
   return (
@@ -88,19 +79,19 @@ export default function LogbookMapScreen() {
           <Camera
             initialViewState={{
               bounds: data.bounds,
-              // Keep the lines clear of the legend card and the floating tab bar.
-              padding: { top: 40, right: 40, bottom: clearance.paddingBottom + 120, left: 40 },
+              // Keep the lines clear of the caption and the floating tab bar.
+              padding: { top: 40, right: 40, bottom: clearance.paddingBottom + 90, left: 40 },
             }}
           />
-          <GeoJSONSource id="flights" data={data.lines} onPress={(e) => openTrack(e.nativeEvent.features[0]?.properties?.id)}>
+          <GeoJSONSource id="flights" data={data.lines} onPress={(e) => open(e.nativeEvent.features[0]?.properties)}>
             <Layer
               id="flights-line"
               type="line"
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
               paint={{
-                'line-color': ['match', ['get', 'bucket'], 0, bucketColors[0]!, 1, bucketColors[1]!, 2, bucketColors[2]!, bucketColors[3]!],
+                'line-color': ['get', 'color'],
                 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 6, 3],
-                'line-opacity': 0.85,
+                'line-opacity': 0.9,
               }}
             />
           </GeoJSONSource>
@@ -121,41 +112,13 @@ export default function LogbookMapScreen() {
           </GeoJSONSource>
         </Map>
       </View>
-      <Card style={[styles.legend, { bottom: clearance.paddingBottom }]}>
-        <View style={styles.brandRule} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {bucketColors.map((color) => <View key={color} style={[styles.brandSegment, { backgroundColor: color }]} />)}
-        </View>
+      <View style={[styles.caption, { bottom: clearance.paddingBottom, backgroundColor: colors.surface }]}>
         <AppText variant="headline" accessibilityRole="header">
-          {t('logbookMap.legendTitle', { count: data.tracks.length })}
+          {`${t('logbook.flights', { count: data.tracks.length })} · ${t('logbook.airportsCount', { count: data.airports.length })}`}
         </AppText>
-        <View style={styles.legendRow}>
-          {legend.map((label, i) => (
-            <View key={label} style={styles.legendItem} accessible accessibilityRole="text" accessibilityLabel={label}>
-              <View style={[styles.swatch, { backgroundColor: bucketColors[i] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-              <AppText variant="caption">{label}</AppText>
-            </View>
-          ))}
-        </View>
         <AppText variant="caption" muted>
-          {t('logbookMap.tapHint')}
+          {t('logbookMap.tapHintAll')}
         </AppText>
-      </Card>
-    </View>
-  );
-}
-
-/** Small route motif that reinforces what this screen will contain without adding icon assets. */
-function RouteMark({ color }: { color: string }) {
-  return (
-    <View style={styles.routeMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[styles.routeEndpoint, { borderColor: color }]}>
-        <View style={[styles.routeEndpointCore, { backgroundColor: color }]} />
-      </View>
-      <View style={[styles.routeDash, { borderColor: color }]} />
-      <View style={[styles.routePlane, { backgroundColor: color }]} />
-      <View style={[styles.routeDash, { borderColor: color }]} />
-      <View style={[styles.routeEndpoint, { borderColor: color }]}>
-        <View style={[styles.routeEndpointCore, { backgroundColor: color }]} />
       </View>
     </View>
   );
@@ -164,31 +127,17 @@ function RouteMark({ color }: { color: string }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  padded: { padding: spacing.lg },
-  emptyCard: {
-    width: '100%',
-    maxWidth: 480,
-    alignItems: 'center',
-    gap: spacing.lg,
+  padded: { padding: spacing.xl, gap: spacing.sm },
+  centerText: { textAlign: 'center', maxWidth: 420 },
+  unavailableTitle: { fontWeight: '700', marginTop: spacing.sm },
+  caption: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
+    gap: 2,
+    borderRadius: radius.md,
+    borderCurve: 'continuous',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
-  unavailable: { width: '100%', maxWidth: 420, alignItems: 'center', gap: spacing.lg },
-  centerText: { textAlign: 'center' },
-  routeMark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 36, minWidth: 120 },
-  routeEndpoint: {
-    width: 18,
-    height: 18,
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  routeEndpointCore: { width: 6, height: 6, borderRadius: radius.pill },
-  routeDash: { width: 26, borderTopWidth: 2, borderStyle: 'dashed' },
-  routePlane: { width: 9, height: 9, borderRadius: 2, transform: [{ rotate: '45deg' }] },
-  legend: { position: 'absolute', left: spacing.lg, right: spacing.lg, gap: spacing.xs },
-  legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  brandRule: { flexDirection: 'row', alignSelf: 'flex-start', gap: 3, marginBottom: spacing.xs },
-  brandSegment: { width: 14, height: 4, borderRadius: radius.sm },
-  swatch: { width: 10, height: 10, borderRadius: radius.pill },
 });
