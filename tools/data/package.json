@@ -6,19 +6,24 @@
   "description": "Scripts that build and publish the offline data (airports, places, countries, world map, fonts, map packs).",
   "scripts": {
     "airports": "node build-airports.ts",
+    "airlines": "node build-airlines.ts",
     "pois": "node build-pois.ts",
     "world-map": "node build-world-map.ts",
     "countries": "node build-countries.ts",
-    "build": "npm run airports && npm run world-map && npm run pois",
+    "build": "npm run airports && npm run airlines && npm run world-map && npm run pois",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test csv.test.ts data.test.ts poi-data.test.ts db-migrations.test.ts",
+    "test": "node --test csv.test.ts data.test.ts airline-data.test.ts poi-data.test.ts db-migrations.test.ts",
     "fetch-app-data": "node fetch-app-data.ts"
   },
   "dependencies": {
+    "@planar/flight-engine": "*",
     "@planar/shared": "*",
     "@planar/tiles": "*",
-    "@planar/flight-engine": "*",
     "fflate": "^0.8.4",
     "shpjs": "^6.2.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "soaring-symbols": "0.6.6"
   }
 }

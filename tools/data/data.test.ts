@@ -94,7 +94,8 @@ test('data manifest: versioned, and URLs follow <base>/<tag>/<name> on any host'
 
 test('appFileInputs lists the bundled data with unique asset names', () => {
   const inputs = appFileInputs('/m');
-  assert.equal(inputs.length, 2 + 3 * 6);
+  assert.equal(inputs.length, 3 + 3 * 6);
+  assert.ok(inputs.some((input) => input.target === 'assets/data/airlines.db'));
   assert.equal(new Set(inputs.map(assetName)).size, inputs.length);
   assert.ok(inputs.every((i) => i.role === 'app' && i.file === `/m/${i.target}`));
 });

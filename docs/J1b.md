@@ -2,17 +2,19 @@
 
 ## Ce que publie la CI
 
-Le workflow `.github/workflows/data.yml` tourne le 3 de chaque mois, ou à la main via *Actions → Data release → Run workflow*. Il part du dernier build quotidien Protomaps et d'OurAirports, et publie la release `data-AAAAMMJJ` :
+Le workflow `.github/workflows/data.yml` tourne le 3 de chaque mois, ou à la main via *Actions → Data release → Run workflow*. Il part du dernier build quotidien Protomaps, d'OurAirports, de Soaring Symbols v0.6.6 (MIT) et des compagnies actives de Wikidata (CC0), puis publie la release `data-AAAAMMJJ` :
 
 | Fichier | Rôle | Taille | Usage |
 |---|---|---|---|
-| `app-assets-…` (airports.db, world.pmtiles z0–5, polices) | `app` | ~19 Mo | embarqués dans l'app au build EAS |
+| `app-assets-…` (airports.db, airlines.db, world.pmtiles z0–5, polices) | `app` | ~19,4 Mo, dont ~0,84 Mo pour `airlines.db` | embarqués dans l'app au build EAS |
 | `world-z6.pmtiles` | `pack` | ~45 Mo (≤ 64 Mio, D10) | téléchargé en entier par l'app au 1er lancement (J1c) |
 | `world-z9.pmtiles` | `source` | ~1,6 Go | lu par requêtes Range uniquement, pour extraire le corridor d'un vol (J1c) |
 | `world-z10-west/east.pmtiles` | `source` | ~1,1 Go chacun | idem ; z10 est coupé en deux pour rester sous la limite GitHub de 2 Gio par fichier |
 | `manifest.json` | — | quelques Ko | taille, SHA-256, zooms et emprise de chaque fichier |
 
 `data-latest/manifest.json` pointe toujours vers la release la plus récente.
+
+`airlines.db` garde les codes OACI/IATA, noms, couleurs et attributions éventuelles du catalogue Soaring Symbols. Le build convertit ses icônes SVG carrées en PNG 96 × 96 à fond transparent, puis complète les codes et noms manquants avec les compagnies Wikidata sans date de dissolution (P576). Les logos restent intégrés à l'app et leur affichage ne fait aucune requête réseau.
 
 Le script `tools/data/manifest.ts` **refuse de publier** si un `pack` dépasse 64 Mio ou si un fichier dépasse 2 Gio.
 

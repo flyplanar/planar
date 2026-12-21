@@ -28,7 +28,7 @@ import { FONT_RANGES, FONT_STACKS } from './fonts.ts';
 export const RELEASE_ASSET_LIMIT_BYTES = 2 * 1024 * 1024 * 1024 - 1;
 
 export const ATTRIBUTION =
-  'Map data © OpenStreetMap contributors (ODbL), basemap by Protomaps; airports from OurAirports (public domain); offline POIs from Natural Earth (public domain) and GeoNames (CC BY 4.0, https://www.geonames.org/); fonts Noto Sans (SIL OFL 1.1).';
+  'Map data © OpenStreetMap contributors (ODbL), basemap by Protomaps; airports from OurAirports (public domain); airlines from Soaring Symbols v0.6.6 (MIT, https://github.com/soaring-symbols/soaring-symbols) and Wikidata (CC0, https://www.wikidata.org/); offline POIs from Natural Earth (public domain) and GeoNames (CC BY 4.0, https://www.geonames.org/); fonts Noto Sans (SIL OFL 1.1).';
 
 export interface FileInput {
   role: DataFileRole;
@@ -46,10 +46,11 @@ export function parseFileArg(arg: string): FileInput {
 
 const MOBILE_DIR = resolve(import.meta.dirname, '../../apps/mobile');
 
-/** Files bundled into the app, as produced by build-airports.ts and build-world-map.ts. */
+/** Files bundled into the app, as produced by the offline database and world-map builders. */
 export function appFileInputs(mobileDir = MOBILE_DIR): FileInput[] {
   const targets = [
     'assets/data/airports.db',
+    'assets/data/airlines.db',
     'assets/map/world.pmtiles',
     ...FONT_STACKS.flatMap((s) => FONT_RANGES.map((r) => `assets/map/fonts/${s.id}/${r}.pbf`)),
   ];
