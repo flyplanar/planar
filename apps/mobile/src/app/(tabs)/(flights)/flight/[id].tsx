@@ -144,7 +144,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
         <SheetRow key="too-large" icon={warning} label={t('flights.terrainTooLarge', { size: mb(estimate.terrainBytes), max: mb(PACK_LIMIT_BYTES) })} />
       ) : null}
       {!estimate && !estimateError && status ? <SheetRow key="estimating" label={t('flights.estimating')} busy /> : null}
-      {failure ? <SheetRow key="error" icon={warning} label={t('flights.unavailable', { message: failure })} /> : null}
+      {failure ? <SheetRow key="error" icon={warning} label={t('flights.unavailable')} /> : null}
       {status ? (
         <SheetRow
           key="prepare"

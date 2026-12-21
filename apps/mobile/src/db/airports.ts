@@ -76,16 +76,19 @@ export async function searchAirports(input: string, limit = 20): Promise<Airport
   const code = input.trim().toUpperCase();
   const fts = toFtsQuery(input);
   if (!fts) return [];
-  // Exact IATA/ICAO codes first, then full-text matches ranked by size and relevance.
+  // Exact IATA/ICAO codes first, then airports whose city or name starts with the text typed
+  // ("Lond" → London before East London), then the other full-text matches by size.
+  const prefix = `${input.trim().replace(/[%_\\]/g, '')}%`;
   return db.getAllAsync<AirportRow>(
     `SELECT ${AIRPORT_COLUMNS}
        FROM airports a
       WHERE a.iata = ?1 OR a.icao = ?1 OR a.id IN (SELECT rowid FROM airports_fts WHERE airports_fts MATCH ?2)
       ORDER BY (a.iata = ?1 OR a.icao = ?1) DESC,
+               (a.city LIKE ?4 OR a.name LIKE ?4) DESC,
                CASE a.type WHEN 'large_airport' THEN 0 WHEN 'medium_airport' THEN 1 ELSE 2 END,
                a.scheduled DESC, a.name
       LIMIT ?3`,
-    [code, fts, limit],
+    [code, fts, limit, prefix],
   );
 }
 
