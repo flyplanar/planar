@@ -58,6 +58,8 @@ export const en = {
     terrainPack: 'Terrain relief (z8)',
     poiPack: 'Places along route',
     terrainTooLarge: 'Terrain estimate {{size}} exceeds the {{max}} pack limit.',
+    poiMissing: 'Download places along the route',
+    poiMissingHint: 'They are missing for this route. The map works without them.',
     airportWarning: 'Airport plan unavailable for now ({{list}}). The map works without it.',
     retry: 'Retry',
     unavailable: 'Offline maps are not reachable right now. Check the connection or the data source in Settings.',

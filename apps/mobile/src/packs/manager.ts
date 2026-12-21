@@ -64,7 +64,7 @@ export interface PackStatus {
   corridor: PackRow | null;
   terrain: PackRow | null;
   pois: PackRow | null;
-  /** "Prêt pour le vol": world, route, terrain and POI packs are on the device (airport plans are a bonus). */
+  /** "Prêt pour le vol": world, route and terrain packs are on the device (places and airport plans are a bonus). */
   ready: boolean;
   /** Airport plans that could not be fetched during the last preparation. */
   warnings?: string[];
@@ -81,7 +81,7 @@ export async function flightPackStatus(flightId: string): Promise<PackStatus> {
   const c = isPresent(corridor) ? corridor : null;
   const t = terrainPackIsPresent(flightId, terrain) ? terrain : null;
   const p = poiPackIsPresent(flightId, pois) ? pois : null;
-  return { world: w, corridor: c, terrain: t, pois: p, ready: !!w && !!c && !!t && !!p };
+  return { world: w, corridor: c, terrain: t, pois: p, ready: !!w && !!c && !!t };
 }
 
 /** Size estimate of everything still to download for this flight (no terrain tile is fetched). */
@@ -210,7 +210,12 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
   }
   if (!(await getFlight(flight.id))) throw new FlightDeletedError();
 
-  await ensurePoiPack(flight.id, path, manifest, (done, total) => onProgress('pois', done, total));
+  // Places only add names along the route: without them the flight is still ready (`pois` stays null).
+  try {
+    await ensurePoiPack(flight.id, path, manifest, (done, total) => onProgress('pois', done, total));
+  } catch (e) {
+    console.warn('places pack failed', e);
+  }
   if (!(await getFlight(flight.id))) throw new FlightDeletedError();
 
   // Airport plans come from OpenStreetMap directly: optional, a failure is only a warning.
