@@ -40,6 +40,9 @@ interface SettingsState {
   /** Keep the raw GNSS and barometer readings of real flights on the phone (engine tuning, J1e). */
   recordRaw: boolean;
   setRecordRaw: (on: boolean) => void;
+  /** Show bundled airline logos beside flight numbers. */
+  showAirlineLogos: boolean;
+  setShowAirlineLogos: (on: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -72,6 +75,8 @@ export const useSettings = create<SettingsState>()(
       setAdaptiveSampling: (adaptiveSampling) => set({ adaptiveSampling }),
       recordRaw: false,
       setRecordRaw: (recordRaw) => set({ recordRaw }),
+      showAirlineLogos: true,
+      setShowAirlineLogos: (showAirlineLogos) => set({ showAirlineLogos }),
     }),
     {
       name: 'planar.settings',
@@ -83,7 +88,7 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -97,6 +102,7 @@ export const useSettings = create<SettingsState>()(
         inflightView,
         adaptiveSampling,
         recordRaw,
+        showAirlineLogos,
       }),
     },
   ),

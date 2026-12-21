@@ -9,6 +9,7 @@ import { localDateString, STATUS_PROVIDER_INFO, type FlightStatusReport } from '
 import { Platform } from 'react-native';
 import { formatFlightDate } from '@/components/format';
 import { listFlights, type FlightRow } from '@/db/flights';
+import { displayFlightNumber } from '@/db/airlines';
 import { getFlightStatus, STATUS_MAX_AGE_MS } from '@/db/flight-status';
 import i18n, { t } from '@/i18n';
 import { useSettings } from '@/settings/store';
@@ -56,7 +57,7 @@ function shortDate(date: string): string {
   return new Intl.DateTimeFormat(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y, m - 1, d));
 }
 
-function propsAt(at: number, candidates: Candidate[], options: SnapshotOptions = TIMELINE): NextFlightProps {
+async function propsAt(at: number, candidates: Candidate[], options: SnapshotOptions = TIMELINE): Promise<NextFlightProps> {
   const today = localDateString(new Date(at));
   const next = candidates.find((c) => {
     if (c.report && DONE_STATUSES.has(c.report.status)) return false;
@@ -67,6 +68,7 @@ function propsAt(at: number, candidates: Candidate[], options: SnapshotOptions =
   const empty = { emptyTitle: t('widgets.emptyTitle'), emptyHint: t('widgets.emptyHint') };
   if (!next) return { id: '', number: '', from: '', to: '', fromCity: '', toCity: '', when: '', time: '', departsAt: 0, gate: '', status: '', source: '', ...empty };
   const { flight: f } = next;
+  const flightNumber = await displayFlightNumber({ carrier: f.carrier, number: f.number });
   // Provider content is shown at most STATUS_MAX_AGE_MS after it was fetched (AeroDataBox terms),
   // including on a snapshot that may stay on screen for providerMarginMs without a refresh.
   const { providerMarginMs } = options;
@@ -84,7 +86,7 @@ function propsAt(at: number, candidates: Candidate[], options: SnapshotOptions =
           : formatFlightDate(f.departure_date, i18n.language);
   return {
     id: f.id,
-    number: f.carrier && f.number ? `${f.carrier} ${f.number}` : '',
+    number: flightNumber ?? '',
     from: f.dep_code,
     to: f.arr_code,
     fromCity: f.dep_name,
@@ -121,7 +123,7 @@ export async function syncNextFlightWidget(): Promise<void> {
     if (Platform.OS === 'android') {
       // Without the background refresh nothing would remove provider data once it expires.
       const { widgetBackgroundUpdates } = useSettings.getState();
-      const props = propsAt(now, candidates, { absoluteDate: true, providerMarginMs: widgetBackgroundUpdates ? ANDROID_REFRESH_MARGIN_MS : null });
+      const props = await propsAt(now, candidates, { absoluteDate: true, providerMarginMs: widgetBackgroundUpdates ? ANDROID_REFRESH_MARGIN_MS : null });
       const { default: NextFlight } = await import('./next-flight');
       NextFlight.updateSnapshot(props);
       return;
@@ -135,7 +137,9 @@ export async function syncNextFlightWidget(): Promise<void> {
       if (c.departsAt && c.departsAt + AFTER_DEPARTURE_MS > now) points.add(c.departsAt + AFTER_DEPARTURE_MS);
       if (c.report && c.report.fetchedAt + STATUS_MAX_AGE_MS > now) points.add(c.report.fetchedAt + STATUS_MAX_AGE_MS);
     }
-    const entries = [...points].sort((a, b) => a - b).map((at) => ({ date: new Date(at), props: propsAt(at, candidates) }));
+    const entries = await Promise.all(
+      [...points].sort((a, b) => a - b).map(async (at) => ({ date: new Date(at), props: await propsAt(at, candidates) })),
+    );
     const { default: NextFlight } = await import('./next-flight');
     NextFlight.updateTimeline(entries);
   } catch (e) {

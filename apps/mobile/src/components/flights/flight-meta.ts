@@ -1,13 +1,14 @@
 import { arrivalInstant, departureInstantOf, type FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
 import type { FlightRow } from '@/db/flights';
+import { displayFlightNumber } from '@/db/airlines';
 import type { statusColor } from '@/theme/brand';
 import { LATE_AFTER_MIN } from '@/components/flight/look';
 
 export type StatusTone = keyof (typeof statusColor)['light'];
 
-/** "AF 1234", or null for a flight saved without a number. */
-export const flightNumber = (f: FlightRow) => (f.carrier && f.number ? `${f.carrier} ${f.number}` : null);
+/** "AF 1234" (converting a known ICAO carrier to IATA), or null without a number. */
+export const flightNumber = (f: FlightRow) => displayFlightNumber(f);
 
 /** Calendar days from today to a "YYYY-MM-DD" date (0 = today, negative = past). */
 export function daysUntil(date: string, now: Date): number {

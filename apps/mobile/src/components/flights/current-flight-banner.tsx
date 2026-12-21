@@ -15,6 +15,7 @@ import { useTracking } from '@/tracking/store';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { Glyph } from './glyph';
+import { useDisplayFlightNumber } from './use-display-flight-number';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const PACKS = { world: null, corridor: null } as const;
@@ -116,7 +117,7 @@ export function CurrentFlightBanner({ flight, mode }: { flight: FlightRow; mode:
     ? Math.max(0, (aircraft.positionAgeSeconds ?? 0) + (now - aircraft.fetchedAt) / 1000)
     : null;
   const mapAircraft = aircraft && adsbAgeSeconds !== null && adsbAgeSeconds <= ADSB_CORRELATION_MAX_AGE_SECONDS ? aircraft : null;
-  const flightNumber = flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : null;
+  const flightNumber = useDisplayFlightNumber(flight);
   const route = `${flight.dep_code} → ${flight.arr_code}`;
   const ageLabels = {
     unknown: t('incoming.unknownAge'),

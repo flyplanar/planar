@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { countdownLabel, flightNumber } from '@/components/flights/flight-meta';
+import { countdownLabel } from '@/components/flights/flight-meta';
 import { formatKm } from '@/components/format';
 import { InflightGlyph } from '@/components/inflight/glyph';
 import { MapButton } from '@/components/inflight/map-chrome';
@@ -42,6 +42,7 @@ import { flightPackStatus, packTileUrl, routeOf } from '@/packs/manager';
 import { usePrepareState } from '@/packs/store';
 import { trackPointAgl } from '@/packs/terrain';
 import { useSettings } from '@/settings/store';
+import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { acquireBarometer } from '@/tracking/barometer';
@@ -333,6 +334,7 @@ export default function InFlightScreen() {
   if (error) notices.push({ key: 'error', tone: 'danger', text: error });
 
   const statusTone: PanelStatusTone = simulating ? 'simulation' : estimate ? 'estimated' : last ? 'live' : 'waiting';
+  const displayNumber = useDisplayFlightNumber(flight);
   const statusLabel = simulating
     ? t('inflight.simulation')
     : estimate
@@ -347,7 +349,7 @@ export default function InFlightScreen() {
       : [];
     return flight ? (
       <InflightStandby
-        title={t('inflight.standby.nextTitle', { flight: flightNumber(flight) ?? `${flight.dep_code} → ${flight.arr_code}` })}
+        title={t('inflight.standby.nextTitle', { flight: displayNumber ?? `${flight.dep_code} → ${flight.arr_code}` })}
         description={[
           `${flight.dep_code} → ${flight.arr_code} · ${countdownLabel(flight, report, new Date(now), t)}`,
           packs.corridor ? t('inflight.standby.mapsReady') : t('inflight.standby.mapsMissing'),

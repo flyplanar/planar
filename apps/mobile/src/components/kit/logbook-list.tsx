@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
 import { AppText } from '@/components/ui';
+import { AirlineLogo } from '@/components/flights/airline-logo';
 import type { JournalItem } from '@/logbook/journal';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
@@ -277,7 +278,7 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
   const date = shortDate(item.date, i18n.language);
   const km = formatKm(item.distanceM, i18n.language);
   const title = known ? `${item.from} → ${item.to}` : t('logbook.unknownRoute');
-  const detail = [date, item.flightNumber].filter(Boolean).join(' · ');
+  const carrierCode = item.carrierCode;
   const trackButton = item.kind === 'flight' && item.trackId !== null;
   const open = () => openJournalItem(item);
   const openTrack = () => {
@@ -315,8 +316,14 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
               </AppText>
               <View style={styles.detailRow}>
                 <AppText variant="caption" muted numberOfLines={1} style={styles.shrink}>
-                  {detail}
+                  {date}
                 </AppText>
+                {item.flightNumber ? (
+                  <View style={styles.flightNumber}>
+                    <AirlineLogo code={carrierCode} size={18} />
+                    <AppText variant="caption" muted numberOfLines={1} style={styles.shrink}>{item.flightNumber}</AppText>
+                  </View>
+                ) : null}
                 {item.simulated ? (
                   <View style={[styles.capsule, { borderColor: colors.border }]}>
                     <AppText variant="caption" muted>
@@ -373,6 +380,7 @@ const styles = StyleSheet.create({
   value: { maxWidth: '50%', textAlign: 'right' },
   dot: { width: 10, height: 10, borderRadius: 5 },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
+  flightNumber: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   capsule: {
     flexDirection: 'row',
     alignItems: 'center',

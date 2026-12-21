@@ -8,8 +8,10 @@ import type { FlightRow } from '@/db/flights';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { flightNumber, flightState, withAlpha } from './flight-meta';
+import { AirlineLogo } from './airline-logo';
+import { flightState, withAlpha } from './flight-meta';
 import { Glyph } from './glyph';
+import { useDisplayFlightNumber } from './use-display-flight-number';
 
 const tabular = { fontVariant: ['tabular-nums' as const] };
 
@@ -31,7 +33,7 @@ export function FlightCard({
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
   const accent = routeColor(flight.dep_code, flight.arr_code);
-  const number = flightNumber(flight);
+  const number = useDisplayFlightNumber(flight);
   const { status, countdown } = flightState(flight, report, now, t);
   const tone = status ? statusColor[scheme][status.tone] : null;
   const cancelled = status?.tone === 'cancelled';
@@ -64,7 +66,7 @@ export function FlightCard({
         {({ pressed }) => (
           <View style={[styles.card, { backgroundColor: pressed ? colors.surfaceMuted : colors.surface, borderColor: colors.border }]}>
             <View style={styles.header}>
-              <Glyph ios="airplane" fallback="✈" size={15} color={accent} />
+              <AirlineLogo code={number ? flight.carrier : null} />
               <AppText variant="headline" numberOfLines={1} style={styles.flex}>
                 {number ?? t('flights.noNumber')}
               </AppText>
