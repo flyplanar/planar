@@ -52,6 +52,14 @@ export const logbookIcons = {
   trash: { ios: 'trash', android: 'delete' },
   flight: { ios: 'airplane.circle', android: 'flight' },
   lock: { ios: 'lock.fill', android: 'lock' },
+  co2: { ios: 'leaf', android: 'eco' },
+  radiativeForcing: { ios: 'cloud', android: 'cloud' },
+  daylight: { ios: 'sun.max', android: 'light_mode' },
+  twilight: { ios: 'sun.horizon', android: 'wb_twilight' },
+  night: { ios: 'moon', android: 'dark_mode' },
+  sunrise: { ios: 'sunrise', android: 'wb_twilight' },
+  sunset: { ios: 'sunset', android: 'wb_twilight' },
+  source: { ios: 'arrow.up.right.square', android: 'open_in_new' },
 } as const satisfies Record<string, LogbookIcon>;
 
 /** One symbol per badge, replacing the emoji of the old badge cards. */
