@@ -8,3 +8,5 @@ export * from './countries.ts';
 export * from './timezone.ts';
 export * from './country-data.ts';
 export * from './globe-hit.ts';
+export * from './emissions.ts';
+export * from './solar.ts';
