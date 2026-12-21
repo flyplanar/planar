@@ -43,8 +43,9 @@ interface SettingsState {
 export const useSettings = create<SettingsState>()(
   persist(
     (set) => ({
-      speedUnit: 'kmh',
-      altitudeUnit: 'm',
+      // Aviation units by default: knots, feet (and feet per minute for vertical speed).
+      speedUnit: 'kt',
+      altitudeUnit: 'ft',
       setSpeedUnit: (speedUnit) => set({ speedUnit }),
       setAltitudeUnit: (altitudeUnit) => set({ altitudeUnit }),
       dataBaseUrl: null,
