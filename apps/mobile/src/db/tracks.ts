@@ -154,14 +154,19 @@ export interface LoggedTrack {
   summary: string | null;
   simulated: number;
   dep_code: string | null;
+  dep_lat: number | null;
+  dep_lon: number | null;
   arr_code: string | null;
+  arr_lat: number | null;
+  arr_lon: number | null;
 }
 
 /** Ended tracks, most recent first, with their flight's route when known. */
 export async function listEndedTracks(): Promise<LoggedTrack[]> {
   const db = await getAppDb();
   return db.getAllAsync<LoggedTrack>(
-    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code
+    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated,
+            f.dep_code, f.dep_lat, f.dep_lon, f.arr_code, f.arr_lat, f.arr_lon
        FROM tracks t LEFT JOIN flights f ON f.id = t.flight_id
       WHERE t.ended_at IS NOT NULL
       ORDER BY t.started_at DESC`,
@@ -171,7 +176,8 @@ export async function listEndedTracks(): Promise<LoggedTrack[]> {
 export async function getLoggedTrack(id: string): Promise<LoggedTrack | null> {
   const db = await getAppDb();
   return db.getFirstAsync<LoggedTrack>(
-    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated, f.dep_code, f.arr_code
+    `SELECT t.id, t.flight_id, t.started_at, t.ended_at, t.summary, t.simulated,
+            f.dep_code, f.dep_lat, f.dep_lon, f.arr_code, f.arr_lat, f.arr_lon
        FROM tracks t LEFT JOIN flights f ON f.id = t.flight_id WHERE t.id = ?`,
     [id],
   );

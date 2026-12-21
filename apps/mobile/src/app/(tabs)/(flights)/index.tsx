@@ -1,6 +1,8 @@
 import { distanceM, localDateString, type FlightStatusReport } from '@planar/shared';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,12 +18,11 @@ import { AppText } from '@/components/ui';
 import { getAirportByCode } from '@/db/airports';
 import { getFlightStatus } from '@/db/flight-status';
 import { listFlights, type FlightRow } from '@/db/flights';
-import { brand, gradient } from '@/theme/brand';
+import { brand } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
-const SHEET_RADIUS = 30;
-const ADD_INK = '#2A0B12';
+const SHEET_RADIUS = 28;
 
 interface ScreenData {
   upcoming: FlightRow[];
@@ -81,6 +82,7 @@ function SectionTitle({ title, count, tint }: { title: string; count: number; ti
 
 function AddPill({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -89,13 +91,13 @@ function AddPill({ onPress }: { onPress: () => void }) {
       style={({ pressed }) => [
         styles.addPill,
         {
-          backgroundImage: gradient('sunset', 120),
+          backgroundColor: colors.accent,
           opacity: pressed ? 0.85 : 1,
         },
       ]}
     >
-      <Glyph ios="plus" fallback="+" size={15} color={ADD_INK} />
-      <AppText variant="headline" numberOfLines={1} style={{ color: ADD_INK }}>
+      <Glyph ios="plus" fallback="+" size={15} color={colors.accentText} />
+      <AppText variant="headline" numberOfLines={1} style={{ color: colors.accentText }}>
         {t('flights.add')}
       </AppText>
     </Pressable>
@@ -110,6 +112,7 @@ export default function FlightsScreen() {
   const { colors } = useTheme();
   const [data, setData] = useState<ScreenData | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -126,7 +129,32 @@ export default function FlightsScreen() {
   );
 
   const add = () => router.push('/add');
-  const heroHeight = insets.top + Math.round(Math.min(360, Math.max(240, height * 0.36)));
+  const heroHeight = insets.top + Math.round(Math.min(320, Math.max(210, height * 0.3)));
+  const expandedTop = heroHeight;
+  const collapsedTop = Math.min(height - 180, Math.max(expandedTop + 120, height * 0.68));
+  const sheetTop = useSharedValue(expandedTop);
+  const dragStartTop = useSharedValue(expandedTop);
+  const sheetStyle = useAnimatedStyle(() => ({ top: sheetTop.get() }));
+  const sheetPan = usePanGesture({
+    minDistance: 4,
+    onBegin: () => {
+      dragStartTop.set(sheetTop.get());
+    },
+    onUpdate: (event) => {
+      sheetTop.set(Math.max(expandedTop, Math.min(collapsedTop, dragStartTop.get() + event.translationY)));
+    },
+    onDeactivate: () => {
+      const collapsed = sheetTop.get() > (expandedTop + collapsedTop) / 2;
+      sheetTop.set(withSpring(collapsed ? collapsedTop : expandedTop, { damping: 24, stiffness: 220 }));
+      runOnJS(setSheetCollapsed)(collapsed);
+    },
+  });
+
+  useEffect(() => {
+    sheetTop.set(withSpring(sheetCollapsed ? collapsedTop : expandedTop, { damping: 24, stiffness: 220 }));
+  }, [collapsedTop, expandedTop, sheetCollapsed, sheetTop]);
+
+  const toggleSheet = () => setSheetCollapsed((collapsed) => !collapsed);
   const upcoming = data?.upcoming ?? [];
   const past = data?.past ?? [];
   const empty = data !== null && !upcoming.length && !past.length;
@@ -140,39 +168,42 @@ export default function FlightsScreen() {
         : t('flights.firstTakeoff');
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.background }]}>
+    <GestureHandlerRootView style={[styles.fill, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
       <FlightsMap
         flights={upcoming.length ? upcoming : past}
         muted={!upcoming.length}
-        bottomInset={SHEET_RADIUS + spacing.lg}
-        style={[styles.map, { height: heroHeight + SHEET_RADIUS + spacing.lg }]}
+        bottomInset={height - expandedTop}
+        style={StyleSheet.absoluteFill}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        scrollIndicatorInsets={{
-          top: heroHeight,
-          bottom: clearance.paddingBottom,
-        }}
+      <Animated.View
+        style={[
+          styles.sheet,
+          sheetStyle,
+          {
+            backgroundColor: colors.background,
+            boxShadow: `0 -8px 24px ${withAlpha(brand.night[0], 0.18)}`,
+          },
+        ]}
       >
-        <View style={{ height: heroHeight }} pointerEvents="none" />
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: colors.background,
-              minHeight: height - insets.top,
-              paddingBottom: clearance.paddingBottom + spacing.lg,
-              boxShadow: `0 -8px 24px ${withAlpha(brand.night[0], 0.18)}`,
-            },
-          ]}
-        >
-          <View style={styles.accentBar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {[brand.sunset[0], brand.sunset[1], brand.lagoon[0], brand.meadow[1]].map((c) => (
-              <View key={c} style={[styles.accentSegment, { backgroundColor: c }]} />
-            ))}
-          </View>
+        <GestureDetector gesture={sheetPan}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('flights.myFlights')}
+            accessibilityHint={t('flights.upcoming')}
+            onPress={toggleSheet}
+            style={styles.sheetHandleWrap}
+          >
+            <View style={[styles.sheetHandle, { backgroundColor: colors.textMuted }]} />
+          </Pressable>
+        </GestureDetector>
 
+        <ScrollView
+          style={styles.sheetScroll}
+          contentInsetAdjustmentBehavior="never"
+          scrollIndicatorInsets={{ bottom: clearance.paddingBottom }}
+          contentContainerStyle={[styles.sheetContent, { paddingBottom: clearance.paddingBottom + spacing.lg }]}
+        >
           <View style={styles.header}>
             <View style={styles.headerText}>
               <AppText variant="display" accessibilityRole="header" style={styles.heavy}>
@@ -209,8 +240,8 @@ export default function FlightsScreen() {
               <PastFlights flights={past} />
             </View>
           ) : null}
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </Animated.View>
       <View
         pointerEvents="none"
         style={[
@@ -221,7 +252,7 @@ export default function FlightsScreen() {
           },
         ]}
       />
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -230,17 +261,20 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   heavy: { fontWeight: '800' },
   tabular: { fontVariant: ['tabular-nums'] },
-  map: { position: 'absolute', top: 0, left: 0, right: 0 },
   statusFade: { position: 'absolute', top: 0, left: 0, right: 0 },
   sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderTopLeftRadius: SHEET_RADIUS,
     borderTopRightRadius: SHEET_RADIUS,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    gap: spacing.xl,
+    overflow: 'hidden',
   },
-  accentBar: { flexDirection: 'row', alignSelf: 'center', gap: 4 },
-  accentSegment: { width: 14, height: 5, borderRadius: 3 },
+  sheetScroll: { flex: 1 },
+  sheetContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.xl },
+  sheetHandleWrap: { height: spacing.lg + spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  sheetHandle: { width: 34, height: 4, borderRadius: radius.pill, opacity: 0.55 },
   header: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -253,7 +287,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     paddingHorizontal: spacing.lg,
     minHeight: 44,
   },

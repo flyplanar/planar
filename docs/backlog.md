@@ -45,17 +45,14 @@ Le serveur `apps/backend` existe : `GET /v1/flights/{number}/{date}`, `POST /v1/
 
 ## 3. Relief et AGL dans l'interface
 
-Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`.
+Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`. L’AGL compact en vue Carte et le radioaltimètre PFD sous 2 500 ft sont livrés.
 
-- PFD : afficher la hauteur au-dessus du sol façon radioaltimètre (« RA 2 350 ») sous l'horizon quand l'AGL est sous 2 500 ft, et la mettre en évidence près du sol.
-- Mode Carte : ajouter l'AGL dans le bandeau compact.
-- Fiche vol : indiquer si le relief est prêt dans « Prêt pour le vol ✅ ».
+- Fiche vol : l’état « Prêt pour le vol ✅ » inclut le pack relief.
 
 ## 4. POI hors ligne : « Ce que tu survoles » (J1b)
 
-- Jeux de données Natural Earth (villes, lacs, montagnes ; domaine public) et GeoNames cities15000 (CC BY 4.0, attribution). Les filtrer et les découper par corridor de vol dans `tools/data`, publiés comme les autres données, chaque pack ≤ 64 Mo.
-- En vol : une liste « Ce que tu survoles » (ville, distance, côté gauche ou droit selon la route), avec des noms sur la carte.
-- Tests du découpage et du calcul gauche/droite.
+- **Livré** : villes Natural Earth + GeoNames, lacs nommés, points d’altitude et frontières de pays Natural Earth dans le générateur `pois.db`; la vue Carte filtre le corridor et montre les lieux proches et leurs côtés. Les données Natural Earth et GeoNames sont créditées dans l’app.
+- Reste : les résumés Wikipedia du cadrage.
 
 ## 5. Module natif `planar-sensors` (J2)
 
@@ -68,14 +65,14 @@ Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`.
 
 ## 6. Statistiques et partage (J5)
 
-- Pays survolés et visités : recherche hors ligne pays et fuseau, sans dépendance native ; vérifier la licence des données.
-- Compagnies, types d'avion, vols de nuit (calcul solaire NOAA déjà prévu dans `packages/stats`), vol le plus court ou le plus long, aéroport favori.
+- Géométries de frontières Natural Earth 1:110m et intersections pures avec le tracé livrées. Le détail d’une trace affiche maintenant les pays traversés et les identifiants IANA des fuseaux traversés, calculés hors ligne à partir de frontières généralisées timezone-boundary-builder 2026f sous ODbL 1.0. Voir [la note sur les fuseaux hors ligne](timezones-offline.md).
+- Reste : relier les pays/fuseaux au récap annuel, compagnies, types d'avion, vols de nuit (calcul solaire NOAA déjà prévu dans `packages/stats`), vol le plus court ou le plus long, aéroport favori.
 - Récap annuel partageable en **image** (instantané Skia si le lot 1 l'ajoute, sinon un vrai rendu de vue), en plus du texte.
 - Imports CSV d'autres apps à partir de formats documentés : export « My Flights » de Flightradar24, OpenFlights, App in the Air. Une fixture et un test par format. Gérer les fuseaux et les unités.
 
 ## 7. Météo et avion entrant (J3)
 
-- METAR et TAF d'aviationweather.gov (sans clé, User-Agent dédié, cache) pour le départ et l'arrivée sur la fiche vol, décodés en langage clair FR/EN.
+- **Livré** : METAR et TAF de l’API Aviation Weather Center (sans clé, User-Agent dédié, cache mémoire de 5 min) pour le départ et l’arrivée sur la fiche vol, décodés en langage clair FR/EN et crédités dans l’app.
 - « Où est mon avion ? » avant le vol avec adsb.lol (ODbL, attribution) : position de l'avion entrant quand l'immatriculation est connue par le statut. Pas de fusion avec les données FlightAware (contrainte de licence).
 
 ## 8. Android au niveau d'iOS (J4)

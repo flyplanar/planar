@@ -40,6 +40,8 @@ export interface PfdData {
   speedUnit: SpeedUnit;
   altitudeUnit: AltitudeUnit;
   verticalSpeedUnit: VerticalSpeedUnit;
+  /** Estimated height above terrain from the downloaded z8 terrain pack, or null if unavailable. */
+  aglM: number | null;
   eta: string | null;
   toGo: string | null;
 }
@@ -60,6 +62,10 @@ export function PfdView({ width, height, data }: { width: number; height: number
   const vs = last?.verticalSpeedMps ?? null;
   const trk = last?.trackDeg ?? null;
   const phase = last?.phase ?? 'unknown';
+  const agl = data.aglM === null ? null : Math.max(0, convertAltitude(data.aglM, altitudeUnit));
+  const aglInFeet = data.aglM === null ? null : Math.max(0, convertAltitude(data.aglM, 'ft'));
+  const showRadioAltitude = aglInFeet !== null && aglInFeet < 2500;
+  const radioAltitudeColor = aglInFeet !== null && aglInFeet < 100 ? PFD.red : PFD.yellow;
   const vsValue = vs === null ? 0 : convertVerticalSpeed(vs, verticalSpeedUnit);
   const vsLabel =
     vs === null ? '' : verticalSpeedUnit === 'fpm' ? `${vs >= 0 ? '+' : '−'}${Math.round(Math.abs(vsValue) / 100)}` : `${vs >= 0 ? '+' : '−'}${Math.abs(vsValue).toFixed(1)}`;
@@ -71,6 +77,7 @@ export function PfdView({ width, height, data }: { width: number; height: number
     t(`inflight.phases.${phase}`),
     gs !== null ? `${t('inflight.groundSpeed')} ${Math.round(convertSpeed(gs, speedUnit))} ${t(`units.${speedUnit}`)}` : null,
     alt !== null ? `${t('inflight.altitude')} ${Math.round(convertAltitude(alt, altitudeUnit))} ${t(`units.${altitudeUnit}`)}` : null,
+    showRadioAltitude ? `${t('inflight.radioAltitude')} ${Math.round(agl!)} ${t(`units.${altitudeUnit}`)}` : null,
     vs !== null ? `${t('inflight.verticalSpeed')} ${Math.round(vsValue)} ${t(`units.${verticalSpeedUnit}`)}` : null,
     trk !== null ? `${t('inflight.track')} ${Math.round(trk)}°` : null,
     data.eta ? `${t('inflight.eta')} ${data.eta}` : null,
@@ -118,6 +125,17 @@ export function PfdView({ width, height, data }: { width: number; height: number
         />
         <VerticalSpeed height={attH} value={vsValue} full={verticalSpeedUnit === 'fpm' ? 6000 : 30} valid={vs !== null} label={vsLabel} unit={t(`units.${verticalSpeedUnit}`)} />
       </View>
+      {showRadioAltitude ? (
+        <View
+          accessible
+          accessibilityLabel={`${t('inflight.radioAltitude')}, ${Math.round(agl!)} ${t(`units.${altitudeUnit}`)}`}
+          style={[styles.radioAltitude, { borderColor: radioAltitudeColor }]}
+        >
+          <Text style={[styles.radioAltitudeText, { color: radioAltitudeColor }]}>
+            RA {Math.round(agl!)} {t(`units.${altitudeUnit}`)}
+          </Text>
+        </View>
+      ) : null}
       <HeadingTape width={width} value={trk ?? 0} valid={trk !== null} caption="TRK" />
       <Text style={styles.note}>{t('inflight.pfdNote')}</Text>
     </View>
@@ -127,5 +145,7 @@ export function PfdView({ width, height, data }: { width: number; height: number
 const styles = StyleSheet.create({
   root: { gap: 6 },
   row: { flexDirection: 'row' },
+  radioAltitude: { alignSelf: 'center', borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2 },
+  radioAltitudeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   note: { color: '#8A93A3', fontSize: 11, textAlign: 'center' },
 });

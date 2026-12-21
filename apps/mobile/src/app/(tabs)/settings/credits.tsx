@@ -10,9 +10,13 @@ import { useTheme } from '@/theme/use-theme';
 const SOURCES = [
   { title: 'credits.projectTitle', body: 'credits.projectBody', url: 'https://github.com/metrixmedia/planar' },
   { title: 'credits.mapTitle', body: 'credits.mapBody', url: 'https://www.openstreetmap.org/copyright' },
+  { title: 'credits.naturalEarthTitle', body: 'credits.naturalEarthBody', url: 'https://www.naturalearthdata.com/about/terms-of-use/' },
+  { title: 'credits.geonamesTitle', body: 'credits.geonamesBody', url: 'https://www.geonames.org/export/' },
+  { title: 'credits.timezonesTitle', body: 'credits.timezonesBody', url: 'https://github.com/evansiroky/timezone-boundary-builder/blob/2026f/DATA_LICENSE' },
   { title: 'credits.airportsTitle', body: 'credits.airportsBody', url: 'https://ourairports.com/data/' },
   { title: 'credits.routesTitle', body: 'credits.routesBody', url: 'https://github.com/mrjackwills/adsbdb' },
   { title: 'credits.statusTitle', body: 'credits.statusBody', url: 'https://aerodatabox.com/terms/' },
+  { title: 'credits.weatherTitle', body: 'credits.weatherBody', url: 'https://aviationweather.gov/data/api/' },
   { title: 'credits.terrainTitle', body: 'credits.terrainBody', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' },
 ] as const;
 

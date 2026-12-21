@@ -1,6 +1,6 @@
 /**
- * Installs the offline data bundled into the app (airports.db, world map z0–5, fonts) from the
- * latest data release, verifying each file's size and SHA-256. Used by the EAS build
+ * Installs the offline data bundled into the app (airports.db, pois.db, timezones.db, world map z0–5, fonts)
+ * from the latest data release, verifying each file's size and SHA-256. Used by the EAS build
  * (eas-build-post-install), where the git-ignored data is otherwise missing; much faster and
  * more reproducible than rebuilding it from the upstream sources.
  *

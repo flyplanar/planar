@@ -6,9 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
-import { AppText, Card, EmptyState } from '@/components/ui';
+import { AppText, Card } from '@/components/ui';
 import { loadLogbookMap, type LogbookMap } from '@/logbook/map-data';
 import { useBasemap } from '@/map/use-basemap';
+import { brand } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -32,8 +33,8 @@ export default function LogbookMapScreen() {
     }, []),
   );
 
-  // One colour per distance class (short → ultra long), from the theme so it follows dark mode.
-  const bucketColors = [colors.success, colors.accent, colors.estimated, colors.warning];
+  // Distance classes use Planar's own bright accents so they stay distinct on map styles.
+  const bucketColors = [brand.meadow[1], brand.lagoon[0], brand.sunset[0], brand.dusk[0]];
   const km = (m: number) => formatKm(m, i18n.language);
   const legend = [
     t('logbookMap.legendUnder', { max: km(DISTANCE_BUCKETS_M[0]) }),
@@ -41,18 +42,37 @@ export default function LogbookMapScreen() {
     t('logbookMap.legendOver', { min: km(DISTANCE_BUCKETS_M.at(-1)!) }),
   ];
 
-  if (!data || (data.tracks.length && !style && !error)) return <ActivityIndicator style={styles.fill} />;
+  if (!data || (data.tracks.length && !style && !error)) {
+    return (
+      <View style={[styles.fill, styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
   if (!data.tracks.length || !data.bounds) {
     return (
-      <View style={styles.padded}>
-        <EmptyState title={t('logbookMap.emptyTitle')} body={t('logbookMap.emptyBody')} />
+      <View style={[styles.fill, styles.center, styles.padded, { backgroundColor: colors.background }]}>
+        <Card style={styles.emptyCard}>
+          <RouteMark color={colors.accent} />
+          <AppText variant="headline" accessibilityRole="header" style={styles.centerText}>
+            {t('logbookMap.emptyTitle')}
+          </AppText>
+          <AppText muted style={styles.centerText}>
+            {t('logbookMap.emptyBody')}
+          </AppText>
+        </Card>
       </View>
     );
   }
   if (!style) {
     return (
-      <View style={[styles.fill, styles.center, styles.padded]}>
-        <AppText muted>{t('logbookMap.mapUnavailable')}</AppText>
+      <View style={[styles.fill, styles.center, styles.padded, { backgroundColor: colors.background }]}>
+        <Card style={styles.unavailable}>
+          <RouteMark color={colors.textMuted} />
+          <AppText variant="headline" muted style={styles.centerText}>
+            {t('logbookMap.mapUnavailable')}
+          </AppText>
+        </Card>
       </View>
     );
   }
@@ -102,13 +122,16 @@ export default function LogbookMapScreen() {
         </Map>
       </View>
       <Card style={[styles.legend, { bottom: clearance.paddingBottom }]}>
-        <AppText variant="caption" muted>
+        <View style={styles.brandRule} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {bucketColors.map((color) => <View key={color} style={[styles.brandSegment, { backgroundColor: color }]} />)}
+        </View>
+        <AppText variant="headline" accessibilityRole="header">
           {t('logbookMap.legendTitle', { count: data.tracks.length })}
         </AppText>
         <View style={styles.legendRow}>
           {legend.map((label, i) => (
-            <View key={label} style={styles.legendItem}>
-              <View style={[styles.swatch, { backgroundColor: bucketColors[i] }]} />
+            <View key={label} style={styles.legendItem} accessible accessibilityRole="text" accessibilityLabel={label}>
+              <View style={[styles.swatch, { backgroundColor: bucketColors[i] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
               <AppText variant="caption">{label}</AppText>
             </View>
           ))}
@@ -121,12 +144,51 @@ export default function LogbookMapScreen() {
   );
 }
 
+/** Small route motif that reinforces what this screen will contain without adding icon assets. */
+function RouteMark({ color }: { color: string }) {
+  return (
+    <View style={styles.routeMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.routeEndpoint, { borderColor: color }]}>
+        <View style={[styles.routeEndpointCore, { backgroundColor: color }]} />
+      </View>
+      <View style={[styles.routeDash, { borderColor: color }]} />
+      <View style={[styles.routePlane, { backgroundColor: color }]} />
+      <View style={[styles.routeDash, { borderColor: color }]} />
+      <View style={[styles.routeEndpoint, { borderColor: color }]}>
+        <View style={[styles.routeEndpointCore, { backgroundColor: color }]} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
   padded: { padding: spacing.lg },
+  emptyCard: {
+    width: '100%',
+    maxWidth: 480,
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  unavailable: { width: '100%', maxWidth: 420, alignItems: 'center', gap: spacing.lg },
+  centerText: { textAlign: 'center' },
+  routeMark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 36, minWidth: 120 },
+  routeEndpoint: {
+    width: 18,
+    height: 18,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  routeEndpointCore: { width: 6, height: 6, borderRadius: radius.pill },
+  routeDash: { width: 26, borderTopWidth: 2, borderStyle: 'dashed' },
+  routePlane: { width: 9, height: 9, borderRadius: 2, transform: [{ rotate: '45deg' }] },
   legend: { position: 'absolute', left: spacing.lg, right: spacing.lg, gap: spacing.xs },
   legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  swatch: { width: 14, height: 4, borderRadius: radius.sm },
+  brandRule: { flexDirection: 'row', alignSelf: 'flex-start', gap: 3, marginBottom: spacing.xs },
+  brandSegment: { width: 14, height: 4, borderRadius: radius.sm },
+  swatch: { width: 10, height: 10, borderRadius: radius.pill },
 });

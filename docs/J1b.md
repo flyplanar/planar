@@ -72,5 +72,5 @@ Pourquoi ce choix :
 
 ## Reste à faire
 
-- **POI** : les points inclus dans les tuiles Protomaps ont maintenant un marqueur visible et gardent leur nom hors ligne. Il reste à ajouter les jeux de données Natural Earth et GeoNames prévus au cadrage.
+- **POI** : les points Protomaps gardent leur nom hors ligne. Le générateur `pois.db` embarque les villes Natural Earth, GeoNames, les lacs nommés et points d’altitude Natural Earth, ainsi que 177 géométries de pays ; les releases mensuelles le republient. L’app limite les POI à l’emprise de la route, les classe à gauche, à droite ou à la verticale et montre les lieux proches dans la vue Carte. Les sources sont créditées dans Réglages → Crédits et licences. Reste : les résumés Wikipedia prévus au cadrage.
 - Éventuellement, un miroir Overpass sur l'instance auto-hébergée.

@@ -76,6 +76,8 @@ jobs:
         if: steps.build.outputs.skip != 'true'
         run: |
           node tools/data/build-airports.ts
+          node tools/data/build-pois.ts
+          node tools/data/build-timezones.ts
           node tools/data/build-world-map.ts ${{ steps.build.outputs.date }}
 
       - name: Install the pmtiles CLI

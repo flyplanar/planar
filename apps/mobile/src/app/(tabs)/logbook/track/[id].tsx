@@ -9,6 +9,8 @@ import { Stat, statGrid } from '@/components/stat';
 import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { deleteTrack, getLoggedTrack, loadPoints, type LoggedTrack } from '@/db/tracks';
 import { shareTrack } from '@/logbook/export';
+import { countriesForTracks } from '@/logbook/countries';
+import { timezonesForTracks } from '@/db/timezones';
 import { summaryOf } from '@/logbook/summaries';
 import { pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
@@ -29,6 +31,16 @@ export default function TrackScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { style } = useBasemap();
   const [data, setData] = useState<{ track: LoggedTrack; points: TrackPoint[]; stats: TrackSummary } | null | undefined>(undefined);
+  const [countryState, setCountryState] = useState<
+    | { trackId: string; status: 'ready'; names: string[] }
+    | { trackId: string; status: 'unavailable' }
+    | null
+  >(null);
+  const [timezoneState, setTimezoneState] = useState<
+    | { trackId: string; status: 'ready'; zones: string[] }
+    | { trackId: string; status: 'unavailable' }
+    | null
+  >(null);
   /** Size of the track's raw sensor recording (J1e), null when it has none. */
   const [raw, setRaw] = useState<number | null>(null);
 
@@ -41,6 +53,50 @@ export default function TrackScreen() {
       setRaw(rawSize(id));
     })();
   }, [id]);
+
+  useEffect(() => {
+    if (!data) return;
+    let active = true;
+    void countriesForTracks([data.track.id]).then(
+      (byTrack) => {
+        if (active) {
+          setCountryState({
+            trackId: data.track.id,
+            status: 'ready',
+            names: (byTrack.get(data.track.id) ?? []).map(({ name }) => name),
+          });
+        }
+      },
+      () => {
+        if (active) setCountryState({ trackId: data.track.id, status: 'unavailable' });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [data]);
+
+  useEffect(() => {
+    if (!data) return;
+    let active = true;
+    void timezonesForTracks([data.track.id]).then(
+      (byTrack) => {
+        if (active) {
+          setTimezoneState({
+            trackId: data.track.id,
+            status: 'ready',
+            zones: (byTrack.get(data.track.id) ?? []).map(({ tzid }) => tzid),
+          });
+        }
+      },
+      () => {
+        if (active) setTimezoneState({ trackId: data.track.id, status: 'unavailable' });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [data]);
 
   // Continuous longitudes, so a transpacific track does not cross the whole map.
   const path = useMemo(() => (data && data.points.length > 1 ? unwrapLongitudes(data.points) : null), [data]);
@@ -56,6 +112,8 @@ export default function TrackScreen() {
     );
   }
   const { track, stats } = data;
+  const countryDisplay = countryState?.trackId === track.id ? countryState : { status: 'loading' as const };
+  const timezoneDisplay = timezoneState?.trackId === track.id ? timezoneState : { status: 'loading' as const };
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
   const exportFormats = [
@@ -117,6 +175,48 @@ export default function TrackScreen() {
             <Stat label={t('logbook.duration')} value={formatDuration(stats.durationS / 60)} />
             <Stat label={t('logbook.points')} value={nf.format(stats.points)} />
           </View>
+        </Card>
+        <Card style={styles.card}>
+          <AppText variant="caption" muted>
+            {t('logbook.countriesTitle')}
+          </AppText>
+          {countryDisplay.status === 'loading' ? (
+            <View style={styles.countryLoading}>
+              <ActivityIndicator size="small" color={colors.accent} />
+              <AppText variant="callout" muted>{t('logbook.countriesLoading')}</AppText>
+            </View>
+          ) : countryDisplay.status === 'unavailable' ? (
+            <AppText variant="callout" muted>{t('logbook.countriesUnavailable')}</AppText>
+          ) : countryDisplay.names.length === 0 ? (
+            <AppText variant="callout" muted>{t('logbook.countriesNone')}</AppText>
+          ) : (
+            <View style={styles.countryList}>
+              {countryDisplay.names.map((name, index) => (
+                <AppText key={`${index}:${name}`} variant="body">{name}</AppText>
+              ))}
+            </View>
+          )}
+        </Card>
+        <Card style={styles.card}>
+          <AppText variant="caption" muted>
+            {t('logbook.timezonesTitle')}
+          </AppText>
+          {timezoneDisplay.status === 'loading' ? (
+            <View style={styles.countryLoading}>
+              <ActivityIndicator size="small" color={colors.accent} />
+              <AppText variant="callout" muted>{t('logbook.timezonesLoading')}</AppText>
+            </View>
+          ) : timezoneDisplay.status === 'unavailable' ? (
+            <AppText variant="callout" muted>{t('logbook.timezonesUnavailable')}</AppText>
+          ) : timezoneDisplay.zones.length === 0 ? (
+            <AppText variant="callout" muted>{t('logbook.timezonesNone')}</AppText>
+          ) : (
+            <View style={styles.countryList}>
+              {timezoneDisplay.zones.map((zone, index) => (
+                <AppText key={`${index}:${zone}`} variant="body">{zone}</AppText>
+              ))}
+            </View>
+          )}
         </Card>
         <Card style={styles.card}>
           <AppText variant="caption" muted>
@@ -183,6 +283,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   map: { height: 260, borderRadius: radius.md, overflow: 'hidden' },
   card: { gap: spacing.sm },
+  countryLoading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  countryList: { gap: spacing.xs },
   exports: { flexDirection: 'row', gap: spacing.md },
   flex: { flex: 1 },
   exportFormat: { paddingHorizontal: spacing.sm },
