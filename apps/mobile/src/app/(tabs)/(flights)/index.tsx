@@ -83,6 +83,7 @@ function AddPill({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
   return (
     <Pressable
+      testID="flight-add"
       accessibilityRole="button"
       accessibilityLabel={t('flights.add')}
       onPress={onPress}

@@ -1,0 +1,33 @@
+appId: ${APP_ID}
+name: Simulate a flight and open the logbook
+---
+- launchApp:
+    clearState: true
+    permissions:
+      location: deny
+      notifications: deny
+- tapOn:
+    text: ".*(Add a flight|Ajouter un vol).*"
+- tapOn:
+    text: ".*(From|Départ).*"
+- inputText: CDG
+- tapOn:
+    text: "CDG, .*"
+- tapOn:
+    text: ".*(To|Arrivée).*"
+- inputText: NCE
+- tapOn:
+    text: "NCE, .*"
+- tapOn:
+    text: ".*(Save|Enregistrer).*"
+- assertVisible: "CDG → NCE"
+- tapOn: "(In flight|En vol)"
+- tapOn:
+    id: start-flight-simulation
+- assertVisible:
+    id: simulation-indicator
+- tapOn:
+    id: toggle-flight-tracking
+- tapOn: "(Logbook|Carnet)"
+- assertVisible:
+    text: ".*CDG.*NCE.*"

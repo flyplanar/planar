@@ -17,7 +17,7 @@ export type GradientName = keyof typeof brand;
 
 /** Status colours shared by every screen: green on time or early, orange up to 15 min late, red beyond. */
 export const statusColor = {
-  light: { onTime: '#0E9F76', early: '#0E9F76', slight: '#D9720B', late: '#E2364A', cancelled: '#E2364A', unknown: '#6B7489', air: '#3A7BFF' },
+  light: { onTime: '#08755A', early: '#08755A', slight: '#9A4A00', late: '#C0182D', cancelled: '#C0182D', unknown: '#626B80', air: '#005FEA' },
   dark: { onTime: '#3EE0AE', early: '#3EE0AE', slight: '#FFB547', late: '#FF6B7A', cancelled: '#FF6B7A', unknown: '#93A0B5', air: '#7FA8FF' },
 } as const satisfies Record<Scheme, Record<string, string>>;
 
