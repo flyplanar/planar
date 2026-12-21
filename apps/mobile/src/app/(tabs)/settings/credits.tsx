@@ -14,6 +14,13 @@ const SOURCES = [
   { title: 'credits.routesTitle', body: 'credits.routesBody', url: 'https://github.com/mrjackwills/adsbdb' },
   { title: 'credits.statusTitle', body: 'credits.statusBody', url: 'https://aerodatabox.com/terms/' },
   { title: 'credits.terrainTitle', body: 'credits.terrainBody', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' },
+  { title: 'credits.globeTitle', body: 'credits.globeBody', url: 'https://www.naturalearthdata.com/about/terms-of-use/' },
+  { title: 'credits.poiNaturalEarthTitle', body: 'credits.poiNaturalEarthBody', url: 'https://www.naturalearthdata.com/about/terms-of-use/' },
+  { title: 'credits.poiGeoNamesTitle', body: 'credits.poiGeoNamesBody', url: 'https://www.geonames.org/export/' },
+  { title: 'credits.countriesTitle', body: 'credits.countriesBody', url: 'https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/' },
+  { title: 'credits.timezoneTitle', body: 'credits.timezoneBody', url: 'https://github.com/photostructure/tz-lookup/blob/main/LICENSE' },
+  { title: 'credits.weatherTitle', body: 'credits.weatherBody', url: 'https://aviationweather.gov/data/api/' },
+  { title: 'credits.adsbTitle', body: 'credits.adsbBody', url: 'https://www.adsb.lol/docs/open-data/api' },
 ] as const;
 
 /**
@@ -48,6 +55,13 @@ const SOFTWARE = [
     notice: '© 2022 The Noto Project Authors (https://github.com/notofonts)',
     license: 'SIL Open Font License 1.1',
     url: 'https://github.com/protomaps/basemaps-assets/blob/main/fonts/OFL.txt',
+  },
+  {
+    name: 'React Native Skia',
+    use: 'credits.skiaUse',
+    notice: 'Copyright 2026-present, William Candillon\nCopyright 2021-2026, Shopify Inc.',
+    license: 'MIT License',
+    url: 'https://github.com/Shopify/react-native-skia/blob/main/LICENSE.md',
   },
 ] as const;
 
