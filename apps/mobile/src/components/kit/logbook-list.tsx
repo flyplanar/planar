@@ -259,6 +259,12 @@ function shortDate(date: string, language: string): string {
   return new Intl.DateTimeFormat(language, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y!, m! - 1, d!));
 }
 
+/** Opens a journal entry: a flight on its flight sheet, a track on its recording. */
+export function openJournalItem(item: Pick<JournalItem, 'kind' | 'id'>): void {
+  if (item.kind === 'flight') router.push({ pathname: '/logbook/flight/[id]', params: { id: item.id } });
+  else router.push({ pathname: '/logbook/track/[id]', params: { id: item.id } });
+}
+
 /**
  * One flight of the journal: route colour dot, codes, date and flight number, distance.
  * Flights open their flight sheet; a recorded track is reachable from the "Track" button.
@@ -273,10 +279,7 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
   const title = known ? `${item.from} → ${item.to}` : t('logbook.unknownRoute');
   const detail = [date, item.flightNumber].filter(Boolean).join(' · ');
   const trackButton = item.kind === 'flight' && item.trackId !== null;
-  const open = () =>
-    item.kind === 'flight'
-      ? router.push({ pathname: '/flight/[id]', params: { id: item.id } })
-      : router.push({ pathname: '/logbook/track/[id]', params: { id: item.id } });
+  const open = () => openJournalItem(item);
   const openTrack = () => {
     if (item.trackId) router.push({ pathname: '/logbook/track/[id]', params: { id: item.trackId } });
   };

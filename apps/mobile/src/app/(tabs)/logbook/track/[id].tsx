@@ -194,7 +194,7 @@ export default function TrackScreen() {
         {track.flight_id ? (
           <LogbookGroup>
             <LogbookLinkRow
-              href={{ pathname: '/flight/[id]', params: { id: track.flight_id } }}
+              href={{ pathname: '/logbook/flight/[id]', params: { id: track.flight_id } }}
               icon={logbookIcons.flight}
               tint={colors.accent}
               title={t('logbook.openFlight')}
