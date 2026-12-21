@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { trackToGpx } from './export.ts';
 import { GpxError, parseGpx } from './gpx-import.ts';
+import { MAX_IMPORTED_RAW_RECORDS } from './import-text.ts';
 import type { TrackPoint } from './model.ts';
 
 const pt = (i: number): TrackPoint => ({
@@ -53,4 +54,41 @@ test('route points are used when there is no track; garbage is rejected', () => 
   assert.equal(parseGpx(xml).points.length, 1);
   assert.throws(() => parseGpx('<kml/>'), GpxError);
   assert.throws(() => parseGpx('<gpx><trk><trkpt lat="1" lon="2"/></trk></gpx>'), GpxError);
+});
+
+test('requires a complete GPX document and timezone-qualified timestamps', () => {
+  assert.throws(() => parseGpx('<gpx><trk><trkpt lat="49" lon="2">'), /XML elements are not balanced/);
+  assert.throws(() => parseGpx('<gpx><trk><trkpt lat="49" lon="2"><time>2026-01-01T10:00:00</time></trkpt></trk></gpx>'), /no timestamped points/);
+  const parsed = parseGpx('<gpx><trk><trkpt lat="49" lon="2"><time>2026-01-01T11:00:00+01:00</time></trkpt></trk></gpx>');
+  assert.equal(parsed.points[0]!.t, Date.parse('2026-01-01T10:00:00Z'));
+});
+
+test('rejects a truncated GPX point instead of importing a partial track', () => {
+  assert.throws(() => parseGpx('<gpx><trk><trkpt lat="49" lon="2"></trk></gpx>'), /XML elements are not balanced/);
+  assert.throws(
+    () => parseGpx('<gpx><trk><trkpt lat="49" lon="2"><time>2026-01-01T10:00:00Z</time></trkpt></gpx>'),
+    /XML elements are not balanced/,
+  );
+});
+
+test('rejects malformed attribute syntax and undefined XML entities', () => {
+  assert.throws(
+    () => parseGpx('<gpx><trk><trkpt lat="49" lon="2" malformedAttr><time>2026-01-01T10:00:00Z</time></trkpt></trk></gpx>'),
+    /XML elements are not balanced/,
+  );
+  assert.throws(
+    () => parseGpx('<gpx><trk><name>&bogus;</name><trkpt lat="49" lon="2"><time>2026-01-01T10:00:00Z</time></trkpt></trk></gpx>'),
+    /XML elements are not balanced/,
+  );
+});
+
+test('rejects forbidden CDATA terminators and XML declarations outside the prolog', () => {
+  const point = '<trk><trkpt lat="49" lon="2"><time>2026-01-01T10:00:00Z</time></trkpt></trk>';
+  assert.throws(() => parseGpx(`<gpx>]]>${point}</gpx>`), /XML elements are not balanced/);
+  assert.throws(() => parseGpx(`<gpx>${point}</gpx><?xml version="1.0"?>`), /XML elements are not balanced/);
+});
+
+test('caps dense malformed GPX point tags before allocating match arrays', () => {
+  const xml = `<gpx><trk>${'<trkpt lat="bad" lon="2"/>'.repeat(MAX_IMPORTED_RAW_RECORDS + 1)}</trk></gpx>`;
+  assert.throws(() => parseGpx(xml), /malformed GPX: XML elements are not balanced/);
 });

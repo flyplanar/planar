@@ -2,7 +2,7 @@
 import { decodeMetar, decodeTaf, type DecodedMetar, type DecodedTaf, type WeatherLanguage } from './aviation-weather.ts';
 
 export const AWC_DATA_API = 'https://aviationweather.gov/api/data';
-export const AWC_USER_AGENT = 'Planar Mobile/0.0';
+export const AWC_USER_AGENT = 'Planar/0.1.0 (mobile)';
 
 export interface AviationWeatherReport<TDecoded> {
   /** Raw report string from the AWC `rawOb` or `rawTAF` JSON property. */

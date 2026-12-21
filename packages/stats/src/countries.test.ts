@@ -15,6 +15,19 @@ test('finds real Natural Earth airport countries without a network request', () 
   assert.equal(countryAt({ lat: 0, lon: -30 }, NATURAL_EARTH_COUNTRIES), null);
 });
 
+test('preserves the CDG–JFK route country order with prepared country geometry', () => {
+  assert.deepEqual(
+    countriesAlongPath(
+      [
+        { lat: 49.0097, lon: 2.5479 },
+        { lat: 40.6413, lon: -73.7781 },
+      ],
+      NATURAL_EARTH_COUNTRIES,
+    ),
+    ['FR', 'GB', 'CA', 'US'],
+  );
+});
+
 test('honours polygon holes and returns countries in route order', () => {
   const outer = [0, 0, 100, 0, 100, 100, 0, 100, 0, 0];
   const hole = [40, 40, 60, 40, 60, 60, 40, 60, 40, 40];

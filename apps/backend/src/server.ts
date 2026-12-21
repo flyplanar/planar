@@ -51,6 +51,7 @@ export interface BuildServerOptions {
   fetcher?: typeof fetch;
   now?: () => number;
   startWatcher?: boolean;
+  watchIntervalMs?: number;
   onWatchError?: (message: string) => void;
 }
 
@@ -98,6 +99,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
   app.get('/health', { schema: { hide: true } }, async () => ({ status: 'ok' }));
   app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
+
+  // This API returns instance-specific data and is not intended for embedding in other sites.
+  // Apply headers centrally so error responses receive the same protections as successful ones.
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Cross-Origin-Resource-Policy', 'same-origin');
+    reply.header('Cache-Control', 'no-store');
+    return payload;
+  });
 
   app.get<{ Params: { number: string; date: string }; Querystring: { from: string; to: string } }>('/v1/flights/:number/:date', {
     preHandler: authenticate,
@@ -229,7 +241,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   });
 
   app.addHook('onReady', async () => {
-    if (options.startWatcher) watches.start();
+    if (options.startWatcher) watches.start(options.watchIntervalMs);
   });
   app.addHook('onClose', async () => {
     await watches.stop();
@@ -244,6 +256,7 @@ if (import.meta.main) {
   const server = await buildServer({
     config,
     startWatcher: true,
+    // WatchService emits fixed, credential-free messages; do not print raw provider errors.
     onWatchError: (message) => console.error(message),
   });
   let closing = false;
@@ -253,8 +266,9 @@ if (import.meta.main) {
     console.log(`${signal} received, shutting down`);
     server.close().then(
       () => process.exit(0),
-      (error: unknown) => {
-        console.error(`Shutdown failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      () => {
+        // Shutdown errors can carry filesystem paths or adapter details; keep logs credential-free.
+        console.error('Shutdown failed');
         process.exit(1);
       },
     );

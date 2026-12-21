@@ -27,12 +27,14 @@ Les fournisseurs et serveurs choisis reçoivent les informations nécessaires à
 | Fonction | Informations envoyées |
 |---|---|
 | Recherche de trajet habituel | Numéro de vol vers adsbdb |
-| Statut d’un vol | Numéro, date et aéroports vers le fournisseur configuré (AeroDataBox, FlightAware, AirLabs ou ton instance Planar) ; la clé ou le jeton sert à authentifier la demande |
+| Statut d’un vol | Numéro, date et aéroports vers le fournisseur configuré (AeroDataBox, FlightAware, AirLabs ou ton instance Planar) ; les clés AeroDataBox et FlightAware passent dans les en-têtes, tandis que l’API AirLabs exige sa clé dans l’URL |
 | METAR et TAF | Codes d’aéroport vers AviationWeather.gov |
 | Avion entrant | Immatriculation vers adsb.lol, sauf lorsque FlightAware fournit le statut |
 | Plans d’aéroport | Coordonnées de l’aéroport vers le serveur Overpass configuré |
-| Cartes et relief | Requêtes vers la source de données configurée et les services de tuiles associés |
+| Cartes et relief | Requêtes vers la source de données configurée ; les coordonnées des tuiles de relief choisies à partir de la route enregistrée figurent dans les URL, mais la position GNSS courante n’est pas envoyée |
 | Surveillance par notifications | Jeton Expo et détails du vol vers l’instance Planar que tu as configurée, puis le service Expo Push pour l’envoi |
+
+Les numéros, dates et aéroports d’un vol ainsi que les immatriculations peuvent révéler un contexte de voyage et être considérés comme des données personnelles lorsqu’ils sont reliés à une personne. Les API de statut utilisées par l’application exigent ces valeurs dans des URL GET; Planar ne transmet pas de nom, d’adresse e-mail ni de position GNSS courante dans ces requêtes. Lorsqu’une surveillance distante est activée, Expo Notifications envoie aussi au service Expo l’identifiant de l’appareil, les identifiants de l’application et du projet, et le jeton natif nécessaires à l’inscription aux notifications.
 
 Ces services tiers traitent les requêtes selon leurs propres conditions et règles de conservation. Planar ne contrôle pas les journaux réseau qu’ils peuvent garder.
 
@@ -68,12 +70,14 @@ Configured providers and servers receive information needed for the requested fe
 | Feature | Information sent |
 |---|---|
 | Usual-route lookup | Flight number to adsbdb |
-| Flight status | Flight number, date and airports to the configured provider (AeroDataBox, FlightAware, AirLabs or your Planar instance); the key or token authenticates the request |
+| Flight status | Flight number, date and airports to the configured provider (AeroDataBox, FlightAware, AirLabs or your Planar instance); AeroDataBox and FlightAware keys use request headers, while AirLabs requires its key in the URL |
 | METAR and TAF | Airport codes to AviationWeather.gov |
 | Incoming aircraft | Registration to adsb.lol, except when FlightAware supplies status |
 | Airport diagrams | Airport coordinates to the configured Overpass server |
-| Maps and terrain | Requests to the configured data source and its tile services |
+| Maps and terrain | Requests to the configured data source; terrain tile coordinates selected from the saved route appear in URLs, but the current GNSS position is not sent |
 | Push monitoring | Expo token and flight details to your configured Planar instance, then Expo Push to deliver notifications |
+
+Flight numbers, dates and airports, and aircraft registrations, can reveal travel context and may be personal when linked to someone. The flight-status APIs used by the app require these values in GET URLs; Planar does not send a name, email address or current GNSS position in those requests. When remote monitoring is enabled, Expo Notifications also sends the device ID, application ID, project ID and native push token needed to register for notifications.
 
 These third-party services process requests under their own terms and retention policies. Planar does not control any network logs they may keep.
 

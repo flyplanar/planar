@@ -3,10 +3,11 @@
  * one Overpass query per airport when a flight is prepared, and kept as GeoJSON next to the
  * other packs. Shared by every flight using the airport; refreshed after PLAN_MAX_AGE_MS.
  */
-import { airportPlanQuery, DEFAULT_OVERPASS_URL, localDateString, overpassToAirportPlan, type AirportPlan } from '@planar/shared';
+import { airportPlanQuery, DEFAULT_OVERPASS_URL, localDateString, normalisePublicHttpsEndpoint, overpassToAirportPlan, type AirportPlan } from '@planar/shared';
 import { Directory, File, Paths } from 'expo-file-system';
 import { airportPackId, getPack, upsertPack, type PackRow } from '@/db/packs';
 import { useSettings } from '@/settings/store';
+import { requestWithTimeout } from '@/network/request';
 
 const PLAN_MAX_AGE_MS = 30 * 86_400_000;
 const TIMEOUT_MS = 120_000;
@@ -31,22 +32,20 @@ export async function ensureAirportPlan(airport: AirportRef): Promise<PackRow> {
   const current = await getPack(id);
   if (current && fileOf(current).exists && Date.now() - current.created_at < PLAN_MAX_AGE_MS) return current;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  let text: string;
-  try {
-    const endpoint = useSettings.getState().overpassUrl?.trim() || DEFAULT_OVERPASS_URL;
-    const res = await fetch(endpoint, {
+  const endpoint = normalisePublicHttpsEndpoint(useSettings.getState().overpassUrl?.trim() || DEFAULT_OVERPASS_URL);
+  const text = await requestWithTimeout(
+    endpoint,
+    {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `data=${encodeURIComponent(airportPlanQuery(airport.lat, airport.lon))}`,
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-    text = await res.text();
-  } finally {
-    clearTimeout(timer);
-  }
+    },
+    TIMEOUT_MS,
+    async (res) => {
+      if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
+      return res.text();
+    },
+  );
   const body = JSON.parse(text) as { elements?: []; remark?: string };
   // Overpass reports timeouts and memory limits with HTTP 200 and a partial (or empty) result.
   if (body.remark && /error/i.test(body.remark)) throw new Error(`Overpass: ${body.remark}`);
