@@ -216,6 +216,13 @@ export function aglForTrackPoint(
   return msl === null ? null : msl - terrainMslM;
 }
 
+/** Radio-altitude display value in feet; omitted when the reading is at or above 2,500 ft. */
+export function radioAltitudeFeet(aglM: number | null): number | null {
+  if (aglM === null || !Number.isFinite(aglM)) return null;
+  const feet = Math.max(0, aglM / 0.3048);
+  return feet < 2500 ? Math.round(feet) : null;
+}
+
 function readUint32(bytes: Uint8Array, offset: number): number {
   return bytes[offset]! * 0x1000000 + (bytes[offset + 1]! << 16) + (bytes[offset + 2]! << 8) + bytes[offset + 3]!;
 }

@@ -5,6 +5,7 @@
  */
 import { estimateAttitude, type DeadReckoning } from '@planar/flight-engine';
 import { convertAltitude, convertSpeed, convertVerticalSpeed, type AltitudeUnit, type FlightPhase, type SpeedUnit, type TrackPoint, type VerticalSpeedUnit } from '@planar/shared';
+import { radioAltitudeFeet } from '@planar/tiles';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
@@ -42,11 +43,17 @@ export interface PfdData {
   verticalSpeedUnit: VerticalSpeedUnit;
   eta: string | null;
   toGo: string | null;
+  /** Height above terrain in metres, null when no terrain or compatible MSL fix is available. */
+  aglM: number | null;
+  satellitesInView: number | null;
+  satellitesUsedInFix: number | null;
+  meanCn0DbHz: number | null;
 }
 
 export function PfdView({ width, height, data }: { width: number; height: number; data: PfdData }) {
-  const { t } = useTranslation();
-  const { last, recent, estimate, simulating, speedUnit, altitudeUnit, verticalSpeedUnit } = data;
+  const { t, i18n } = useTranslation();
+  const nf = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }), [i18n.language]);
+  const { last, recent, estimate, simulating, speedUnit, altitudeUnit, verticalSpeedUnit, aglM } = data;
   const attitude = useMemo(() => estimateAttitude(recent), [recent]);
 
   const tapeW = Math.round(Math.max(58, width * 0.17));
@@ -60,6 +67,9 @@ export function PfdView({ width, height, data }: { width: number; height: number
   const vs = last?.verticalSpeedMps ?? null;
   const trk = last?.trackDeg ?? null;
   const phase = last?.phase ?? 'unknown';
+  const aglFt = radioAltitudeFeet(aglM);
+  const showRadioAltitude = aglFt !== null;
+  const radioAltitudeColor = aglFt !== null && aglFt < 100 ? PFD.red : aglFt !== null && aglFt < 500 ? PFD.amber : PFD.cyan;
   const vsValue = vs === null ? 0 : convertVerticalSpeed(vs, verticalSpeedUnit);
   const vsLabel =
     vs === null ? '' : verticalSpeedUnit === 'fpm' ? `${vs >= 0 ? '+' : '−'}${Math.round(Math.abs(vsValue) / 100)}` : `${vs >= 0 ? '+' : '−'}${Math.abs(vsValue).toFixed(1)}`;
@@ -73,6 +83,14 @@ export function PfdView({ width, height, data }: { width: number; height: number
     alt !== null ? `${t('inflight.altitude')} ${Math.round(convertAltitude(alt, altitudeUnit))} ${t(`units.${altitudeUnit}`)}` : null,
     vs !== null ? `${t('inflight.verticalSpeed')} ${Math.round(vsValue)} ${t(`units.${verticalSpeedUnit}`)}` : null,
     trk !== null ? `${t('inflight.track')} ${Math.round(trk)}°` : null,
+    showRadioAltitude && aglFt !== null ? t('inflight.radioAltitudeA11y', { value: aglFt }) : null,
+    data.satellitesInView !== null
+      ? t('inflight.gnssQualityA11y', {
+          used: data.satellitesUsedInFix ?? 0,
+          seen: data.satellitesInView,
+          cn0: data.meanCn0DbHz === null ? '—' : nf.format(data.meanCn0DbHz),
+        })
+      : null,
     data.eta ? `${t('inflight.eta')} ${data.eta}` : null,
   ]
     .filter(Boolean)
@@ -85,6 +103,9 @@ export function PfdView({ width, height, data }: { width: number; height: number
           { text: 'GS' },
           { text: PHASE_CODE[phase], boxed: phase !== 'unknown' },
           source,
+          ...(data.satellitesInView === null
+            ? []
+            : [{ text: `SAT ${data.satellitesUsedInFix ?? 0}/${data.satellitesInView}`, color: PFD.cyan }]),
           { text: data.eta ?? '--:--', color: PFD.magenta },
           { text: data.toGo ?? '----', color: PFD.magenta },
         ]}
@@ -103,7 +124,14 @@ export function PfdView({ width, height, data }: { width: number; height: number
           caption={t(`units.${speedUnit}`)}
           min={0}
         />
-        <AttitudeIndicator width={attW} height={attH} pitchDeg={attitude.pitchDeg} bankDeg={attitude.bankDeg} valid={gs !== null} flagLabel="ATT" />
+        <View style={{ width: attW, height: attH }}>
+          <AttitudeIndicator width={attW} height={attH} pitchDeg={attitude.pitchDeg} bankDeg={attitude.bankDeg} valid={gs !== null} flagLabel="ATT" />
+          {showRadioAltitude && aglFt !== null ? (
+            <View style={[styles.radioAltitude, { borderColor: radioAltitudeColor, backgroundColor: `${radioAltitudeColor}25` }]} accessible>
+              <Text style={[styles.radioAltitudeText, { color: radioAltitudeColor }]}>{`${t('inflight.radioAltitude')} ${nf.format(aglFt)}`}</Text>
+            </View>
+          ) : null}
+        </View>
         <Tape
           width={tapeW}
           height={attH}
@@ -128,4 +156,6 @@ const styles = StyleSheet.create({
   root: { gap: 6 },
   row: { flexDirection: 'row' },
   note: { color: '#8A93A3', fontSize: 11, textAlign: 'center' },
+  radioAltitude: { position: 'absolute', bottom: 8, alignSelf: 'center', borderWidth: 1, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 3 },
+  radioAltitudeText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
