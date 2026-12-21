@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { font, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
-import { ALTITUDE_UNITS, SPEED_UNITS, type AltitudeUnit, type SpeedUnit } from '@planar/shared';
+import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
 import { useSettings } from '@/settings/store';
 import type { SettingsFormProps } from './settings-form.types';
 
@@ -11,7 +11,7 @@ export type { DataStatus } from './settings-form.types';
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
-  const { speedUnit, altitudeUnit, setSpeedUnit, setAltitudeUnit, recordRaw, setRecordRaw, adaptiveSampling, setAdaptiveSampling } = useSettings();
+  const { speedUnit, altitudeUnit, verticalSpeedUnit, setSpeedUnit, setAltitudeUnit, setVerticalSpeedUnit, recordRaw, setRecordRaw, adaptiveSampling, setAdaptiveSampling } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
 
   return (
@@ -37,6 +37,18 @@ export function SettingsForm({ status }: SettingsFormProps) {
             modifiers={[pickerStyle('segmented')]}
           >
             {ALTITUDE_UNITS.map((u) => (
+              <Text key={u} modifiers={[tag(u)]}>
+                {t(`units.${u}`)}
+              </Text>
+            ))}
+          </Picker>
+          <Picker<VerticalSpeedUnit>
+            label={t('inflight.verticalSpeed')}
+            selection={verticalSpeedUnit}
+            onSelectionChange={setVerticalSpeedUnit}
+            modifiers={[pickerStyle('segmented')]}
+          >
+            {VERTICAL_SPEED_UNITS.map((u) => (
               <Text key={u} modifiers={[tag(u)]}>
                 {t(`units.${u}`)}
               </Text>

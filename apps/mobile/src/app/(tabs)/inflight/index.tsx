@@ -74,7 +74,7 @@ export default function InFlightScreen() {
   const { style, error: mapError } = useBasemap(packs);
   const runways = useRunways();
   const plans = useAirportPlans(flight ? [flight.dep_ident, flight.arr_ident] : []);
-  const { speedUnit, altitudeUnit, inflightView: view, setInflightView } = useSettings();
+  const { speedUnit, altitudeUnit, verticalSpeedUnit, inflightView: view, setInflightView } = useSettings();
   const { status, mode, speedup, error, points, last, pressureHpa } = useTracking();
 
   // Live cabin pressure while this screen is visible, even before tracking starts.
@@ -162,6 +162,7 @@ export default function InFlightScreen() {
     simulating,
     speedUnit,
     altitudeUnit,
+    verticalSpeedUnit,
     eta: eta ? timeFmt.format(eta) : null,
     toGo: progress ? formatKm(progress.toGoM, i18n.language) : null,
   };

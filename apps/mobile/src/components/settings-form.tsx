@@ -14,14 +14,14 @@ import { router } from 'expo-router';
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
 import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
-import { ALTITUDE_UNITS, SPEED_UNITS, type AltitudeUnit, type SpeedUnit } from '@planar/shared';
+import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
 import { useSettings } from '@/settings/store';
 import { syncBackgroundTasks } from '@/packs/background';
 import type { SettingsFormProps } from './settings-form.types';
 
 export type { DataStatus } from './settings-form.types';
 
-function Choice<T extends SpeedUnit | AltitudeUnit>({
+function Choice<T extends SpeedUnit | AltitudeUnit | VerticalSpeedUnit>({
   label,
   options,
   value,
@@ -40,7 +40,7 @@ function Choice<T extends SpeedUnit | AltitudeUnit>({
         {options.map((o) => (
           <SegmentedButton key={o} selected={o === value} onClick={() => onChange(o)}>
             <SegmentedButton.Label>
-              <Text>{t(`units.${o as SpeedUnit | AltitudeUnit}`)}</Text>
+              <Text>{t(`units.${o as SpeedUnit | AltitudeUnit | VerticalSpeedUnit}`)}</Text>
             </SegmentedButton.Label>
           </SegmentedButton>
         ))}
@@ -67,8 +67,10 @@ export function SettingsForm({ status }: SettingsFormProps) {
   const {
     speedUnit,
     altitudeUnit,
+    verticalSpeedUnit,
     setSpeedUnit,
     setAltitudeUnit,
+    setVerticalSpeedUnit,
     recordRaw,
     setRecordRaw,
     adaptiveSampling,
@@ -87,6 +89,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
         </Text>
         <Choice label={t('settings.speed')} options={SPEED_UNITS} value={speedUnit} onChange={setSpeedUnit} />
         <Choice label={t('settings.altitude')} options={ALTITUDE_UNITS} value={altitudeUnit} onChange={setAltitudeUnit} />
+        <Choice label={t('inflight.verticalSpeed')} options={VERTICAL_SPEED_UNITS} value={verticalSpeedUnit} onChange={setVerticalSpeedUnit} />
         <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
           {t('settings.data')}
         </Text>

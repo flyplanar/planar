@@ -7,8 +7,9 @@ import { daysFromToday } from './use-flight-status';
 export type Tone = 'onTime' | 'early' | 'late' | 'cancelled' | 'unknown' | 'air';
 export type Phase = 'before' | 'enRoute' | 'done';
 
-/** Minutes from which a time counts as late or early (and changes colour). */
-const SLACK_MIN = 5;
+/** A flight is on time up to 14 min late (the usual airline definition); early from 5 min. */
+const LATE_MIN = 15;
+const EARLY_MIN = 5;
 
 export function isTroubled(r: FlightStatusReport): boolean {
   return r.status === 'cancelled' || r.status === 'diverted' || r.mayBeCancelled;
@@ -34,8 +35,8 @@ export function phaseOf(r: FlightStatusReport | null | undefined, departureDate:
 export function timeTone(r: FlightStatusReport, delay: number | null | undefined): Tone {
   if (r.status === 'cancelled') return 'cancelled';
   if (delay == null) return r.status === 'unknown' ? 'unknown' : 'onTime';
-  if (delay >= SLACK_MIN) return 'late';
-  if (delay <= -SLACK_MIN) return 'early';
+  if (delay >= LATE_MIN) return 'late';
+  if (delay <= -EARLY_MIN) return 'early';
   return 'onTime';
 }
 
