@@ -7,13 +7,18 @@
   "scripts": {
     "airports": "node build-airports.ts",
     "world-map": "node build-world-map.ts",
-    "build": "npm run airports && npm run world-map",
+    "pois": "node build-pois.ts",
+    "countries": "node build-countries.ts",
+    "build": "npm run airports && npm run world-map && npm run pois",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test csv.test.ts data.test.ts",
+    "test": "node --test csv.test.ts data.test.ts poi-data.test.ts",
     "fetch-app-data": "node fetch-app-data.ts"
   },
   "dependencies": {
     "@planar/shared": "*",
-    "@planar/tiles": "*"
+    "@planar/tiles": "*",
+    "@planar/flight-engine": "*",
+    "fflate": "^0.8.4",
+    "shpjs": "^6.2.0"
   }
 }

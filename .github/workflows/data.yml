@@ -1,10 +1,11 @@
 # Monthly offline data release (J1b).
 #
-# Builds, from the latest Protomaps daily planet and OurAirports:
+# Builds, from the latest Protomaps daily planet, OurAirports, Natural Earth and GeoNames:
 #   - the data bundled into the app (airports.db, world map z0–5, label fonts), role "app";
 #   - world-z6.pmtiles, downloaded whole by the app (≤ 64 MiB, decision D10), role "pack";
 #   - world-z9 and world-z10-{west,east}, read by the app only through HTTP Range requests to
 #     extract each flight's corridor (J1c), role "source".
+#   - named POI grid shards from Natural Earth and GeoNames cities15000, role "source".
 # and publishes them as release `data-YYYYMMDD`, plus `data-latest/manifest.json` pointing to it.
 #
 # Cost: one run a month, roughly 30–60 runner minutes, well inside GitHub's free allowance.
@@ -77,6 +78,7 @@ jobs:
         run: |
           node tools/data/build-airports.ts
           node tools/data/build-world-map.ts ${{ steps.build.outputs.date }}
+          node tools/data/build-pois.ts dist/pois
 
       - name: Install the pmtiles CLI
         if: steps.build.outputs.skip != 'true'
@@ -105,13 +107,17 @@ jobs:
       - name: Write the manifest (enforces the size limits)
         if: steps.build.outputs.skip != 'true'
         run: |
+          inputs=(
+            'pack:world-z6.pmtiles=dist/world-z6.pmtiles'
+            'source:world-z9.pmtiles=dist/world-z9.pmtiles'
+            'source:world-z10-west.pmtiles=dist/world-z10-west.pmtiles'
+            'source:world-z10-east.pmtiles=dist/world-z10-east.pmtiles'
+          )
+          for file in dist/pois/*.json; do inputs+=("source:$(basename "$file")=$file"); done
           node tools/data/manifest.ts --app \
             --tag "${{ steps.build.outputs.tag }}" --source "${{ steps.build.outputs.url }}" \
             --out dist/manifest.json --list-assets dist/assets.tsv \
-            pack:world-z6.pmtiles=dist/world-z6.pmtiles \
-            source:world-z9.pmtiles=dist/world-z9.pmtiles \
-            source:world-z10-west.pmtiles=dist/world-z10-west.pmtiles \
-            source:world-z10-east.pmtiles=dist/world-z10-east.pmtiles
+            "${inputs[@]}"
           mkdir -p dist/upload
           while IFS=$'\t' read -r name file; do ln -f "$file" "dist/upload/$name"; done < dist/assets.tsv
           cp dist/manifest.json dist/upload/manifest.json

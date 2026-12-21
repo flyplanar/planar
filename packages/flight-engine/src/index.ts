@@ -7,3 +7,4 @@ export * from './dead-reckoning.ts';
 export * from './kalman.ts';
 export * from './sampling.ts';
 export * from './attitude.ts';
+export * from './poi.ts';

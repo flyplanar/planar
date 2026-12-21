@@ -28,7 +28,7 @@ import { FONT_RANGES, FONT_STACKS } from './fonts.ts';
 export const RELEASE_ASSET_LIMIT_BYTES = 2 * 1024 * 1024 * 1024 - 1;
 
 export const ATTRIBUTION =
-  'Map data © OpenStreetMap contributors (ODbL), basemap by Protomaps; airports from OurAirports (public domain); fonts Noto Sans (SIL OFL 1.1).';
+  'Map data © OpenStreetMap contributors (ODbL), basemap by Protomaps; airports from OurAirports (public domain); offline POIs from Natural Earth (public domain) and GeoNames (CC BY 4.0, https://www.geonames.org/); fonts Noto Sans (SIL OFL 1.1).';
 
 export interface FileInput {
   role: DataFileRole;
