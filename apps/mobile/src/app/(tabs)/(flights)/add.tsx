@@ -1,13 +1,16 @@
 import { BcbpError, isDateString, localDateString, parseBoardingPass, parseFlightNumber, type BoardingPassLeg } from '@planar/shared';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import * as Crypto from 'expo-crypto';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
+import type { SFSymbol } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { AirportPicker } from '@/components/airport-picker';
 import { Glyph } from '@/components/flights/glyph';
-import { AppText, Card, PrimaryButton } from '@/components/ui';
+import { FORM_LEADING, FormRow, FormSection } from '@/components/kit/add-flight-form';
+import { SheetHeaderActions } from '@/components/kit/add-flight-sheet';
+import { AppText } from '@/components/ui';
 import { importFromImage, importFromWalletPass, type ImportResult } from '@/boarding/import';
 import { clearScannedPass, useScannedPass } from '@/boarding/store';
 import { getAirportByIata, type AirportRow } from '@/db/airports';
@@ -17,41 +20,8 @@ import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { watchFlightOnInstance } from '@/providers/instance';
 import { findRoute } from '@/providers/route-lookup';
-import { radius, spacing } from '@/theme/tokens';
+import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-
-function Field({
-  label,
-  error,
-  ...input
-}: React.ComponentProps<typeof TextInput> & { label: string; error?: string | null }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.block}>
-      <AppText variant="caption" muted>
-        {label}
-      </AppText>
-      <TextInput
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={label}
-        style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: error ? colors.danger : colors.border }]}
-        {...input}
-      />
-      {error ? (
-        <AppText variant="caption" style={{ color: colors.danger }} accessibilityLiveRegion="polite">
-          {error}
-        </AppText>
-      ) : null}
-    </View>
-  );
-}
-
-/** Leave the add sheet. Opened from a deep link (planar://add) there is no presenter to dismiss to. */
-function closeSheet() {
-  if (router.canDismiss()) router.dismiss();
-  else if (router.canGoBack()) router.back();
-  else router.replace('/');
-}
 
 /**
  * Show the saved flight in place of the form. Presented over the list, the sheet is dismissed first;
@@ -210,37 +180,39 @@ export default function AddFlightScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerLeft: () => (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('flights.cancel')} onPress={closeSheet} hitSlop={8}>
-              <AppText style={{ color: colors.accent }}>{t('flights.cancel')}</AppText>
-            </Pressable>
-          ),
-        }}
+      <SheetHeaderActions
+        cancelLabel={t('flights.cancel')}
+        confirm={{ label: t('flights.addConfirm'), onPress: () => void save(), disabled: !canSave, testID: 'save-flight' }}
       />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Card style={styles.sourceCard}>
-            <AppText variant="headline" style={styles.sectionTitle} accessibilityRole="header">
-              {t('scan.fromPass')}
-            </AppText>
-            <View style={styles.sources}>
-              <SourceButton ios="camera.viewfinder" fallback="▦" label={t('scan.camera')} onPress={() => router.push('/scan')} />
-              <SourceButton ios="photo" fallback="▧" label={t('scan.image')} onPress={() => void runImport(importFromImage)} />
-              {Platform.OS === 'ios' ? (
-                <SourceButton ios="wallet.pass.fill" fallback="▤" label={t('scan.wallet')} onPress={() => void runImport(importFromWalletPass)} />
-              ) : null}
-            </View>
-            {passNote ? (
-              <AppText variant="callout" muted accessibilityLiveRegion="polite">
-                {passNote}
-              </AppText>
+      <ScrollView
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        <FormSection title={t('scan.fromPass')} footer={passNote}>
+          <View style={styles.sources}>
+            <SourceButton icon="camera.viewfinder" fallback="▦" label={t('scan.camera')} onPress={() => router.push('/scan')} />
+            <SourceDivider />
+            <SourceButton icon="photo.on.rectangle" fallback="▧" label={t('scan.image')} onPress={() => void runImport(importFromImage)} />
+            {Platform.OS === 'ios' ? (
+              <>
+                <SourceDivider />
+                <SourceButton icon="wallet.pass" fallback="▤" label={t('scan.wallet')} onPress={() => void runImport(importFromWalletPass)} />
+              </>
             ) : null}
-          </Card>
-          <Card style={styles.formCard}>
-            <Field
-              label={t('flights.flightNumber')}
+          </View>
+        </FormSection>
+
+        <FormSection
+          title={t('flights.flightNumber')}
+          footer={numberError ?? lookup.note}
+          footerTone={numberError ? 'danger' : 'muted'}
+        >
+          <FormRow>
+            <TextInput
               testID="flight-number-input"
               value={number}
               onChangeText={(v) => {
@@ -249,70 +221,98 @@ export default function AddFlightScreen() {
                 setLookup({ busy: false, note: null });
               }}
               placeholder={t('flights.flightNumberPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel={t('flights.flightNumber')}
               autoCapitalize="characters"
               autoCorrect={false}
-              error={numberError}
+              clearButtonMode="while-editing"
+              returnKeyType="done"
+              style={[styles.input, { color: colors.text }]}
             />
-            {parsedNumber ? (
-              <View style={styles.lookup}>
-                <Pressable accessibilityRole="button" onPress={() => void fillRoute()} disabled={lookup.busy} hitSlop={8}>
-                  <AppText style={{ color: colors.accent }}>{lookup.busy ? t('flights.routeSearching') : t('flights.findRoute')}</AppText>
-                </Pressable>
-                {lookup.note ? (
-                  <AppText variant="caption" muted accessibilityLiveRegion="polite">
-                    {lookup.note}
-                  </AppText>
-                ) : null}
+          </FormRow>
+          {parsedNumber ? (
+            <FormRow onPress={() => void fillRoute()} disabled={lookup.busy} accessibilityState={{ disabled: lookup.busy, busy: lookup.busy }}>
+              <View style={styles.leading}>
+                {lookup.busy ? <ActivityIndicator size="small" color={colors.accent} /> : <Glyph ios="magnifyingglass" fallback="⌕" size={18} color={colors.accent} />}
               </View>
-            ) : null}
-            <AirportPicker testID="flight-departure-airport" label={t('flights.departure')} value={departure} onChange={setDeparture} />
-            <AirportPicker testID="flight-arrival-airport" label={t('flights.arrival')} value={arrival} onChange={setArrival} />
-            {sameAirport ? <AppText style={{ color: colors.danger }}>{sameAirport}</AppText> : null}
-            <DateField testID="flight-date-input" label={t('flights.date')} value={date} onChange={setDate} error={dateError} />
-            <Field
-              label={t('flights.seat')}
+              <AppText style={[styles.flex, { color: colors.accent }]}>
+                {lookup.busy ? t('flights.routeSearching') : t('flights.findRoute')}
+              </AppText>
+            </FormRow>
+          ) : null}
+        </FormSection>
+
+        <FormSection
+          title={t('flights.route')}
+          footer={sameAirport ?? (departure && arrival ? null : t('flights.airportHint'))}
+          footerTone={sameAirport ? 'danger' : 'muted'}
+        >
+          <AirportPicker
+            testID="flight-departure-airport"
+            icon="airplane.departure"
+            label={t('flights.departure')}
+            value={departure}
+            onChange={setDeparture}
+          />
+          <AirportPicker testID="flight-arrival-airport" icon="airplane.arrival" label={t('flights.arrival')} value={arrival} onChange={setArrival} />
+        </FormSection>
+
+        <FormSection footer={dateError ?? error} footerTone="danger">
+          <DateRow testID="flight-date-input" label={t('flights.date')} value={date} onChange={setDate} />
+          <FormRow>
+            <AppText style={styles.rowLabel} numberOfLines={1}>
+              {t('flights.seat')}
+            </AppText>
+            <TextInput
               testID="flight-seat-input"
               value={seat}
               onChangeText={setSeat}
               placeholder={t('flights.seatPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel={t('flights.seat')}
               autoCapitalize="characters"
               autoCorrect={false}
+              returnKeyType="done"
+              maxLength={5}
+              style={[styles.input, styles.trailingInput, { color: colors.text }]}
             />
-          </Card>
-          {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
-          <PrimaryButton testID="save-flight" label={t('flights.save')} disabled={!canSave} onPress={() => void save()} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </FormRow>
+        </FormSection>
+      </ScrollView>
     </>
   );
 }
 
-function SourceButton({ ios, fallback, label, onPress }: { ios: Parameters<typeof Glyph>[0]['ios']; fallback: string; label: string; onPress: () => void }) {
+function SourceDivider() {
+  const { colors } = useTheme();
+  return <View style={[styles.sourceDivider, { backgroundColor: colors.border }]} />;
+}
+
+function SourceButton({ icon, fallback, label, onPress }: { icon: SFSymbol; fallback: string; label: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.source, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.74 : 1 }]}
+      style={({ pressed }) => [styles.source, pressed && { backgroundColor: colors.surfaceMuted }]}
     >
-      <View style={[styles.sourceIcon, { backgroundColor: colors.surfaceMuted }]}>
-        <Glyph ios={ios} fallback={fallback} size={20} color={colors.accent} />
-      </View>
-      <AppText variant="caption" style={[styles.sourceLabel, { color: colors.text }]} numberOfLines={1}>
+      <Glyph ios={icon} fallback={fallback} size={22} color={colors.accent} />
+      <AppText variant="caption" style={{ color: colors.accent }} numberOfLines={1}>
         {label}
       </AppText>
     </Pressable>
   );
 }
 
-function DateField({ label, value, onChange, error, testID }: { label: string; value: string; onChange: (date: string) => void; error: string | null; testID?: string }) {
+/** Departure date row: the system compact picker on iOS, a dialog on Android. */
+function DateRow({ label, value, onChange, testID }: { label: string; value: string; onChange: (date: string) => void; testID?: string }) {
   const { colors, scheme } = useTheme();
   const { i18n, t } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
   const parsedDate = new Date(`${value}T12:00:00`);
   const selectedDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
-  const formattedDate = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }).format(selectedDate);
+  const formattedDate = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).format(selectedDate);
   const pickerProps = {
     value: selectedDate,
     mode: 'date' as const,
@@ -321,83 +321,50 @@ function DateField({ label, value, onChange, error, testID }: { label: string; v
     onValueChange: (_event: unknown, date: Date) => onChange(localDateString(date)),
   };
 
-  return (
-    <View style={styles.block}>
-      <AppText variant="caption" muted>
-        {label}
-      </AppText>
-      {Platform.OS === 'ios' ? (
-        <View style={[styles.datePickerContainer, { backgroundColor: colors.surfaceMuted }]}>
-          <DateTimePicker
-            {...pickerProps}
-            testID={testID}
-            display="compact"
-            locale={i18n.language.startsWith('fr') ? 'fr_FR' : 'en_GB'}
-            style={styles.nativeDatePicker}
-          />
-        </View>
-      ) : (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${label}, ${formattedDate}`}
-            testID={testID}
-            onPress={() => setDialogOpen(true)}
-            style={({ pressed }) => [styles.dateButton, { backgroundColor: colors.surfaceMuted, opacity: pressed ? 0.72 : 1 }]}
-          >
-            <AppText style={styles.dateText}>{formattedDate}</AppText>
-            <Glyph ios="calendar" fallback="▦" size={19} color={colors.accent} />
-          </Pressable>
-          {dialogOpen ? (
-            <DateTimePicker
-              {...pickerProps}
-              presentation="dialog"
-              negativeButton={{ label: t('flights.cancel') }}
-              onValueChange={(_event, date) => {
-                onChange(localDateString(date));
-                setDialogOpen(false);
-              }}
-              onDismiss={() => setDialogOpen(false)}
-            />
-          ) : null}
-        </>
-      )}
-      {error ? (
-        <AppText variant="caption" style={{ color: colors.danger }} accessibilityLiveRegion="polite">
-          {error}
+  if (Platform.OS === 'ios') {
+    return (
+      <FormRow>
+        <AppText style={styles.rowLabel} numberOfLines={1}>
+          {label}
         </AppText>
+        <DateTimePicker {...pickerProps} testID={testID} display="compact" locale={i18n.language.startsWith('fr') ? 'fr_FR' : 'en_GB'} />
+      </FormRow>
+    );
+  }
+
+  return (
+    <>
+      <FormRow testID={testID} accessibilityLabel={`${label}, ${formattedDate}`} onPress={() => setDialogOpen(true)}>
+        <AppText style={styles.rowLabel} numberOfLines={1}>
+          {label}
+        </AppText>
+        <AppText style={[styles.dateValue, { color: colors.accent }]}>{formattedDate}</AppText>
+      </FormRow>
+      {dialogOpen ? (
+        <DateTimePicker
+          {...pickerProps}
+          presentation="dialog"
+          negativeButton={{ label: t('flights.cancel') }}
+          onValueChange={(_event, date) => {
+            onChange(localDateString(date));
+            setDialogOpen(false);
+          }}
+          onDismiss={() => setDialogOpen(false)}
+        />
       ) : null}
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
-  sourceCard: { gap: spacing.md },
-  sectionTitle: { fontWeight: '700' },
-  formCard: { gap: spacing.lg },
-  block: { gap: spacing.sm },
-  lookup: { gap: spacing.xs, marginTop: -spacing.sm },
-  sources: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  source: {
-    flexBasis: '31%',
-    flexGrow: 1,
-    minWidth: 88,
-    minHeight: 68,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  sourceIcon: { width: 36, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  sourceLabel: { fontWeight: '700' },
-  datePickerContainer: { minHeight: 54, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md },
-  nativeDatePicker: { width: '100%', height: 40 },
-  dateButton: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, borderRadius: radius.md },
-  dateText: { fontVariant: ['tabular-nums'] },
-  input: { minHeight: 54, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: spacing.md, paddingVertical: spacing.md, fontSize: 17 },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
+  sources: { flexDirection: 'row', alignItems: 'stretch' },
+  source: { flex: 1, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.xs, paddingVertical: spacing.md },
+  sourceDivider: { width: StyleSheet.hairlineWidth, marginVertical: spacing.md },
+  leading: { width: FORM_LEADING, alignItems: 'center' },
+  rowLabel: { flex: 1 },
+  input: { flex: 1, minHeight: 44, fontSize: 17, paddingVertical: 0 },
+  trailingInput: { flex: 0, minWidth: 72, textAlign: 'right' },
+  dateValue: { fontVariant: ['tabular-nums'] },
 });

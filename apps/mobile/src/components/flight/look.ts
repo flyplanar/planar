@@ -1,7 +1,7 @@
-/** How a flight looks from its status: hero gradient, progress phase and time colours. */
+/** How a flight looks from its status: progress phase, status label and time colours. */
 import type { FlightStatusReport } from '@planar/shared';
+import type { TFunction } from 'i18next';
 import { Platform } from 'react-native';
-import type { GradientName } from '@/theme/brand';
 import { daysFromToday } from './use-flight-status';
 
 export type Tone = 'onTime' | 'early' | 'slight' | 'late' | 'cancelled' | 'unknown' | 'air';
@@ -12,14 +12,6 @@ export const LATE_AFTER_MIN = 15;
 
 export function isTroubled(r: FlightStatusReport): boolean {
   return r.status === 'cancelled' || r.status === 'diverted' || r.mayBeCancelled;
-}
-
-export function heroGradient(r: FlightStatusReport | null | undefined): GradientName {
-  if (!r) return 'sunset';
-  if (isTroubled(r)) return 'dusk';
-  if (r.status === 'departed' || r.status === 'airborne' || r.status === 'landed' || r.status === 'arrived') return 'lagoon';
-  if ((r.delayMinutes ?? 0) > LATE_AFTER_MIN || (r.status === 'delayed' && r.delayMinutes == null)) return 'dusk';
-  return 'sunset';
 }
 
 export function phaseOf(r: FlightStatusReport | null | undefined, departureDate: string): Phase {
@@ -38,6 +30,29 @@ export function timeTone(r: FlightStatusReport, delay: number | null | undefined
   if (delay >= 1) return 'slight';
   if (delay < 0) return 'early';
   return 'onTime';
+}
+
+/** The provider's status as one coloured word: "On time", "Delayed", "Cancelled"… */
+export function statusSummary(r: FlightStatusReport, t: TFunction): { tone: Tone; label: string } {
+  if (r.mayBeCancelled) return { tone: 'late', label: t('status.mayBeCancelled') };
+  const label = t(`status.values.${r.status}`);
+  switch (r.status) {
+    case 'cancelled':
+    case 'diverted':
+      return { tone: 'cancelled', label };
+    case 'departed':
+    case 'airborne':
+      return { tone: 'air', label };
+    case 'landed':
+    case 'arrived':
+      return { tone: timeTone(r, r.arrivalDelayMinutes), label };
+    case 'unknown':
+      return { tone: 'unknown', label };
+    case 'delayed':
+      return { tone: r.delayMinutes == null ? 'late' : timeTone(r, r.delayMinutes), label };
+    default:
+      return { tone: timeTone(r, r.delayMinutes), label };
+  }
 }
 
 /** Rounded system face for the big playful numbers (iOS); the default face elsewhere. */

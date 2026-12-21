@@ -1,11 +1,26 @@
-import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { SymbolView, type SFSymbol, type SymbolType, type SymbolWeight } from 'expo-symbols';
 import { Platform, Text } from 'react-native';
 
 /**
  * A small decorative icon: an SF Symbol on iOS, a text glyph elsewhere. Always hidden from
  * screen readers — the surrounding element carries the label.
  */
-export function Glyph({ ios, fallback, size = 16, color }: { ios: SFSymbol; fallback: string; size?: number; color: string }) {
+export function Glyph({
+  ios,
+  fallback,
+  size = 16,
+  color,
+  weight = 'semibold',
+  type = 'monochrome',
+}: {
+  ios: SFSymbol;
+  fallback: string;
+  size?: number;
+  color: string;
+  weight?: SymbolWeight;
+  /** "multicolor" keeps the symbol's own system colours (weather symbols). */
+  type?: SymbolType;
+}) {
   const text = (
     <Text
       accessible={false}
@@ -22,8 +37,9 @@ export function Glyph({ ios, fallback, size = 16, color }: { ios: SFSymbol; fall
       name={{ ios }}
       fallback={text}
       size={size}
-      tintColor={color}
-      weight="semibold"
+      type={type}
+      tintColor={type === 'multicolor' ? undefined : color}
+      weight={weight}
       resizeMode="scaleAspectFit"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"

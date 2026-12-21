@@ -5,14 +5,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { formatKm, formatMegabytes } from '@/components/format';
-import { Stat, statGrid } from '@/components/stat';
-import { AppText, Card, PrimaryButton } from '@/components/ui';
+import {
+  LogbookActionRow,
+  LogbookGroup,
+  LogbookLinkRow,
+  LogbookSectionFooter,
+  LogbookSectionHeader,
+  LogbookTextRow,
+  LogbookValueRow,
+} from '@/components/kit/logbook-list';
+import { LogbookStatGrid, LogbookStatTile } from '@/components/kit/logbook-stats';
+import { logbookIcons } from '@/components/kit/logbook-symbol';
+import { AppText } from '@/components/ui';
 import { deleteTrack, getLoggedTrack, loadBatterySamples, loadPoints, type LoggedTrack } from '@/db/tracks';
 import { shareTrack } from '@/logbook/export';
 import { summaryOf } from '@/logbook/summaries';
 import { pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
 import { useSettings } from '@/settings/store';
+import { brand, routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import {
@@ -40,11 +51,6 @@ interface TrackDetail {
 
 const COUNTRY_NAMES: Readonly<Record<string, string>> = Object.fromEntries(NATURAL_EARTH_COUNTRIES.map((country) => [country.code, country.name]));
 
-/** Regional-indicator flag for an ISO 3166-1 alpha-2 code, or an empty string for other codes. */
-function countryFlag(code: string): string {
-  return /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65)) : '';
-}
-
 /** Localized country name when the runtime provides region display names, else the bundled Natural Earth name. */
 function countryName(code: string, language: string): string {
   try {
@@ -61,7 +67,7 @@ function countryName(code: string, language: string): string {
 export default function TrackScreen() {
   const clearance = useTabBarClearance();
   const { t, i18n } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { speedUnit, altitudeUnit } = useSettings();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { style } = useBasemap();
@@ -93,16 +99,22 @@ export default function TrackScreen() {
   const line = useMemo(() => (path ? routeGeoJSON(path) : null), [path]);
   const bounds = useMemo(() => (path ? pathBounds(path) : null), [path]);
 
-  if (data === undefined) return <ActivityIndicator style={styles.fill} />;
+  if (data === undefined) return <ActivityIndicator color={colors.accent} style={[styles.fill, { backgroundColor: colors.background }]} />;
   if (data === null) {
     return (
-      <View style={[styles.fill, styles.center]}>
-        <AppText>{t('logbook.notFound')}</AppText>
+      <View style={[styles.fill, styles.center, { backgroundColor: colors.background }]}>
+        <AppText muted>{t('logbook.notFound')}</AppText>
       </View>
     );
   }
   const { track, stats, batteryDrain, timeZones } = data;
-  const countries = data.countries.map((code) => ({ code, name: countryName(code, i18n.language), flag: countryFlag(code) }));
+  const countries = data.countries.map((code) => ({ code, name: countryName(code, i18n.language) }));
+  // The flight's route colour, as on the globe and in the list; grey for simulations.
+  const lineColor = track.simulated
+    ? statusColor[scheme].unknown
+    : track.dep_code && track.arr_code
+      ? routeColor(track.dep_code, track.arr_code)
+      : colors.accent;
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const title = track.dep_code && track.arr_code ? `${track.dep_code} → ${track.arr_code}` : t('logbook.unknownRoute');
   const exportFormats = [
@@ -133,7 +145,11 @@ export default function TrackScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.content, clearance]}
+        style={{ backgroundColor: colors.background }}
+      >
         {style && line && bounds ? (
           <View style={styles.map} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
@@ -143,123 +159,122 @@ export default function TrackScreen() {
                   id="track-line"
                   type="line"
                   layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-                  paint={{ 'line-color': track.simulated ? colors.estimated : colors.accent, 'line-width': 3 }}
+                  paint={{ 'line-color': lineColor, 'line-width': 3 }}
                 />
               </GeoJSONSource>
             </Map>
           </View>
         ) : null}
-        <Card style={styles.card}>
-          <View style={statGrid}>
-            <Stat label={t('logbook.distance')} value={formatKm(stats.distanceM, i18n.language)} />
-            <Stat label={t('logbook.airborne')} value={formatDuration(stats.airborneS / 60)} />
-            <Stat
+
+        {track.simulated ? (
+          <View style={[styles.simulated, { borderColor: colors.border }]}>
+            <AppText variant="caption" muted>
+              {t('logbook.simulated')}
+            </AppText>
+          </View>
+        ) : null}
+
+        <View style={styles.grid}>
+          <LogbookStatGrid>
+            <LogbookStatTile icon={logbookIcons.distance} label={t('logbook.statDistance')} value={formatKm(stats.distanceM, i18n.language)} />
+            <LogbookStatTile icon={logbookIcons.airborne} label={t('logbook.airborne')} value={formatDuration(stats.airborneS / 60)} />
+            <LogbookStatTile
+              icon={logbookIcons.altitude}
               label={t('logbook.maxAltitude')}
               value={stats.maxAltitudeM === null ? '—' : `${nf.format(convertAltitude(stats.maxAltitudeM, altitudeUnit))} ${t(`units.${altitudeUnit}`)}`}
             />
-            <Stat
+            <LogbookStatTile
+              icon={logbookIcons.speed}
               label={t('logbook.maxSpeed')}
               value={stats.maxGroundSpeedMps === null ? '—' : `${nf.format(convertSpeed(stats.maxGroundSpeedMps, speedUnit))} ${t(`units.${speedUnit}`)}`}
             />
-            <Stat label={t('logbook.duration')} value={formatDuration(stats.durationS / 60)} />
-            <Stat label={t('logbook.points')} value={nf.format(stats.points)} />
-            <Stat label={t('logbook.batteryUsage')} value={batteryDrain === null ? '—' : `${nf.format(batteryDrain)} %/h`} />
-          </View>
-        </Card>
-        <Card style={styles.card}>
-          <AppText variant="caption" muted>
-            {t('logbook.countriesTitle')}
-          </AppText>
-          {countries.length === 0 ? (
-            <AppText variant="callout" muted>{t('logbook.countriesNone')}</AppText>
-          ) : (
-            <View style={styles.chips}>
-              {countries.map((country) => (
-                <View
-                  key={country.code}
-                  accessible
-                  accessibilityLabel={country.name}
-                  style={[styles.chip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
-                >
-                  {country.flag ? (
-                    <AppText accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{country.flag}</AppText>
-                  ) : null}
-                  <AppText variant="callout">{country.name}</AppText>
-                </View>
-              ))}
-            </View>
-          )}
-        </Card>
-        <Card style={styles.card}>
-          <AppText variant="caption" muted>
-            {t('logbook.timezonesTitle')}
-          </AppText>
-          {timeZones.length === 0 ? (
-            <AppText variant="callout" muted>{t('logbook.timezonesNone')}</AppText>
-          ) : (
-            <View style={styles.zoneList}>
-              {timeZones.map((zone) => (
-                <AppText key={zone} variant="body" selectable>
-                  {zone.replaceAll('_', ' ')}
-                </AppText>
-              ))}
-            </View>
-          )}
-        </Card>
-        <Card style={styles.card}>
-          <AppText variant="caption" muted>
-            {t('logbook.dilation')}
-          </AppText>
-          <AppText variant="headline">
-            {t('logbook.dilationValue', { sign: stats.timeDilationS >= 0 ? '+' : '−', nanoseconds: nf.format(Math.abs(stats.timeDilationS) * 1e9) })}
-          </AppText>
-          <AppText variant="callout" muted>
-            {t('logbook.dilationHow')}
-          </AppText>
-        </Card>
-        <Card style={styles.card}>
-          <AppText variant="caption" muted>
-            {t('logbook.exportTitle')}
-          </AppText>
-          <View style={styles.exports}>
-            {exportFormats.map(({ format, label, accessibleFormat }) => (
-              <PrimaryButton
-                key={format}
-                style={[styles.flex, styles.exportFormat]}
-                accessibilityLabel={t('logbook.exportFormatA11y', { format: accessibleFormat })}
-                label={label}
-                onPress={() => void shareTrack(data.points, title, format)}
-              />
-            ))}
-          </View>
-        </Card>
-        {raw !== null ? (
-          <Card style={styles.card}>
-            <AppText variant="caption" muted>
-              {t('logbook.rawTitle')}
-            </AppText>
-            <AppText variant="headline">{formatMegabytes(raw, i18n.language)}</AppText>
-            <AppText variant="callout" muted>
-              {t('logbook.rawHow')}
-            </AppText>
-            <PrimaryButton label={t('logbook.exportRaw')} onPress={() => void shareRaw(track.id, title).catch(fail)} />
-            <AppText variant="callout" muted>
-              {t('logbook.replayHint')}
-            </AppText>
-            <View style={styles.exports}>
-              {SPEEDUPS.map((n) => (
-                <PrimaryButton
-                  key={n}
-                  style={styles.flex}
-                  label={`×${n}`}
-                  accessibilityLabel={t('logbook.replay', { n })}
-                  onPress={() => replay(n)}
-                />
-              ))}
-            </View>
-          </Card>
+          </LogbookStatGrid>
+        </View>
+
+        {track.flight_id ? (
+          <LogbookGroup>
+            <LogbookLinkRow
+              href={{ pathname: '/flight/[id]', params: { id: track.flight_id } }}
+              icon={logbookIcons.flight}
+              tint={colors.accent}
+              title={t('logbook.openFlight')}
+            />
+          </LogbookGroup>
         ) : null}
-        <PrimaryButton label={t('logbook.delete')} tone="danger" onPress={confirmDelete} />
+
+        <LogbookSectionHeader title={t('logbook.recordingTitle')} />
+        <LogbookGroup>
+          <LogbookValueRow icon={logbookIcons.recording} tint={brand.dusk[0]} title={t('logbook.duration')} value={formatDuration(stats.durationS / 60)} />
+          <LogbookValueRow icon={logbookIcons.points} tint={brand.lagoon[1]} title={t('logbook.points')} value={nf.format(stats.points)} />
+          <LogbookValueRow
+            icon={logbookIcons.battery}
+            tint={brand.meadow[1]}
+            title={t('logbook.batteryUsage')}
+            value={batteryDrain === null ? '—' : `${nf.format(batteryDrain)} %/h`}
+          />
+          <LogbookValueRow
+            icon={logbookIcons.dilation}
+            tint={brand.sunset[0]}
+            title={t('logbook.dilation')}
+            value={t('logbook.dilationValue', { sign: stats.timeDilationS >= 0 ? '+' : '−', nanoseconds: nf.format(Math.abs(stats.timeDilationS) * 1e9) })}
+          />
+        </LogbookGroup>
+        <LogbookSectionFooter>{t('logbook.dilationHow')}</LogbookSectionFooter>
+
+        <LogbookSectionHeader title={t('logbook.countriesTitle')} />
+        {countries.length ? (
+          <LogbookGroup>
+            {countries.map((country) => (
+              <LogbookTextRow key={country.code} title={country.name} />
+            ))}
+          </LogbookGroup>
+        ) : (
+          <LogbookSectionFooter>{t('logbook.countriesNone')}</LogbookSectionFooter>
+        )}
+
+        <LogbookSectionHeader title={t('logbook.timezonesTitle')} />
+        {timeZones.length ? (
+          <LogbookGroup>
+            {timeZones.map((zone) => (
+              <LogbookTextRow key={zone} title={zone.replaceAll('_', ' ')} />
+            ))}
+          </LogbookGroup>
+        ) : (
+          <LogbookSectionFooter>{t('logbook.timezonesNone')}</LogbookSectionFooter>
+        )}
+
+        <LogbookSectionHeader title={t('logbook.exportTitle')} />
+        <LogbookGroup>
+          {exportFormats.map(({ format, label, accessibleFormat }) => (
+            <LogbookActionRow
+              key={format}
+              icon={logbookIcons.export}
+              title={label}
+              accessibilityLabel={t('logbook.exportFormatA11y', { format: accessibleFormat })}
+              onPress={() => void shareTrack(data.points, title, format)}
+            />
+          ))}
+        </LogbookGroup>
+
+        {raw !== null ? (
+          <>
+            <LogbookSectionHeader title={t('logbook.rawTitle')} />
+            <LogbookGroup>
+              <LogbookValueRow icon={logbookIcons.rawData} tint={brand.lagoon[1]} title={t('logbook.rawSize')} value={formatMegabytes(raw, i18n.language)} />
+              <LogbookActionRow icon={logbookIcons.export} title={t('logbook.exportRaw')} onPress={() => void shareRaw(track.id, title).catch(fail)} />
+              {SPEEDUPS.map((n) => (
+                <LogbookActionRow key={n} icon={logbookIcons.replay} title={t('logbook.replay', { n })} onPress={() => replay(n)} />
+              ))}
+            </LogbookGroup>
+            <LogbookSectionFooter>{t('logbook.rawHow')}</LogbookSectionFooter>
+          </>
+        ) : null}
+
+        <View style={styles.deleteGroup}>
+          <LogbookGroup>
+            <LogbookActionRow icon={logbookIcons.trash} tone="danger" title={t('logbook.delete')} onPress={confirmDelete} />
+          </LogbookGroup>
+        </View>
       </ScrollView>
     </>
   );
@@ -268,21 +283,16 @@ export default function TrackScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  content: { padding: spacing.lg, gap: spacing.md },
-  map: { height: 260, borderRadius: radius.md, overflow: 'hidden' },
-  card: { gap: spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  map: { height: 260, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden' },
+  simulated: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.md,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
   },
-  zoneList: { gap: spacing.xs },
-  exports: { flexDirection: 'row', gap: spacing.md },
-  flex: { flex: 1 },
-  exportFormat: { paddingHorizontal: spacing.sm },
+  grid: { marginTop: spacing.lg, marginBottom: spacing.lg },
+  deleteGroup: { marginTop: spacing.xl },
 });

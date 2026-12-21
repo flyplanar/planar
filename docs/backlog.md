@@ -9,7 +9,7 @@
 - Textes FR (tutoiement, apostrophe typographique ’) et EN avec des clés identiques dans `fr.ts` et `en.ts`. Pas de `ns` comme variable d'interpolation.
 - Identité visuelle Planar (`theme/brand.ts`) : couleurs vives et dégradés maison. **Jamais** de copie d'une autre app (mises en page, formes de badges, concept « passeport », bandes MRZ, thème violet), ni de logos de compagnies.
 - Chaque source de données : licence vérifiée sur la page officielle, attribution dans l'écran Crédits et dans `docs/`.
-- Pas de mention d'un assistant ou d'un agent dans le code, les commits ou la doc. Pas de fichiers `AGENTS.md` ou `CLAUDE.md` nouveaux.
+- Pas de mention d'un assistant ou d'un agent dans le code, les commits ou la doc.
 
 ## 1. Globe 3D du Carnet (priorité haute)
 

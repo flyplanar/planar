@@ -1,176 +1,178 @@
-import { distanceM, estimateBlockMinutes, formatDuration, type FlightStatusReport } from '@planar/shared';
+import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
+import type { FlightStatusReport } from '@planar/shared';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
-import { formatFlightDate, formatKm } from '@/components/format';
+import { StyleSheet, View } from 'react-native';
+import { formatFlightDate } from '@/components/format';
+import { AppText } from '@/components/ui';
 import type { FlightRow } from '@/db/flights';
-import { brand, gradient } from '@/theme/brand';
-import { spacing } from '@/theme/tokens';
+import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
+import { useBasemap } from '@/map/use-basemap';
+import { routeOf } from '@/packs/manager';
+import { routeColor, statusColor } from '@/theme/brand';
+import { radius, spacing } from '@/theme/tokens';
+import { useTheme } from '@/theme/use-theme';
 import { Glyph } from './glyph';
-import { heroGradient, phaseOf, roundedFace, withAlpha, type Phase } from './look';
+import { phaseOf, statusSummary, withAlpha } from './look';
 
-const INK = '#FFFFFF';
-/** Darkens the lower half a little so white text stays readable on the light end of a gradient. */
-const SHADE = 'linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.24) 100%)';
+/** The overview map shows the world and the bundled basemap only, never the flight's packs. */
+const PACKS = { world: null, corridor: null } as const;
+const MAP_PADDING = { top: 36, right: 40, bottom: 36, left: 40 };
 
-/** Colourful header of the flight sheet: number, date, big route codes, phase and quick facts. */
+/** Still overview of the route: the great-circle arc in the route's colour between both airports. */
+function RouteMap({ flight }: { flight: FlightRow }) {
+  const { colors, scheme } = useTheme();
+  const { style } = useBasemap(PACKS);
+  const path = useMemo(() => routeOf(flight), [flight]);
+  const bounds = useMemo(() => pathBounds(path), [path]);
+  const line = useMemo(() => routeGeoJSON(path), [path]);
+  const ends = useMemo(
+    () =>
+      endpointsGeoJSON([
+        { lat: flight.dep_lat, lon: flight.dep_lon, code: flight.dep_code },
+        { lat: flight.arr_lat, lon: flight.arr_lon, code: flight.arr_code },
+      ]),
+    [flight],
+  );
+  const accent = routeColor(flight.dep_code, flight.arr_code);
+  // Light route hues (lime, amber) need a darker edge on the light basemap to stay readable.
+  const casing = scheme === 'light' ? { color: colors.text, opacity: 0.22 } : { color: colors.background, opacity: 0.85 };
+
+  return (
+    <View
+      style={[styles.map, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {style ? (
+        <Map
+          style={StyleSheet.absoluteFill}
+          mapStyle={style}
+          logo={false}
+          attribution
+          compass={false}
+          dragPan={false}
+          touchZoom={false}
+          touchRotate={false}
+          touchPitch={false}
+          doubleTapZoom={false}
+          doubleTapHoldZoom={false}
+        >
+          <Camera initialViewState={{ bounds, padding: MAP_PADDING }} maxZoom={8} />
+          <GeoJSONSource id="route" data={line}>
+            <Layer
+              id="route-casing"
+              type="line"
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{ 'line-color': casing.color, 'line-opacity': casing.opacity, 'line-width': 5.5 }}
+            />
+            <Layer id="route-line" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': accent, 'line-width': 3 }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="ends" data={ends}>
+            <Layer
+              id="ends-dot"
+              type="circle"
+              paint={{ 'circle-radius': 5, 'circle-color': accent, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 2 }}
+            />
+            <Layer
+              id="ends-label"
+              type="symbol"
+              layout={{
+                'text-field': ['get', 'code'],
+                'text-font': ['noto-sans-medium'],
+                'text-size': 13,
+                'text-letter-spacing': 0.04,
+                // Short hops put both airports close together: each label tries another side before overlapping.
+                'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+                'text-radial-offset': 0.8,
+                'text-justify': 'auto',
+                'text-padding': 2,
+              }}
+              paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 1.5 }}
+            />
+          </GeoJSONSource>
+        </Map>
+      ) : null}
+    </View>
+  );
+}
+
+/** Top of the flight sheet: the route map, then the airport codes and cities, number, date and status. */
 export function FlightHero({ flight, report }: { flight: FlightRow; report: FlightStatusReport | null | undefined }) {
   const { t, i18n } = useTranslation();
-  const tone = heroGradient(report);
+  const { colors, scheme } = useTheme();
+  const accent = routeColor(flight.dep_code, flight.arr_code);
   const phase = phaseOf(report, flight.departure_date);
-  const dist = distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
   const number = flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : null;
-  const status = report ? (report.mayBeCancelled ? t('status.mayBeCancelled') : t(`status.values.${report.status}`)) : null;
   const date = formatFlightDate(flight.departure_date, i18n.language);
+  const status = report ? statusSummary(report, t) : null;
+  const tone = status ? statusColor[scheme][status.tone] : null;
 
   return (
-    <View style={[styles.shadow, { boxShadow: `0 12px 28px ${withAlpha(brand[tone][1], 0.35)}` }]}>
-      <View style={[styles.hero, { backgroundImage: `${SHADE}, ${gradient(tone, 135)}` }]}>
-        <View pointerEvents="none" style={[styles.ring, styles.ringBig]} />
-        <View pointerEvents="none" style={[styles.ring, styles.ringSmall]} />
+    <View style={styles.hero}>
+      <RouteMap flight={flight} />
 
-        <View style={styles.topRow}>
-          {number ? (
-            <View style={styles.pill} accessible accessibilityLabel={t('flightSheet.flightLabel', { number })}>
-              <Glyph ios="airplane" fallback="✈" size={13} color={INK} />
-              <Text style={[styles.pillText, styles.tabular]} maxFontSizeMultiplier={2}>
-                {number}
-              </Text>
-            </View>
-          ) : null}
-          <Text style={[styles.small, styles.flex]} numberOfLines={3} maxFontSizeMultiplier={2}>
-            {date}
-          </Text>
-          {status ? (
-            <View style={[styles.pill, styles.statusPill]} accessible accessibilityLabel={status} accessibilityLiveRegion="polite">
-              <View style={[styles.statusDot, { backgroundColor: brand[tone][1] }]} />
-              <Text style={[styles.pillText, styles.statusText]} maxFontSizeMultiplier={2}>
-                {status}
-              </Text>
-            </View>
-          ) : null}
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={`${t('flightSheet.routeLabel', { from: flight.dep_name, to: flight.arr_name })}. ${t(`flightSheet.phase.${phase}`)}`}
+        style={styles.route}
+      >
+        <View style={styles.codes}>
+          <AppText variant="display" style={styles.code} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {flight.dep_code}
+          </AppText>
+          <View style={styles.track}>
+            <View style={[styles.rule, { backgroundColor: withAlpha(accent, 0.45) }]} />
+            <Glyph ios="airplane" fallback="✈" size={18} color={accent} />
+            <View style={[styles.rule, { backgroundColor: withAlpha(accent, 0.45) }]} />
+          </View>
+          <AppText variant="display" style={[styles.code, styles.end]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {flight.arr_code}
+          </AppText>
         </View>
+        <View style={styles.cities}>
+          <AppText variant="callout" muted style={styles.flex} numberOfLines={2}>
+            {flight.dep_name}
+          </AppText>
+          <AppText variant="callout" muted style={[styles.flex, styles.end]} numberOfLines={2}>
+            {flight.arr_name}
+          </AppText>
+        </View>
+      </View>
 
-        <View
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={`${t('flightSheet.routeLabel', { from: flight.dep_name, to: flight.arr_name })}. ${t(`flightSheet.phase.${phase}`)}`}
-          style={styles.route}
+      <View style={styles.meta}>
+        <AppText
+          variant="callout"
+          style={[styles.flex, { color: colors.textMuted }]}
+          accessibilityLabel={[number ? t('flightSheet.flightLabel', { number }) : null, date].filter(Boolean).join(', ')}
         >
-          <View style={styles.codesRow}>
-            <Text style={styles.code} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={2}>
-              {flight.dep_code}
-            </Text>
-            <Track phase={phase} />
-            <Text style={[styles.code, styles.right]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={2}>
-              {flight.arr_code}
-            </Text>
+          {[number, date].filter(Boolean).join(' · ')}
+        </AppText>
+        {status && tone ? (
+          <View style={[styles.status, { backgroundColor: withAlpha(tone, 0.14) }]} accessible accessibilityLabel={status.label} accessibilityLiveRegion="polite">
+            <AppText variant="caption" style={[styles.statusText, { color: tone }]}>
+              {status.label}
+            </AppText>
           </View>
-          <View style={styles.namesRow}>
-            <Text style={[styles.city, styles.flex]} numberOfLines={3} maxFontSizeMultiplier={2}>
-              {flight.dep_name}
-            </Text>
-            <Text style={[styles.city, styles.flex, styles.right]} numberOfLines={3} maxFontSizeMultiplier={2}>
-              {flight.arr_name}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.chips}>
-          <HeroChip ios="ruler" fallback="↔" label={t('flights.distance')} value={formatKm(dist, i18n.language)} />
-          <HeroChip ios="clock" fallback="◷" label={t('flights.duration')} value={formatDuration(estimateBlockMinutes(dist))} />
-          {flight.seat ? <HeroChip ios="chair.fill" fallback="◼" label={t('flightSheet.seat')} value={flight.seat} /> : null}
-        </View>
+        ) : null}
       </View>
     </View>
   );
 }
-
-/** Dot — line — plane — line — dot; the plane sits where the flight is. */
-function Track({ phase }: { phase: Phase }) {
-  const travelled = phase === 'before' ? 0 : 1;
-  const left = phase === 'done' ? 0 : 1;
-  return (
-    <View style={styles.track} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <View style={[styles.node, styles.nodeFull]} />
-      <View style={[styles.line, styles.lineDone, { flexGrow: travelled }]} />
-      <View style={styles.plane}>
-        <Glyph ios="airplane" fallback="✈" size={20} color={INK} />
-      </View>
-      <View style={[styles.line, styles.lineTodo, { flexGrow: left }]} />
-      <View style={[styles.node, phase === 'done' ? styles.nodeFull : styles.nodeHollow]} />
-    </View>
-  );
-}
-
-function HeroChip({ ios, fallback, label, value }: { ios: Parameters<typeof Glyph>[0]['ios']; fallback: string; label: string; value: string }) {
-  return (
-    <View style={styles.chip} accessible accessibilityLabel={`${label}, ${value}`}>
-      <Glyph ios={ios} fallback={fallback} size={15} color={INK} />
-      <View>
-        <Text style={styles.chipLabel} maxFontSizeMultiplier={2}>
-          {label}
-        </Text>
-        <Text style={[styles.chipValue, styles.tabular]} maxFontSizeMultiplier={2}>
-          {value}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-const textShadow = { textShadowColor: 'rgba(0, 0, 0, 0.22)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 } as const;
 
 const styles = StyleSheet.create({
-  shadow: { borderRadius: 28 },
-  hero: { borderRadius: 28, overflow: 'hidden', padding: spacing.lg, paddingBottom: spacing.lg + 2, gap: spacing.lg, borderCurve: 'continuous' },
-  ring: { position: 'absolute', borderRadius: 999, borderColor: 'rgba(255, 255, 255, 0.14)' },
-  ringBig: { width: 240, height: 240, top: -110, right: -80, borderWidth: 26 },
-  ringSmall: { width: 96, height: 96, bottom: -40, left: '38%', borderWidth: 14, borderColor: 'rgba(255, 255, 255, 0.1)' },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  hero: { gap: spacing.md },
+  map: { height: 190, borderRadius: radius.md, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
+  route: { gap: 2, paddingHorizontal: spacing.xs },
+  codes: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  code: { fontVariant: ['tabular-nums'], letterSpacing: 0.5, maxWidth: '40%' },
+  track: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minWidth: 40 },
+  rule: { flex: 1, height: 2, borderRadius: 1 },
+  cities: { flexDirection: 'row', gap: spacing.lg },
+  end: { textAlign: 'right' },
   flex: { flex: 1 },
-  right: { textAlign: 'right' },
-  tabular: { fontVariant: ['tabular-nums'] },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
-  },
-  statusPill: { backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: 'transparent' },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  statusText: { color: brand.night[0] },
-  pillText: { color: INK, fontSize: 14, lineHeight: 18, fontWeight: '700', fontFamily: roundedFace },
-  small: { color: INK, fontSize: 14, lineHeight: 18, fontWeight: '600', opacity: 0.95, ...textShadow },
-  route: { gap: 2 },
-  codesRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  code: { color: INK, fontSize: 50, lineHeight: 56, fontWeight: '900', letterSpacing: 1, fontFamily: roundedFace, minWidth: 60, maxWidth: '42%', ...textShadow },
-  namesRow: { flexDirection: 'row', gap: spacing.lg },
-  city: { color: INK, fontSize: 15, lineHeight: 19, fontWeight: '600', opacity: 0.95, ...textShadow },
-  track: { flex: 1, minWidth: 48, flexDirection: 'row', alignItems: 'center' },
-  node: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: INK },
-  nodeFull: { backgroundColor: INK },
-  nodeHollow: { backgroundColor: 'transparent' },
-  line: { height: 3, flexBasis: 0, borderRadius: 2 },
-  lineDone: { backgroundColor: INK },
-  lineTodo: { backgroundColor: 'rgba(255, 255, 255, 0.4)' },
-  plane: { paddingHorizontal: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: 18,
-    borderTopLeftRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  chipLabel: { color: INK, fontSize: 11, lineHeight: 14, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, opacity: 0.9 },
-  chipValue: { color: INK, fontSize: 18, lineHeight: 22, fontWeight: '800', fontFamily: roundedFace },
+  meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.xs },
+  status: { borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 3 },
+  statusText: { fontWeight: '600' },
 });

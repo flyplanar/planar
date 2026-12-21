@@ -1,66 +1,24 @@
-// Android and fallback implementation (Jetpack Compose via @expo/ui). iOS: settings-form.ios.tsx.
-import {
-  Button,
-  Column,
-  Host,
-  LazyColumn,
-  ListItem,
-  SegmentedButton,
-  SingleChoiceSegmentedButtonRow,
-  Switch,
-  Text,
-} from '@expo/ui/jetpack-compose';
-import { router } from 'expo-router';
-import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
+// Settings home. Platform look comes from the settings kit: SwiftUI on iOS, React Native views elsewhere.
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
-import { useSettings } from '@/settings/store';
+import {
+  SETTINGS_ICONS,
+  SettingsList,
+  SettingsNavRow,
+  SettingsSection,
+  SettingsSegmentedRow,
+  SettingsToggleRow,
+  SettingsValueRow,
+} from '@/components/kit/settings-list';
 import { syncBackgroundTasks } from '@/packs/background';
+import { useSettings } from '@/settings/store';
 import type { SettingsFormProps } from './settings-form.types';
 
 export type { DataStatus } from './settings-form.types';
 
-function Choice<T extends SpeedUnit | AltitudeUnit | VerticalSpeedUnit>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly T[];
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Column modifiers={[fillMaxWidth(), padding(16, 8, 16, 8)]}>
-      <Text style={{ typography: 'labelLarge' }}>{label}</Text>
-      <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth()]}>
-        {options.map((o) => (
-          <SegmentedButton key={o} selected={o === value} onClick={() => onChange(o)}>
-            <SegmentedButton.Label>
-              <Text>{t(`units.${o as SpeedUnit | AltitudeUnit | VerticalSpeedUnit}`)}</Text>
-            </SegmentedButton.Label>
-          </SegmentedButton>
-        ))}
-      </SingleChoiceSegmentedButtonRow>
-    </Column>
-  );
-}
-
-function Row({ headline, supporting }: { headline: string; supporting: string }) {
-  return (
-    <ListItem>
-      <ListItem.HeadlineContent>
-        <Text>{headline}</Text>
-      </ListItem.HeadlineContent>
-      <ListItem.SupportingContent>
-        <Text>{supporting}</Text>
-      </ListItem.SupportingContent>
-    </ListItem>
-  );
-}
+type Unit = SpeedUnit | AltitudeUnit | VerticalSpeedUnit;
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
@@ -80,90 +38,59 @@ export function SettingsForm({ status }: SettingsFormProps) {
     setWidgetBackgroundUpdates,
   } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
+  const options = <T extends Unit>(units: readonly T[]) => units.map((u) => ({ value: u, label: t(`units.${u as Unit}`) }));
 
   return (
-    <Host style={{ flex: 1 }}>
-      <LazyColumn>
-        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
-          {t('settings.units')}
-        </Text>
-        <Choice label={t('settings.speed')} options={SPEED_UNITS} value={speedUnit} onChange={setSpeedUnit} />
-        <Choice label={t('settings.altitude')} options={ALTITUDE_UNITS} value={altitudeUnit} onChange={setAltitudeUnit} />
-        <Choice label={t('inflight.verticalSpeed')} options={VERTICAL_SPEED_UNITS} value={verticalSpeedUnit} onChange={setVerticalSpeedUnit} />
-        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
-          {t('settings.data')}
-        </Text>
-        <Row headline={t('settings.airports')} supporting={n(status.airports)} />
-        <Row headline={t('settings.runways')} supporting={n(status.runways)} />
-        <Row headline={t('settings.map')} supporting={status.mapReady ? t('settings.mapReady') : t('settings.mapPending')} />
-        <Button onClick={() => router.push('/settings/packs')} modifiers={[padding(16, 8, 16, 8)]}>
-          <Text>{t('settings.packs')}</Text>
-        </Button>
-        <Button onClick={() => router.push('/settings/status')} modifiers={[padding(16, 8, 16, 8)]}>
-          <Text>{t('settings.status')}</Text>
-        </Button>
-        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
-          {t('settings.tracking')}
-        </Text>
-        <ListItem>
-          <ListItem.HeadlineContent>
-            <Text>{t('settings.adaptiveSampling')}</Text>
-          </ListItem.HeadlineContent>
-          <ListItem.SupportingContent>
-            <Text>{t('settings.adaptiveSamplingHint')}</Text>
-          </ListItem.SupportingContent>
-          <ListItem.TrailingContent>
-            <Switch value={adaptiveSampling} onCheckedChange={setAdaptiveSampling} />
-          </ListItem.TrailingContent>
-        </ListItem>
-        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
-          {t('settings.advanced')}
-        </Text>
-        <ListItem>
-          <ListItem.HeadlineContent>
-            <Text>{t('settings.recordRaw')}</Text>
-          </ListItem.HeadlineContent>
-          <ListItem.SupportingContent>
-            <Text>{t('settings.recordRawHint')}</Text>
-          </ListItem.SupportingContent>
-          <ListItem.TrailingContent>
-            <Switch value={recordRaw} onCheckedChange={setRecordRaw} />
-          </ListItem.TrailingContent>
-        </ListItem>
-        <ListItem>
-          <ListItem.HeadlineContent>
-            <Text>{t('settings.widgetBackgroundUpdates')}</Text>
-          </ListItem.HeadlineContent>
-          <ListItem.SupportingContent>
-            <Text>{t('settings.widgetBackgroundUpdatesHint')}</Text>
-          </ListItem.SupportingContent>
-          <ListItem.TrailingContent>
-            <Switch
-              value={widgetBackgroundUpdates}
-              onCheckedChange={(on) => {
-                setWidgetBackgroundUpdates(on);
-                void syncBackgroundTasks(autoPrepare, on);
-              }}
-            />
-          </ListItem.TrailingContent>
-        </ListItem>
-        <Text style={{ typography: 'titleSmall' }} modifiers={[padding(16, 16, 16, 0)]}>
-          {t('settings.about')}
-        </Text>
-        <Row headline={t('settings.version')} supporting={Constants.expoConfig?.version ?? '—'} />
-        <Text style={{ typography: 'bodySmall' }} modifiers={[padding(16, 8, 16, 8)]}>
-          {t('settings.disclaimer')}
-        </Text>
-        <Button onClick={() => router.push('/settings/credits')} modifiers={[padding(16, 8, 16, 8)]}>
-          <Text>{t('settings.creditsTitle')}</Text>
-        </Button>
-        <Button onClick={() => router.push('/settings/privacy')} modifiers={[padding(16, 8, 16, 8)]}>
-          <Text>{t('settings.privacyTitle')}</Text>
-        </Button>
-        <Text style={{ typography: 'bodySmall' }} modifiers={[padding(16, 8, 16, 24)]}>
-          {t('settings.credits')}
-        </Text>
-      </LazyColumn>
-    </Host>
+    <SettingsList>
+      <SettingsSection>
+        <SettingsNavRow title={t('settings.packs')} icon={SETTINGS_ICONS.maps} onPress={() => router.push('/settings/packs')} />
+        <SettingsNavRow title={t('settings.status')} icon={SETTINGS_ICONS.status} onPress={() => router.push('/settings/status')} />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.units')}>
+        <SettingsSegmentedRow label={t('settings.speed')} options={options(SPEED_UNITS)} value={speedUnit} onChange={setSpeedUnit} />
+        <SettingsSegmentedRow label={t('settings.altitude')} options={options(ALTITUDE_UNITS)} value={altitudeUnit} onChange={setAltitudeUnit} />
+        <SettingsSegmentedRow
+          label={t('inflight.verticalSpeed')}
+          options={options(VERTICAL_SPEED_UNITS)}
+          value={verticalSpeedUnit}
+          onChange={setVerticalSpeedUnit}
+        />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.tracking')} footer={t('settings.adaptiveSamplingHint')}>
+        <SettingsToggleRow label={t('settings.adaptiveSampling')} value={adaptiveSampling} onChange={setAdaptiveSampling} />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.data')}>
+        <SettingsValueRow label={t('settings.airports')} value={n(status.airports)} />
+        <SettingsValueRow label={t('settings.runways')} value={n(status.runways)} />
+        <SettingsValueRow label={t('settings.map')} value={status.mapReady ? t('settings.mapReady') : t('settings.mapPending')} />
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.advanced')}
+        footer={`${t('settings.recordRawHint')}\n\n${t('settings.widgetBackgroundUpdatesHint')}`}
+      >
+        <SettingsToggleRow label={t('settings.recordRaw')} value={recordRaw} onChange={setRecordRaw} />
+        <SettingsToggleRow
+          label={t('settings.widgetBackgroundUpdates')}
+          value={widgetBackgroundUpdates}
+          onChange={(on) => {
+            setWidgetBackgroundUpdates(on);
+            void syncBackgroundTasks(autoPrepare, on);
+          }}
+        />
+      </SettingsSection>
+
+      <SettingsSection>
+        <SettingsNavRow title={t('settings.creditsTitle')} icon={SETTINGS_ICONS.credits} onPress={() => router.push('/settings/credits')} />
+        <SettingsNavRow title={t('settings.privacyTitle')} icon={SETTINGS_ICONS.privacy} onPress={() => router.push('/settings/privacy')} />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.about')} footer={`${t('settings.disclaimer')}\n\n${t('settings.credits')}`}>
+        <SettingsValueRow label={t('settings.version')} value={Constants.expoConfig?.version ?? '—'} />
+      </SettingsSection>
+    </SettingsList>
   );
 }

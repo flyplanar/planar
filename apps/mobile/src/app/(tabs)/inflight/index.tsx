@@ -1,17 +1,21 @@
-import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
+import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
 import { circleRing, deadReckon, estimateArrival, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
 import type { RoutePoi } from '@planar/flight-engine';
-import { convertAltitude, convertSpeed, localDateString, unwrapLongitudes } from '@planar/shared';
+import { ADSB_CORRELATION_MAX_AGE_SECONDS, correlateGpsAdsbPosition, convertAltitude, convertSpeed, localDateString, unwrapLongitudes } from '@planar/shared';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatKm } from '@/components/format';
+import { InflightGlyph } from '@/components/inflight/glyph';
+import { MapButton } from '@/components/inflight/map-chrome';
 import { OverflightList } from '@/components/inflight/overflight-list';
+import { StatusPanel, type PanelNotice, type PanelStatusTone, type PanelValue } from '@/components/inflight/status-panel';
+import { ViewSwitch } from '@/components/inflight/view-switch';
 import { PFD } from '@/components/pfd/instruments';
 import { PfdView, type PfdData } from '@/components/pfd/pfd-view';
-import { AppText, Card, PrimaryButton } from '@/components/ui';
+import { AppText } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlight, nextFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
@@ -19,12 +23,13 @@ import { poisToGeoJSON } from '@/map/pois';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { runwaysToGeoJSON } from '@/map/runways';
 import { useBasemap } from '@/map/use-basemap';
+import { useCurrentAircraft } from '@/providers/current-aircraft';
 import { loadFlightPois } from '@/packs/pois';
 import { flightPackStatus, packTileUrl, routeOf } from '@/packs/manager';
 import { usePrepareState } from '@/packs/store';
 import { trackPointAgl } from '@/packs/terrain';
 import { useSettings } from '@/settings/store';
-import { radius, spacing } from '@/theme/tokens';
+import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { acquireBarometer } from '@/tracking/barometer';
 import { startTracking, stopTracking } from '@/tracking/controller';
@@ -101,6 +106,8 @@ export default function InFlightScreen() {
   const plans = useAirportPlans(flight ? [flight.dep_ident, flight.arr_ident] : []);
   const { speedUnit, altitudeUnit, verticalSpeedUnit, inflightView: view, setInflightView } = useSettings();
   const { status, mode, speedup, error, points, last, pressureHpa, satellitesInView, satellitesUsedInFix, meanCn0DbHz } = useTracking();
+  const aircraftState = useCurrentAircraft(flight, status === 'tracking' && mode === 'gnss');
+  const adsbAircraft = status === 'tracking' && mode === 'gnss' ? aircraftState.aircraft : null;
 
   // Live cabin pressure while this screen is visible, even before tracking starts.
   useFocusEffect(
@@ -118,7 +125,6 @@ export default function InFlightScreen() {
   const nf = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }), [i18n.language]);
   const nf1 = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }), [i18n.language]);
   const timeFmt = useMemo(() => new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }), [i18n.language]);
-  const dash = '—';
 
   // Clock for dead reckoning: re-evaluated every 5 s while tracking.
   const [now, setNow] = useState(() => Date.now());
@@ -129,6 +135,11 @@ export default function InFlightScreen() {
   }, [status]);
   const estimate = status === 'tracking' && mode === 'gnss' ? deadReckon(last, now) : null;
   const here = estimate ?? last;
+  const adsbAgeSeconds = adsbAircraft
+    ? Math.max(0, (adsbAircraft.positionAgeSeconds ?? 0) + (now - adsbAircraft.fetchedAt) / 1000)
+    : null;
+  const adsbPositionFresh = adsbAgeSeconds !== null && adsbAgeSeconds <= ADSB_CORRELATION_MAX_AGE_SECONDS;
+  const adsbCorrelation = last && adsbAircraft ? correlateGpsAdsbPosition(last, adsbAircraft, now) : null;
 
   const route = useMemo(() => (flight ? routeOf(flight) : null), [flight]);
   const trackLine = useMemo<GeoJSON.FeatureCollection>(
@@ -152,6 +163,16 @@ export default function InFlightScreen() {
           }
         : EMPTY,
     [here],
+  );
+  const adsbPosition = useMemo<GeoJSON.FeatureCollection>(
+    () =>
+      adsbAircraft && adsbPositionFresh
+        ? {
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [adsbAircraft.longitude, adsbAircraft.latitude] } }],
+          }
+        : EMPTY,
+    [adsbAircraft, adsbPositionFresh],
   );
   const uncertainty = useMemo<GeoJSON.FeatureCollection>(
     () =>
@@ -178,22 +199,16 @@ export default function InFlightScreen() {
   const overflightItems = visiblePois.slice(0, POI_LIST_LIMIT).map((poi) => ({
     id: poi.id,
     name: poi.name,
+    side: poi.side,
     sideLabel: t(`inflight.poiSide.${poi.side}`),
     distanceLabel: t('inflight.poiDistance', { distance: formatKm(poi.distanceM, i18n.language) }),
   }));
-  const mapPanelHeight = PANEL_H + (overflightItems.length ? OVERFLIGHT_LIST_H : 0);
   const eta = progress && last ? estimateArrival(estimate ? now : last.t, progress.toGoM, last.groundSpeedMps) : null;
   const cabinAltM = pressureHpa && mode !== 'simulation' ? pressureAltitudeM(pressureHpa) : null;
   const aglM = flight && last ? trackPointAgl(last, flight.id) : null;
   const tracking = status === 'tracking';
   const simulating = tracking && mode === 'simulation';
   const routeBounds = useMemo(() => (route ? pathBounds(route) : null), [route]);
-  const initialView = route
-    ? {
-        center: [route[Math.floor(route.length / 2)]!.lon, route[Math.floor(route.length / 2)]!.lat] as [number, number],
-        zoom: 3,
-      }
-    : { center: [2.35, 48.85] as [number, number], zoom: 3 };
   const recent = useMemo(() => points.slice(-30), [points]);
   const pfdData: PfdData = {
     last,
@@ -211,46 +226,86 @@ export default function InFlightScreen() {
     meanCn0DbHz,
   };
 
+  // Measured chrome, so the map camera and the instruments keep clear of the floating controls.
+  const [switchRowH, setSwitchRowH] = useState(44);
+  const [panelBlockH, setPanelBlockH] = useState(() => insets.bottom + 200);
+  const onSwitchRowLayout = (e: LayoutChangeEvent) => setSwitchRowH(Math.round(e.nativeEvent.layout.height));
+  const onPanelBlockLayout = (e: LayoutChangeEvent) => setPanelBlockH(Math.round(e.nativeEvent.layout.height));
+
   const pfdWidth = width - 2 * spacing.md;
   // What is left between the view switch and the panel for the attitude and tapes.
-  const pfdHeight = height - insets.top - insets.bottom - 44 - 40 - 52 - 24 - PANEL_H - 24;
-  const statusChip = (
-    <View style={[styles.chip, { backgroundColor: simulating || estimate ? colors.estimated : last ? colors.success : colors.surfaceMuted }]}>
-      <AppText testID={simulating ? 'simulation-indicator' : undefined} variant="caption" style={{ color: last || simulating ? colors.accentText : colors.textMuted }} numberOfLines={1}>
-        {simulating
-          ? t('inflight.simulation')
-          : estimate
-            ? t('inflight.estimatedFor', { min: nf.format(estimate.ageS / 60), km: nf.format(estimate.uncertaintyM / 1000) })
-            : last
-              ? t('inflight.gnss')
-              : t('inflight.noFix')}
-      </AppText>
-    </View>
-  );
+  const pfdHeight = height - insets.top - spacing.xs - switchRowH - spacing.sm - panelBlockH - spacing.sm - PFD_CHROME_H;
+
+  // Map framing: the whole route by default; following the aircraft is opt-in while tracking.
+  const cameraRef = useRef<CameraRef>(null);
+  const [framing, setFraming] = useState<'route' | 'follow'>('route');
+  const canFollow = tracking && !!here;
+  const following = framing === 'follow' && canFollow;
+  const cameraPadding = {
+    top: insets.top + spacing.xs + switchRowH + spacing.lg,
+    right: spacing.xxl,
+    bottom: panelBlockH + spacing.lg,
+    left: spacing.xxl,
+  };
+  const initialView = routeBounds
+    ? { bounds: routeBounds, padding: cameraPadding }
+    : { center: [2.35, 48.85] as [number, number], zoom: 3 };
+  const cameraStop =
+    following && here
+      ? { center: [here.lon, here.lat] as [number, number], zoom: 5.5, padding: cameraPadding, duration: 800 }
+      : routeBounds
+        ? { bounds: routeBounds, padding: cameraPadding, duration: 600 }
+        : {};
+  const onFramingPress = () => {
+    if (following) setFraming('route');
+    else if (canFollow) setFraming('follow');
+    else if (routeBounds) cameraRef.current?.fitBounds(routeBounds, { padding: cameraPadding, duration: 600 });
+  };
+
+  const altUnit = t(`units.${altitudeUnit}`);
+  const aglLabel = aglM !== null ? `${t('inflight.agl')} ${nf.format(convertAltitude(Math.max(0, aglM), altitudeUnit))} ${altUnit}` : undefined;
+  const values: PanelValue[] = [];
+  if (view === 'map') {
+    if (last?.groundSpeedMps != null)
+      values.push({ key: 'gs', label: t('inflight.groundSpeed'), value: nf.format(convertSpeed(last.groundSpeedMps, speedUnit)), unit: t(`units.${speedUnit}`) });
+    if (last?.altGnssM != null)
+      values.push({ key: 'alt', label: t('inflight.altitudeShort'), value: nf.format(convertAltitude(last.altGnssM, altitudeUnit)), unit: altUnit, detail: aglLabel });
+    else if (aglM !== null)
+      values.push({ key: 'agl', label: t('inflight.agl'), value: nf.format(convertAltitude(Math.max(0, aglM), altitudeUnit)), unit: altUnit });
+    if (progress) values.push({ key: 'togo', label: t('inflight.toGo'), value: formatKm(progress.toGoM, i18n.language) });
+    if (eta) values.push({ key: 'eta', label: t('inflight.eta'), value: timeFmt.format(eta) });
+    if (mode === 'gnss' && adsbCorrelation?.fresh)
+      values.push({ key: 'adsb', label: t('inflight.gpsAdsb'), value: formatKm(adsbCorrelation.separationM, i18n.language) });
+  } else {
+    if (cabinAltM !== null)
+      values.push({ key: 'cabin', label: t('inflight.cabin'), value: nf.format(convertAltitude(cabinAltM, altitudeUnit)), unit: altUnit });
+    if (pressureHpa && !simulating) values.push({ key: 'pressure', label: t('inflight.pressure'), value: nf1.format(pressureHpa), unit: 'hPa' });
+    if (last?.horizontalAccuracyM != null)
+      values.push({ key: 'accuracy', label: t('inflight.accuracy'), value: `±${nf.format(last.horizontalAccuracyM)}`, unit: 'm' });
+  }
+
+  const notices: PanelNotice[] = [];
+  if (progress && Math.abs(progress.crossTrackM) > 50_000)
+    notices.push({ key: 'offRoute', tone: 'warning', text: t('inflight.offRoute', { km: nf.format(Math.abs(progress.crossTrackM) / 1000) }) });
+  if (tracking && !last && !simulating) notices.push({ key: 'window', tone: 'muted', text: t('inflight.windowTip') });
+  if (mode === 'gnss' && adsbCorrelation?.fresh) notices.push({ key: 'adsbAttribution', tone: 'muted', text: t('inflight.adsbAttribution') });
+  if (!flight && !tracking) notices.push({ key: 'noFlight', tone: 'muted', text: t('inflight.noFlight') });
+  if (error) notices.push({ key: 'error', tone: 'danger', text: error });
+
+  const statusTone: PanelStatusTone = simulating ? 'simulation' : estimate ? 'estimated' : last ? 'live' : 'waiting';
+  const statusLabel = simulating
+    ? t('inflight.simulation')
+    : estimate
+      ? t('inflight.estimatedFor', { min: nf.format(estimate.ageS / 60), km: nf.format(estimate.uncertaintyM / 1000) })
+      : last
+        ? t('inflight.gnss')
+        : t('inflight.noFix');
 
   return (
     <View style={[styles.root, { backgroundColor: view === 'pfd' ? PFD.bg : colors.background }]}>
       {view === 'map' && style ? (
         <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
-          <Camera
-            initialViewState={initialView}
-            {...(tracking && here
-              ? {
-                  // Follow the aircraft above the panel, at a regional scale.
-                  center: [here.lon, here.lat] as [number, number],
-                  zoom: 5.5,
-                  padding: { top: insets.top + 60, right: 0, bottom: mapPanelHeight + insets.bottom + 16, left: 0 },
-                  duration: 800,
-                }
-              : routeBounds
-                ? {
-                    bounds: routeBounds,
-                    // Keep the route clear of the view switch and the panel at the bottom.
-                    padding: { top: insets.top + 80, right: 40, bottom: mapPanelHeight + insets.bottom + 30, left: 40 },
-                    duration: 600,
-                  }
-                : {})}
-          />
+          <Camera ref={cameraRef} initialViewState={initialView} {...cameraStop} />
           <GeoJSONSource id="runways" data={runways}>
             <Layer id="runways-fill" type="fill" minzoom={8} paint={{ 'fill-color': colors.textMuted, 'fill-opacity': 0.85 }} />
           </GeoJSONSource>
@@ -308,6 +363,18 @@ export default function InFlightScreen() {
             <Layer id="uncertainty-fill" type="fill" paint={{ 'fill-color': colors.estimated, 'fill-opacity': 0.15 }} />
             <Layer id="uncertainty-line" type="line" paint={{ 'line-color': colors.estimated, 'line-width': 1 }} />
           </GeoJSONSource>
+          <GeoJSONSource id="adsb-position" data={adsbPosition}>
+            <Layer
+              id="adsb-position-dot"
+              type="circle"
+              paint={{
+                'circle-radius': 5,
+                'circle-color': colors.warning,
+                'circle-stroke-color': colors.surface,
+                'circle-stroke-width': 2,
+              }}
+            />
+          </GeoJSONSource>
           <GeoJSONSource id="position" data={position}>
             <Layer
               id="position-dot"
@@ -322,145 +389,101 @@ export default function InFlightScreen() {
           </GeoJSONSource>
         </Map>
       ) : view === 'map' ? (
-        <View style={[StyleSheet.absoluteFill, styles.center]}>
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.center,
+            { paddingTop: insets.top + switchRowH, paddingBottom: panelBlockH },
+          ]}
+        >
           {mapError ? (
-            <AppText style={{ color: colors.danger }}>{t('inflight.mapError', { message: mapError })}</AppText>
+            <>
+              <InflightGlyph name="map" fallback="!" size={36} color={colors.textMuted} />
+              <AppText muted style={styles.centerText}>
+                {t('inflight.mapError', { message: mapError })}
+              </AppText>
+            </>
           ) : (
             <>
-              <ActivityIndicator />
-              <AppText muted>{t('inflight.mapLoading')}</AppText>
+              <ActivityIndicator color={colors.textMuted} />
+              <AppText muted style={styles.centerText}>
+                {t('inflight.mapLoading')}
+              </AppText>
             </>
           )}
         </View>
       ) : null}
 
       <View style={[styles.top, { paddingTop: insets.top + spacing.xs }]} pointerEvents="box-none">
-        <View style={[styles.switch, { backgroundColor: view === 'pfd' ? PFD.grey : colors.surface }]} accessibilityRole="tablist">
-          {(['pfd', 'map'] as const).map((v) => {
-            const on = v === view;
-            return (
-              <Pressable
-                key={v}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                onPress={() => setInflightView(v)}
-                style={[styles.switchItem, on ? { backgroundColor: colors.accent } : null]}
-                hitSlop={4}
-              >
-                <AppText variant="caption" style={{ color: on ? colors.accentText : view === 'pfd' ? '#FFFFFF' : colors.text }}>
-                  {t(`inflight.views.${v}`)}
-                </AppText>
-              </Pressable>
-            );
-          })}
+        <View style={styles.switchRow} onLayout={onSwitchRowLayout} pointerEvents="box-none">
+          <View style={styles.side} />
+          <ViewSwitch
+            value={view}
+            labels={{ pfd: t('inflight.views.pfd'), map: t('inflight.views.map') }}
+            accessibilityLabel={t('inflight.viewSwitch')}
+            onChange={setInflightView}
+          />
+          <View style={styles.side}>
+            {view === 'map' && routeBounds ? (
+              <MapButton
+                symbol={following || !canFollow ? 'map' : 'location'}
+                fallback={following || !canFollow ? '⤢' : '◎'}
+                label={following || !canFollow ? t('inflight.showRoute') : t('inflight.followAircraft')}
+                onPress={onFramingPress}
+              />
+            ) : null}
+          </View>
         </View>
         {view === 'pfd' ? <PfdView width={pfdWidth} height={pfdHeight} data={pfdData} /> : null}
       </View>
 
       {/* The bottom safe-area inset already includes the floating tab bar: sit just above it. */}
-      <View style={[styles.panelWrap, { paddingBottom: insets.bottom + spacing.sm }]} pointerEvents="box-none">
-        {view === 'map' ? <OverflightList title={t('inflight.overflights')} items={overflightItems} /> : null}
-        <Card style={[styles.panel, view === 'pfd' ? { backgroundColor: '#0E131C', borderColor: PFD.grey } : null]}>
-          <View style={styles.statusRow}>
-            {statusChip}
-            {simulating ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('inflight.speedup', { n: speedup })}
-                onPress={cycleSpeedup}
-                hitSlop={8}
-                style={[styles.chip, { backgroundColor: colors.surfaceMuted }]}
-              >
-                <AppText variant="caption">{t('inflight.speedup', { n: speedup })}</AppText>
-              </Pressable>
-            ) : null}
-            <AppText variant="caption" muted numberOfLines={1} style={styles.flex}>
-              {flight ? `${flight.dep_code} → ${flight.arr_code}` : t('inflight.noFlightShort')}
-            </AppText>
-          </View>
-          {view === 'map' ? (
-            <View style={styles.mapValues}>
-              <View style={styles.mapCompact}><Compact label={t('inflight.groundSpeed')} value={last?.groundSpeedMps != null ? nf.format(convertSpeed(last.groundSpeedMps, speedUnit)) : dash} unit={t(`units.${speedUnit}`)} /></View>
-              <View style={styles.mapCompact}><Compact label={t('inflight.altitudeShort')} value={last?.altGnssM != null ? nf.format(convertAltitude(last.altGnssM, altitudeUnit)) : dash} unit={t(`units.${altitudeUnit}`)} /></View>
-              <View style={styles.mapCompact}><Compact label={t('inflight.agl')} value={aglM !== null ? nf.format(convertAltitude(Math.max(0, aglM), altitudeUnit)) : dash} unit={aglM !== null ? t(`units.${altitudeUnit}`) : undefined} /></View>
-              <View style={styles.mapCompact}><Compact label={t('inflight.toGo')} value={progress ? formatKm(progress.toGoM, i18n.language) : dash} /></View>
-              <View style={styles.mapCompact}><Compact label={t('inflight.eta')} value={eta ? timeFmt.format(eta) : dash} /></View>
-            </View>
-          ) : (
-            <View style={styles.values}>
-              <Compact dark label={t('inflight.cabin')} value={cabinAltM !== null ? nf.format(convertAltitude(cabinAltM, altitudeUnit)) : dash} unit={t(`units.${altitudeUnit}`)} />
-              <Compact dark label={t('inflight.pressure')} value={pressureHpa && !simulating ? nf1.format(pressureHpa) : dash} unit="hPa" />
-              <Compact dark label={t('inflight.accuracy')} value={last?.horizontalAccuracyM != null ? `±${nf.format(last.horizontalAccuracyM)}` : dash} unit="m" />
-            </View>
-          )}
-          {progress && Math.abs(progress.crossTrackM) > 50_000 ? (
-            <AppText variant="caption" style={{ color: colors.warning }}>
-              {t('inflight.offRoute', { km: nf.format(Math.abs(progress.crossTrackM) / 1000) })}
-            </AppText>
-          ) : null}
-          {tracking && !last && !simulating ? (
-            <AppText variant="caption" muted>
-              {t('inflight.windowTip')}
-            </AppText>
-          ) : null}
-          {error ? <AppText style={{ color: colors.danger }}>{error}</AppText> : null}
-          <View style={styles.actions}>
-            <PrimaryButton
-              testID="toggle-flight-tracking"
-              style={styles.flex}
-              label={tracking ? t('inflight.stop') : status === 'starting' ? t('inflight.starting') : t('inflight.start')}
-              tone={tracking ? 'danger' : 'accent'}
-              disabled={status === 'starting'}
-              onPress={() => void (tracking ? stopTracking() : startTracking(flight?.id ?? null))}
-            />
-            {flight && !tracking ? (
-              <Pressable testID="start-flight-simulation" accessibilityRole="button" accessibilityHint={t('inflight.simulationHint')} onPress={() => void startSimulation(flight)} hitSlop={8} style={styles.link}>
-                <AppText style={{ color: colors.accent }}>{t('inflight.simulate')}</AppText>
-              </Pressable>
-            ) : null}
-          </View>
-        </Card>
+      <View
+        style={[styles.panelBlock, { paddingBottom: insets.bottom + spacing.sm }]}
+        onLayout={onPanelBlockLayout}
+        pointerEvents="box-none"
+      >
+        {view === 'map' ? <OverflightList title={t('inflight.overflightTitle')} items={overflightItems} /> : null}
+        <StatusPanel
+          dark={view === 'pfd'}
+          status={{ tone: statusTone, label: statusLabel, testID: simulating ? 'simulation-indicator' : undefined }}
+          route={flight ? `${flight.dep_code} → ${flight.arr_code}` : t('inflight.noFlightShort')}
+          speedup={simulating ? { label: `×${speedup}`, a11yLabel: t('inflight.speedup', { n: speedup }), onPress: cycleSpeedup } : null}
+          values={values}
+          notices={notices}
+          tracking={tracking}
+          primary={{
+            testID: 'toggle-flight-tracking',
+            label: tracking ? t('inflight.stop') : status === 'starting' ? t('inflight.starting') : t('inflight.start'),
+            disabled: status === 'starting',
+            onPress: () => void (tracking ? stopTracking() : startTracking(flight?.id ?? null)),
+          }}
+          secondary={
+            flight && !tracking
+              ? {
+                  testID: 'start-flight-simulation',
+                  label: t('inflight.simulateShort'),
+                  hint: t('inflight.simulationHint'),
+                  disabled: status === 'starting',
+                  onPress: () => void startSimulation(flight),
+                }
+              : null
+          }
+        />
       </View>
     </View>
   );
 }
 
-/** Small value for the panel. */
-function Compact({ label, value, unit, dark }: { label: string; value: string; unit?: string; dark?: boolean }) {
-  return (
-    <View style={styles.compact} accessible accessibilityLabel={`${label}, ${value}${unit ? ` ${unit}` : ''}`}>
-      <AppText variant="caption" muted numberOfLines={1} adjustsFontSizeToFit style={dark ? { color: '#8A93A3' } : null}>
-        {label}
-      </AppText>
-      <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit style={[styles.mono, dark ? { color: PFD.green } : null]}>
-        {value}
-        {unit ? <AppText variant="caption" muted style={dark ? { color: '#8A93A3' } : null}>{` ${unit}`}</AppText> : null}
-      </AppText>
-    </View>
-  );
-}
-
-/** Height of the bottom panel, kept out of the map's camera padding and the PFD. */
-const PANEL_H = 170;
-/** Extra camera padding while the overflight list sits above the panel. */
-const OVERFLIGHT_LIST_H = 150;
+/** Mode strip, heading tape, note and gaps of the PFD, outside the attitude height it is given. */
+const PFD_CHROME_H = 130;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  flex: { flex: 1 },
-  center: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl },
+  center: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
+  centerText: { textAlign: 'center' },
   top: { paddingHorizontal: spacing.md, gap: spacing.sm },
-  switch: { flexDirection: 'row', alignSelf: 'center', borderRadius: radius.pill, padding: 3, gap: 2 },
-  switchItem: { borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: 6, minWidth: 72, alignItems: 'center' },
-  panelWrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: spacing.md, gap: spacing.sm },
-  panel: { borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  chip: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, flexShrink: 1 },
-  values: { flexDirection: 'row', gap: spacing.md },
-  mapValues: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.sm },
-  mapCompact: { width: '29%', flexGrow: 1 },
-  compact: { flex: 1, gap: 1 },
-  mono: { fontVariant: ['tabular-nums'] },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  link: { paddingVertical: spacing.sm },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  side: { width: 44, height: 44 },
+  panelBlock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.md, gap: spacing.sm },
 });

@@ -51,44 +51,62 @@ export function countdownLabel(flight: FlightRow, report: FlightStatusReport | n
   return t('flights.countdown.months', { count: Math.round(days / 30.44) });
 }
 
-/** Colour family and label of a stored status, or null when nothing is known. */
-export function statusBadge(report: FlightStatusReport | null | undefined, t: TFunction): { tone: StatusTone; label: string } | null {
-  if (!report) return null;
-  if (report.mayBeCancelled) return { tone: 'late', label: t('status.mayBeCancelled') };
+/** Green on time or early, orange from 1 to 15 min late, red beyond (null delay = on time). */
+export function delayTone(delay: number | null | undefined): StatusTone {
+  if (delay == null || delay === 0) return 'onTime';
+  if (delay < 0) return 'early';
+  return delay > LATE_AFTER_MIN ? 'late' : 'slight';
+}
+
+/** What a flight card says about a flight: one coherent state, never two that disagree. */
+export interface FlightState {
+  /** Coloured status, or null when the countdown says it all (a plain scheduled flight). */
+  status: { tone: StatusTone; label: string } | null;
+  /** Time left before departure, only while the departure is still ahead. */
+  countdown: string | null;
+}
+
+/**
+ * Derives a single state from the stored status and the clock. A stored report can be hours old:
+ * once its departure time has passed, a pre-departure status ("scheduled", "delayed"…) is stale,
+ * so the card says the flight has left instead of showing both "scheduled" and "departed".
+ */
+export function flightState(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): FlightState {
+  if (!report) return { status: null, countdown: countdownLabel(flight, report, now, t) };
   const label = t(`status.values.${report.status}`);
-  const delay = report.delayMinutes ?? 0;
   switch (report.status) {
     case 'cancelled':
     case 'diverted':
-      return { tone: 'cancelled', label };
-    case 'delayed':
-      return { tone: delay > LATE_AFTER_MIN || !report.delayMinutes ? 'late' : 'slight', label };
+      return { status: { tone: 'cancelled', label }, countdown: null };
     case 'departed':
     case 'airborne':
-      return { tone: 'air', label };
-    case 'unknown':
-      return { tone: 'unknown', label };
+      return { status: { tone: 'air', label }, countdown: null };
+    case 'landed':
+    case 'arrived':
+      return { status: { tone: delayTone(report.arrivalDelayMinutes), label }, countdown: null };
     default:
-      if (delay >= 1)
-        return {
-          tone: delay > LATE_AFTER_MIN ? 'late' : 'slight',
-          label: t('flights.delayed', { minutes: delay }),
-        };
-      if (delay < 0)
-        return {
-          tone: 'early',
-          label: t('flights.early', { minutes: -delay }),
-        };
-      return { tone: 'onTime', label };
+      break;
   }
-}
-
-/** Black or white ink, whichever reads best on a flat colour ("#RRGGBB"). */
-export function inkOn(hex: string): string {
-  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  const lum = 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
-  // Contrast against white (1.05 / (L + 0.05)) vs. against near-black ((L + 0.05) / 0.056).
-  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.056 ? '#FFFFFF' : '#0B1220';
+  const at = departureInstant(report);
+  if (at !== null && at <= now.getTime()) {
+    return { status: { tone: 'air', label: t('flights.countdown.departed') }, countdown: null };
+  }
+  const countdown = countdownLabel(flight, report, now, t);
+  if (report.mayBeCancelled) return { status: { tone: 'late', label: t('status.mayBeCancelled') }, countdown };
+  const delay = report.delayMinutes;
+  if (delay != null && delay >= 1) return { status: { tone: delayTone(delay), label: t('flights.delayed', { minutes: delay }) }, countdown };
+  if (delay != null && delay < 0) return { status: { tone: 'early', label: t('flights.early', { minutes: -delay }) }, countdown };
+  switch (report.status) {
+    case 'delayed':
+      return { status: { tone: 'late', label }, countdown };
+    case 'boarding':
+      return { status: { tone: 'air', label }, countdown };
+    case 'on_time':
+      return { status: { tone: 'onTime', label }, countdown };
+    default:
+      // "scheduled" or "unknown": the countdown alone reads better than a grey word beside it.
+      return { status: null, countdown };
+  }
 }
 
 /** "#RRGGBB" + alpha (0–1) as "#RRGGBBAA". */

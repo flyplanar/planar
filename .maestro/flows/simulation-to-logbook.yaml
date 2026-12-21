@@ -19,8 +19,9 @@ name: Simulate a flight and open the logbook
 - tapOn:
     text: "NCE, .*"
 - tapOn:
-    text: ".*(Save|Enregistrer).*"
-- assertVisible: "CDG → NCE"
+    text: "(Add|Ajouter)"
+- assertVisible:
+    text: ".*CDG.*NCE.*"
 - tapOn: "(In flight|En vol)"
 - tapOn:
     id: start-flight-simulation

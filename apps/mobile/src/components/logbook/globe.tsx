@@ -66,6 +66,8 @@ export interface GlobeProps {
   autoRotate?: boolean;
   /** Screen-reader description supplied by the caller so it can be localized. */
   accessibilityLabel: string;
+  /** Fixed height; the globe is square (full width) when omitted. */
+  height?: number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -93,6 +95,8 @@ interface UnitVector {
 
 interface RoutePathGroup {
   color: string;
+  /** Changes whenever the set of routes changes, so the animated path is rebuilt. */
+  signature: string;
   routes: readonly (readonly UnitVector[])[];
 }
 
@@ -372,6 +376,7 @@ export function Globe({
   initialCenter = { latitude: 22, longitude: 8 },
   autoRotate = true,
   accessibilityLabel,
+  height,
   style,
 }: GlobeProps) {
   const reducedMotion = useReducedMotion();
@@ -389,22 +394,25 @@ export function Globe({
   const gradientCenter = useDerivedValue(() => vec(centerX.value - radius.value * 0.34, centerY.value - radius.value * 0.38));
   const gradientRadius = useDerivedValue(() => radius.value * 1.55);
   const routeGroups = useMemo(() => {
-    const groups = new Map<string, { color: string; routes: UnitVector[][] }>();
+    const groups = new Map<string, { color: string; ids: string[]; routes: UnitVector[][] }>();
     for (const route of routes) {
       const points = sampleRoute(route.coordinates);
       if (points.length < 2) continue;
       let group = groups.get(route.color);
       if (!group) {
-        group = { color: route.color, routes: [] };
+        group = { color: route.color, ids: [], routes: [] };
         groups.set(route.color, group);
       }
+      group.ids.push(route.id);
       group.routes.push([...points]);
     }
-    return [...groups.values()];
+    return [...groups.values()].map(({ color, ids, routes: sampled }): RoutePathGroup => ({ color, signature: ids.join('|'), routes: sampled }));
   }, [routes]);
 
+  // Horizontal drags turn the globe; vertical ones are left to the scroll view around it.
   const pan = usePanGesture({
-    minDistance: 4,
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-12, 12],
     onActivate: () => {
       cancelAnimation(rotationLon);
       cancelAnimation(rotationLat);
@@ -463,7 +471,7 @@ export function Globe({
   const atmosphereColor = dark ? '#46D9F4' : '#26A8D8';
 
   return (
-    <GestureHandlerRootView style={[styles.root, style]} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+    <GestureHandlerRootView style={[styles.root, height === undefined ? styles.square : { height }, style]} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
       <GestureDetector gesture={pan}>
         <Canvas style={styles.canvas} onSize={canvasSize}>
           <Circle cx={centerX} cy={centerY} r={radius} color={atmosphereColor} opacity={0.22}>
@@ -476,7 +484,7 @@ export function Globe({
           <Path path={fillPath} color={landColor} opacity={dark ? 0.95 : 0.88} />
           <Path path={outlinePath} style="stroke" strokeWidth={0.7} color={dark ? '#B2F1D2' : '#195F5B'} opacity={0.65} />
           {routeGroups.map((group) => (
-            <RouteArcs key={group.color} group={group} canvasSize={canvasSize} rotationLon={rotationLon} rotationLat={rotationLat} />
+            <RouteArcs key={`${group.color}:${group.signature}`} group={group} canvasSize={canvasSize} rotationLon={rotationLon} rotationLat={rotationLat} />
           ))}
           {airports.map((airport) => (
             <AirportDot key={airport.id} airport={airport} canvasSize={canvasSize} rotationLon={rotationLon} rotationLat={rotationLat} />
@@ -491,9 +499,9 @@ export function Globe({
 const styles = StyleSheet.create({
   root: {
     width: '100%',
-    aspectRatio: 1,
     overflow: 'hidden',
   },
+  square: { aspectRatio: 1 },
   canvas: {
     ...StyleSheet.absoluteFill,
   },

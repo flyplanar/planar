@@ -1,60 +1,76 @@
+import type { PoiSide } from '@planar/flight-engine';
+import type { SFSymbol } from 'expo-symbols';
 import { StyleSheet, View } from 'react-native';
 import { AppText, Card } from '@/components/ui';
-import { radius, spacing } from '@/theme/tokens';
+import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { InflightGlyph } from './glyph';
 
 export interface OverflightListItem {
   id: string;
   name: string;
+  side: PoiSide;
   sideLabel: string;
   distanceLabel: string;
 }
 
-/** Compact readout for nearby places supplied by the offline POI route lookup. */
+const SIDE_SYMBOL: Record<PoiSide, { name: SFSymbol; fallback: string }> = {
+  left: { name: 'arrow.left.circle.fill', fallback: '←' },
+  right: { name: 'arrow.right.circle.fill', fallback: '→' },
+  overhead: { name: 'arrow.down.circle.fill', fallback: '↓' },
+};
+
+/** Places near the aircraft along the route, from the flight's offline POI pack, as an inset list. */
 export function OverflightList({ title, items }: { title: string; items: readonly OverflightListItem[] }) {
   const { colors } = useTheme();
   if (!items.length) return null;
 
   return (
     <Card style={styles.card}>
-      <AppText variant="caption" accessibilityRole="header" style={styles.heading}>
+      <AppText variant="caption" muted accessibilityRole="header" style={styles.header}>
         {title}
       </AppText>
-      <View style={styles.rows}>
-        {items.map((item) => (
+      {items.map((item, index) => {
+        const symbol = SIDE_SYMBOL[item.side];
+        return (
           <View
             key={item.id}
             accessible
             accessibilityLabel={`${item.name}, ${item.sideLabel}, ${item.distanceLabel}`}
             style={styles.row}
           >
-            <View style={[styles.marker, { backgroundColor: colors.accent }]} />
-            <AppText variant="caption" numberOfLines={1} style={styles.name}>
-              {item.name}
-            </AppText>
-            <View style={styles.detail}>
-              <AppText variant="caption" muted numberOfLines={1} style={styles.side}>
-                {item.sideLabel}
-              </AppText>
-              <AppText variant="caption" style={styles.distance}>
-                {item.distanceLabel}
-              </AppText>
+            <InflightGlyph name={symbol.name} fallback={symbol.fallback} size={20} color={colors.accent} />
+            <View
+              style={[
+                styles.rowBody,
+                index > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : null,
+              ]}
+            >
+              <View style={styles.texts}>
+                <AppText variant="callout" numberOfLines={1}>
+                  {item.name}
+                </AppText>
+                <AppText variant="caption" muted numberOfLines={1}>
+                  {`${item.sideLabel} · ${item.distanceLabel}`}
+                </AppText>
+              </View>
             </View>
           </View>
-        ))}
-      </View>
+        );
+      })}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { padding: spacing.md, borderRadius: radius.md, gap: spacing.xs },
-  heading: { fontWeight: '700' },
-  rows: { gap: spacing.xs },
-  row: { minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  marker: { width: 7, height: 7, borderRadius: radius.pill },
-  name: { flex: 1, minWidth: 0 },
-  detail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  side: { maxWidth: 74 },
-  distance: { fontVariant: ['tabular-nums'] },
+  card: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
+  header: { paddingBottom: spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  rowBody: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: spacing.xs,
+  },
+  texts: { gap: 1 },
 });
