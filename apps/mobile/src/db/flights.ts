@@ -71,13 +71,20 @@ export async function createFlight(f: NewFlight): Promise<void> {
   );
 }
 
-/** Add a historical row from a local diary file; exact duplicate imports are ignored. */
+/** Add a row from a local diary file; legs already in the app (same day, route and number) are ignored. */
 export async function importLoggedFlight(flight: ImportedFlightLog, departure: AirportRow, arrival: AirportRow): Promise<boolean> {
   const db = await getAppDb();
   const codeMatch = /^([A-Z0-9]{2,3})(\d{1,5}[A-Z]?)$/i.exec(flight.flightNumber ?? '');
   const carrier = codeMatch?.[1]?.toUpperCase() ?? null;
   const number = codeMatch?.[2]?.toUpperCase() ?? flight.flightNumber;
   const key = [flight.source, flight.departureDate, departure.ident, arrival.ident, flight.flightNumber ?? '', flight.seat ?? ''].join('|').toUpperCase();
+  // The same leg already saved by hand or from another app ("U2 6806" and Flighty's "EZY 6806").
+  const twin = await db.getFirstAsync(
+    `SELECT 1 FROM flights WHERE departure_date = ? AND dep_ident = ? AND arr_ident = ?
+       AND (number IS NULL OR ? IS NULL OR number = ?) LIMIT 1`,
+    [flight.departureDate, departure.ident, arrival.ident, number, number],
+  );
+  if (twin) return false;
   const result = await db.runAsync(
     `INSERT OR IGNORE INTO flights (id, carrier, number, departure_date,
        dep_ident, dep_code, dep_name, dep_lat, dep_lon,

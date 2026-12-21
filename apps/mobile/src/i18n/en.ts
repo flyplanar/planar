@@ -443,6 +443,12 @@ export const en = {
     loading: 'Looking up the aircraft position…',
   },
   settings: {
+    import: 'Import',
+    importFlighty: 'From Flighty',
+    importOther: 'From another flight log',
+    importHint: 'Pick the CSV file exported from Flighty, myFlightradar24, OpenFlights or App in the Air. It is read on your phone and sent nowhere. Flights already in the app are not added twice, and upcoming flights show in My flights.',
+    importSkipped_one: '{{count}} flight skipped: already there or unknown airport.',
+    importSkipped_other: '{{count}} flights skipped: already there or unknown airport.',
     status: 'Flight status',
     statusTitle: 'Flight status',
     statusIntro: 'For today’s status, choose a provider key stored in the keychain or connect your self-hosted Planar instance. Its HTTPS address and token stay in the phone’s secure storage.',

@@ -10,7 +10,7 @@ test('imports a myFlightradar24 CSV fixture with route, flight and aircraft', ()
   const flights = parseFlightLog(flightradar24Fixture);
   assert.equal(flights.length, 1);
   assert.deepEqual(flights[0], {
-    source: 'flightradar24', departureDate: '2026-04-16', departureAt: null, departureLocalTime: '10:20', arrivalDateLocal: '2026-04-16', arrivalLocalTime: '12:45', from: 'CDG', to: 'JFK',
+    source: 'flightradar24', departureDate: '2026-04-16', departureAt: null, departureLocalTime: '10:20', arrivalDateLocal: null, arrivalLocalTime: '12:45', from: 'CDG', to: 'JFK',
     airline: 'Air France', flightNumber: 'AF123', aircraftType: 'Airbus A350', durationMinutes: null, seat: '14A',
   });
 });
@@ -61,4 +61,24 @@ test('caps raw physical diary lines before any row materialization', () => {
 
 test('caps delimiter-heavy diary rows before allocating a large cell array', () => {
   assert.throws(() => parseFlightLog(`Date,From,To${','.repeat(1_024)}`), /more than 1024 columns/);
+});
+
+test('parses Flighty exports with local actual times, skipping cancelled flights and following diversions', () => {
+  const header = 'Date,Airline,Flight,From,To,Dep Terminal,Dep Gate,Arr Terminal,Arr Gate,Canceled,Diverted To,Gate Departure (Scheduled),Gate Departure (Actual),Take off (Scheduled),Take off (Actual),Landing (Scheduled),Landing (Actual),Gate Arrival (Scheduled),Gate Arrival (Actual),Aircraft Type Name,Tail Number,PNR,Seat,Seat Type,Cabin Class,Flight Reason,Notes,Flight Flighty ID,Airline Flighty ID,Departure Airport Flighty ID,Arrival Airport Flighty ID,Diverted To Airport Flighty ID,Aircraft Type Flighty ID';
+  const csv = [
+    header,
+    '2025-04-05,AFR,186,CDG,HND,2E,K45,3,,false,,2025-04-05T09:30,2025-04-05T09:31,,,,,2025-04-06T05:55,2025-04-06T05:48,Boeing 777-300 ER,,,12A,,,,,a,b,c,d,,e',
+    '2026-05-03,EZY,0012,OPO,NCE,,,2,,true,,2026-05-03T09:35,,,,,,2026-05-03T12:45,,Airbus A320,,,,,,,,a,b,c,d,,e',
+    '2027-05-20,QTR,56,NCE,DOH,1,,,,false,BAH,2027-05-20T15:55,,,,,,2027-05-20T22:50,,Airbus A350-900,,,,,,,,a,b,c,d,,e',
+  ].join('\n');
+  assert.deepEqual(parseFlightLog(csv), [
+    {
+      source: 'flighty', departureDate: '2025-04-05', departureAt: null, departureLocalTime: '09:31', arrivalDateLocal: '2025-04-06', arrivalLocalTime: '05:48',
+      from: 'CDG', to: 'HND', airline: null, flightNumber: 'AFR186', aircraftType: 'Boeing 777-300 ER', durationMinutes: null, seat: '12A',
+    },
+    {
+      source: 'flighty', departureDate: '2027-05-20', departureAt: null, departureLocalTime: '15:55', arrivalDateLocal: '2027-05-20', arrivalLocalTime: '22:50',
+      from: 'NCE', to: 'BAH', airline: null, flightNumber: 'QTR56', aircraftType: 'Airbus A350-900', durationMinutes: null, seat: null,
+    },
+  ]);
 });

@@ -27,6 +27,8 @@ export const SETTINGS_ICONS = {
   network: { name: 'network', fallback: '◎', color: SETTINGS_TILE.teal },
   device: { name: 'iphone', fallback: '▯', color: SETTINGS_TILE.gray },
   storage: { name: 'archivebox.fill', fallback: '▤', color: SETTINGS_TILE.orange },
+  flighty: { name: 'airplane.arrival', fallback: '↓', color: SETTINGS_TILE.blue },
+  importFile: { name: 'square.and.arrow.down.fill', fallback: '↓', color: SETTINGS_TILE.gray },
 } as const satisfies Record<string, SettingsIcon>;
 
 export interface SettingsOption<T extends string> {
