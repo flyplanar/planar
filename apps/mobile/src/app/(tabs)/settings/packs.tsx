@@ -8,7 +8,7 @@ import { syncBackgroundTasks } from '@/packs/background';
 import { syncReminders } from '@/notifications/reminders';
 import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
 import { dataBaseUrl, fetchManifest } from '@/packs/remote';
-import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL } from '@planar/shared';
+import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL, normalisePublicHttpsEndpoint } from '@planar/shared';
 import { useSettings } from '@/settings/store';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -71,9 +71,7 @@ export default function PacksScreen() {
     const endpoint = overpassInput.trim();
     if (endpoint) {
       try {
-        const parsed = new URL(endpoint);
-        // HTTPS only: release builds block cleartext traffic (Android) and plain HTTP (iOS ATS).
-        if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) throw new Error();
+        normalisePublicHttpsEndpoint(endpoint);
       } catch {
         setOverpassMessage({ ok: false, text: t('settings.overpassInvalid') });
         return;

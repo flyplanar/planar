@@ -4,6 +4,9 @@ import { planPoiShards, poisNearRoute, type PoiFeature, type PoiShardRef, type R
 import { Directory, File, Paths } from 'expo-file-system';
 import { getPack, poiPackId, upsertPack, type PackRow } from '@/db/packs';
 import { fileUrl } from './remote';
+import { APP_USER_AGENT_HEADERS } from '@/network/request';
+
+const DOWNLOAD_TIMEOUT_MS = 90_000;
 
 const SHARD_RE = /^poi-(\d{2}-\d{2})\.json$/;
 const packName = (flightId: string) => `poi-${flightId}.json`;
@@ -79,8 +82,12 @@ export async function ensurePoiPack(
     const name = `poi-${flightId}-${shard.id}.json`;
     const temporary = new File(packsDir(), `${name}.download`);
     if (temporary.exists) temporary.delete();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
     try {
       await File.createDownloadTask(fileUrl(manifest, meta), temporary, {
+        headers: APP_USER_AGENT_HEADERS,
+        signal: controller.signal,
         onProgress: ({ bytesWritten }) => onProgress(Math.min(plan.sourceBytes, done + bytesWritten), plan.sourceBytes),
       }).downloadAsync();
       if (!temporary.exists || temporary.size !== meta.bytes) throw new Error(`${meta.name}: downloaded size does not match the manifest`);
@@ -90,6 +97,7 @@ export async function ensurePoiPack(
       done += meta.bytes;
       onProgress(done, plan.sourceBytes);
     } finally {
+      clearTimeout(timer);
       if (temporary.exists) temporary.delete();
     }
   }
