@@ -1,7 +1,7 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
 import { DISTANCE_BUCKETS_M } from '@planar/stats';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
@@ -19,15 +19,18 @@ export default function LogbookMapScreen() {
   const { style, error } = useBasemap();
   const [data, setData] = useState<LogbookMap | null>(null);
 
-  // Loaded once per visit: the logbook does not change while this screen is open, and simplified
-  // paths are cached in memory across visits.
-  useEffect(() => {
-    let active = true;
-    void loadLogbookMap().then((d) => active && setData(d));
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Reloaded on every focus: a track opened from this map can be deleted before coming back.
+  // Cheap after the first load, since simplified paths are cached in memory across visits; the
+  // previous data stays on screen meanwhile.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void loadLogbookMap().then((d) => active && setData(d));
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   // One colour per distance class (short → ultra long), from the theme so it follows dark mode.
   const bucketColors = [colors.success, colors.accent, colors.estimated, colors.warning];

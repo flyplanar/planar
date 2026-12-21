@@ -48,13 +48,17 @@ export function trackToKml(points: readonly TrackPoint[], meta: ExportMeta): str
     })
     .join('\n');
   const desc = meta.description ? `\n      <description>${xml(meta.description)}</description>` : '';
+  // Without an altitude mode viewers default to clampToGround and lay the flight on the terrain.
+  // GNSS altitudes are above the ellipsoid/MSL, hence absolute. The schema wants it before the
+  // <when>/<gx:coord> children.
+  const altitudeMode = points.some((p) => p.altGnssM !== null) ? '\n      <altitudeMode>absolute</altitudeMode>' : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
   <Document>
     <name>${xml(meta.name)}</name>${desc}
     <Placemark>
       <name>${xml(meta.name)}</name>
-      <gx:Track>
+      <gx:Track>${altitudeMode}
 ${pts}
       </gx:Track>
     </Placemark>

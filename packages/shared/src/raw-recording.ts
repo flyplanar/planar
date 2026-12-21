@@ -8,8 +8,9 @@
  *   {"k":"resume","rx":<ms>}   a new process (headless relaunch) appended to the file
  *   {"k":"cap","rx":<ms>}      the size cap was reached: nothing was recorded after it
  *
- * Writers only ever append and end every line with "\n", so a crash or a full disk can at
- * worst leave the last line cut short; readers tolerate exactly that.
+ * Writers only ever append and end every line with "\n", so a crash can at worst leave the
+ * last line cut short. A failed append (full disk) can also leave a cut line in the middle, which
+ * the writer follows with a fresh line; readers drop such lines and keep the rest.
  */
 
 export const RAW_RECORDING_FORMAT = 1;
@@ -68,6 +69,8 @@ export interface RawRecording {
   truncated: boolean;
   /** Well-formed lines that were not understood (unknown kind, invalid values). */
   skipped: number;
+  /** Lines after the header that were not JSON at all (an append cut short), dropped. */
+  corrupt: number;
 }
 
 export class RawRecordingError extends Error {
@@ -143,8 +146,10 @@ function toLocation(v: Json): RecordedLocationLine | null {
 
 /**
  * Parse a recording. Throws RawRecordingError when the file is not a recording this version
- * understands or is corrupt before its last line; a cut-short last line is dropped silently
- * (flagged `truncated`), and lines of unknown kinds are skipped so newer writers stay readable.
+ * understands (bad or missing header). A cut-short last line is dropped silently (flagged
+ * `truncated`); other non-JSON lines are dropped and counted (`corrupt`) rather than failing,
+ * since one interrupted append must not make a whole flight unreplayable; lines of unknown
+ * kinds are skipped so newer writers stay readable.
  * Locations and pressures are returned in file order.
  */
 export function parseRawRecording(text: string): RawRecording {
@@ -155,7 +160,15 @@ export function parseRawRecording(text: string): RawRecording {
   if (lastIndex < 0) throw new RawRecordingError('Empty recording');
 
   let header: RawRecordingHeader | null = null;
-  const result: Omit<RawRecording, 'header'> = { locations: [], pressures: [], resumes: [], capped: false, truncated: false, skipped: 0 };
+  const result: Omit<RawRecording, 'header'> = {
+    locations: [],
+    pressures: [],
+    resumes: [],
+    capped: false,
+    truncated: false,
+    skipped: 0,
+    corrupt: 0,
+  };
 
   for (let i = 0; i <= lastIndex; i++) {
     const raw = lines[i]!.trim();
@@ -164,12 +177,15 @@ export function parseRawRecording(text: string): RawRecording {
     try {
       value = JSON.parse(raw);
     } catch {
+      // Without a header this is not a recording at all.
+      if (!header) throw new RawRecordingError('Malformed line', i + 1);
       // A line without its "\n" is the one a crash interrupted.
-      if (i === lastIndex && header) {
+      if (i === lastIndex) {
         result.truncated = true;
         break;
       }
-      throw new RawRecordingError('Malformed line', i + 1);
+      result.corrupt++;
+      continue;
     }
     if (!isObject(value)) {
       if (!header) throw new RawRecordingError('Not a Planar raw recording: no header', i + 1);

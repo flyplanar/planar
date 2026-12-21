@@ -2,6 +2,8 @@
  * Feeds the iOS "Next flight" widget: a timeline with one entry per change (now, each local
  * midnight for a week, and an hour after each known departure), so "Tomorrow" becomes "Today"
  * and a departed flight gives way to the next one without the app running.
+ * Android only gets a single snapshot that stays on screen until the next sync, so it shows an
+ * absolute date and only carries provider data that cannot outlive its 7-day limit there.
  */
 import { localDateString, type FlightStatusReport } from '@planar/shared';
 import { Platform } from 'react-native';
@@ -9,6 +11,7 @@ import { formatFlightDate } from '@/components/format';
 import { listFlights, type FlightRow } from '@/db/flights';
 import { getFlightStatus, STATUS_MAX_AGE_MS } from '@/db/flight-status';
 import i18n, { t } from '@/i18n';
+import { useSettings } from '@/settings/store';
 import type { NextFlightProps } from './next-flight.types';
 
 const DAYS_AHEAD = 7;
@@ -17,6 +20,21 @@ const MAX_FLIGHTS = 8;
 const AFTER_DEPARTURE_MS = 60 * 60_000;
 const QUIET_STATUSES = new Set(['scheduled', 'on_time', 'unknown']);
 const DONE_STATUSES = new Set(['landed', 'arrived']);
+/**
+ * How long an Android snapshot may stay on screen before the background task replaces it. The
+ * task asks for hourly runs, but WorkManager defers them under Doze and in the rarer standby
+ * buckets (down to about once a day), so provider data must stay valid at least this long.
+ */
+const ANDROID_REFRESH_MARGIN_MS = 24 * 60 * 60_000;
+
+interface SnapshotOptions {
+  /** Show the departure date instead of "Today"/"Tomorrow", which no timeline would update. */
+  absoluteDate: boolean;
+  /** Extra time the provider data must remain valid past `at`; null leaves it out entirely. */
+  providerMarginMs: number | null;
+}
+
+const TIMELINE: SnapshotOptions = { absoluteDate: false, providerMarginMs: 0 };
 
 interface Candidate {
   flight: FlightRow;
@@ -32,7 +50,13 @@ const dayDiff = (from: string, to: string) => {
   return Math.round((b! - a!) / 86_400_000);
 };
 
-function propsAt(at: number, candidates: Candidate[]): NextFlightProps {
+/** Short weekday and date without the year ("Mon 21 Dec"), compact enough for the widget. */
+function shortDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y, m - 1, d));
+}
+
+function propsAt(at: number, candidates: Candidate[], options: SnapshotOptions = TIMELINE): NextFlightProps {
   const today = localDateString(new Date(at));
   const next = candidates.find((c) => {
     if (c.report && DONE_STATUSES.has(c.report.status)) return false;
@@ -43,11 +67,21 @@ function propsAt(at: number, candidates: Candidate[]): NextFlightProps {
   const empty = { emptyTitle: t('widgets.emptyTitle'), emptyHint: t('widgets.emptyHint') };
   if (!next) return { id: '', number: '', from: '', to: '', fromCity: '', toCity: '', when: '', time: '', departsAt: 0, gate: '', status: '', source: '', ...empty };
   const { flight: f } = next;
-  // Provider content is shown at most STATUS_MAX_AGE_MS after it was fetched (AeroDataBox terms).
-  const r = next.report && at < next.report.fetchedAt + STATUS_MAX_AGE_MS ? next.report : null;
+  // Provider content is shown at most STATUS_MAX_AGE_MS after it was fetched (AeroDataBox terms),
+  // including on a snapshot that may stay on screen for providerMarginMs without a refresh.
+  const { providerMarginMs } = options;
+  const r =
+    next.report && providerMarginMs !== null && at + providerMarginMs < next.report.fetchedAt + STATUS_MAX_AGE_MS ? next.report : null;
   const days = dayDiff(today, f.departure_date);
-  const when =
-    days <= 0 ? t('widgets.today') : days === 1 ? t('widgets.tomorrow') : days < 7 ? t('widgets.inDays', { count: days }) : formatFlightDate(f.departure_date, i18n.language);
+  const when = options.absoluteDate
+    ? shortDate(f.departure_date)
+    : days <= 0
+      ? t('widgets.today')
+      : days === 1
+        ? t('widgets.tomorrow')
+        : days < 7
+          ? t('widgets.inDays', { count: days })
+          : formatFlightDate(f.departure_date, i18n.language);
   return {
     id: f.id,
     number: f.carrier && f.number ? `${f.carrier} ${f.number}` : '',
@@ -84,6 +118,14 @@ export async function syncNextFlightWidget(): Promise<void> {
         (a.departsAt || Infinity) - (b.departsAt || Infinity) ||
         a.flight.created_at - b.flight.created_at,
     );
+    if (Platform.OS === 'android') {
+      // Without the background refresh nothing would remove provider data once it expires.
+      const { widgetBackgroundUpdates } = useSettings.getState();
+      const props = propsAt(now, candidates, { absoluteDate: true, providerMarginMs: widgetBackgroundUpdates ? ANDROID_REFRESH_MARGIN_MS : null });
+      const { default: NextFlight } = await import('./next-flight');
+      NextFlight.updateSnapshot(props);
+      return;
+    }
     const points = new Set<number>([now]);
     const midnight = new Date(now);
     midnight.setHours(0, 0, 0, 0);
@@ -95,8 +137,7 @@ export async function syncNextFlightWidget(): Promise<void> {
     }
     const entries = [...points].sort((a, b) => a - b).map((at) => ({ date: new Date(at), props: propsAt(at, candidates) }));
     const { default: NextFlight } = await import('./next-flight');
-    if (Platform.OS === 'ios') NextFlight.updateTimeline(entries);
-    else NextFlight.updateSnapshot(entries[0]!.props);
+    NextFlight.updateTimeline(entries);
   } catch (e) {
     // Older builds without the native module, or no widget extension: nothing to update.
     console.warn('syncNextFlightWidget failed', e);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decimatePath, distanceBucket, pathsBounds, simplifyForMap, simplifyPath, uniqueAirports } from './map.ts';
+import { decimatePath, distanceBucket, nearestLonCopy, pathsBounds, placeAirports, simplifyForMap, simplifyPath, uniqueAirports } from './map.ts';
 
 const line = (n: number) => Array.from({ length: n }, (_, i) => ({ lat: 0, lon: i / 10 }));
 
@@ -98,4 +98,44 @@ test('uniqueAirports: first occurrence of each code', () => {
     ['CDG', 'JFK'],
   );
   assert.equal(out[0]?.lat, 49);
+});
+
+test('nearestLonCopy: shifts by whole turns towards the reference', () => {
+  assert.equal(nearestLonCopy(-118, 241), 242);
+  assert.equal(nearestLonCopy(139, -221), -221);
+  assert.equal(nearestLonCopy(2.5, 3), 2.5);
+  assert.equal(nearestLonCopy(170, -540), -550);
+});
+
+test('placeAirports: airports sit on the ends of unwrapped transpacific paths', () => {
+  // NRT → LAX unwrapped eastwards: the path runs 140 → 241.6, LAX is stored at -118.4.
+  const nrt = { code: 'NRT', lat: 35.8, lon: 140.4 };
+  const lax = { code: 'LAX', lat: 33.9, lon: -118.4 };
+  const path = [
+    { lat: 35.8, lon: 140.4 },
+    { lat: 45, lon: 190 },
+    { lat: 33.9, lon: 241.6 },
+  ];
+  const out = placeAirports([
+    { airport: nrt, nearLon: path[0]!.lon },
+    { airport: lax, nearLon: path.at(-1)!.lon },
+  ]);
+  assert.equal(out[0], nrt);
+  assert.ok(Math.abs(out[1]!.lon - 241.6) < 1e-9, String(out[1]!.lon));
+  assert.equal(lax.lon, -118.4, 'input left untouched');
+  // Bounds now hug the path instead of spanning the whole world.
+  const bounds = pathsBounds([path, out])!;
+  assert.ok(bounds[2] - bounds[0] < 110, String(bounds));
+});
+
+test('placeAirports: dedups by code and follows most of the paths using an airport', () => {
+  const lax = { code: 'LAX', lat: 33.9, lon: -118.4 };
+  const out = placeAirports([
+    { airport: lax, nearLon: 241.6 },
+    { airport: { ...lax, lat: 0 }, nearLon: -118.4 },
+    { airport: lax, nearLon: -118.3 },
+  ]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0]!.lat, 33.9);
+  assert.equal(out[0]!.lon, -118.4);
 });
