@@ -6,7 +6,7 @@ title: Planar — politique de confidentialité
 
 Dernière mise à jour : 21 décembre 2026
 
-> **Préparation avant publication :** renseigner la dénomination légale de l’éditeur et son adresse de contact, puis publier cette page à une adresse publique. La page n’est pas encore publiée.
+> English version below.
 
 ## Français
 
@@ -50,8 +50,8 @@ Tu peux supprimer les vols, traces et données locales depuis l’application. P
 
 La localisation est utilisée pour le suivi que tu démarres. La caméra ou une image servent à lire une carte d’embarquement. Les notifications peuvent servir aux rappels locaux et, si tu le choisis, aux changements d’un vol surveillé. Planar n’inclut pas de publicité ciblée ni d’outil d’analyse d’audience dans son code applicatif.
 
-**Éditeur légal :** à renseigner avant publication.  
-**Contact confidentialité :** à renseigner avant publication.
+**Éditeur :** MetrixMedia.  
+**Contact confidentialité :** [app@metrixmedia.fr](mailto:app@metrixmedia.fr)
 
 ## English
 
@@ -95,5 +95,5 @@ You can delete flights, tracks and local data from the app. For a self-hosted in
 
 Location is used for tracking you start. The camera or a selected image is used to read a boarding pass. Notifications may deliver local reminders and, if enabled, changes to a watched flight. Planar’s app code does not include targeted advertising or audience analytics.
 
-**Legal publisher:** to be completed before publication.  
-**Privacy contact:** to be completed before publication.
+**Publisher:** MetrixMedia.  
+**Privacy contact:** [app@metrixmedia.fr](mailto:app@metrixmedia.fr)
