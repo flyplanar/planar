@@ -1,23 +1,28 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { distanceM, estimateBlockMinutes, formatDuration, PACK_LIMIT_BYTES } from '@planar/shared';
+import { PACK_LIMIT_BYTES } from '@planar/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { formatFlightDate, formatKm, formatMegabytes } from '@/components/format';
-import { AppText, Card, PrimaryButton } from '@/components/ui';
+import { DangerButton, GradientButton } from '@/components/flight/buttons';
+import { FlightHero } from '@/components/flight/flight-hero';
+import { Glyph } from '@/components/flight/glyph';
+import { useFlightStatus } from '@/components/flight/use-flight-status';
+import { FlightStatusCard } from '@/components/flight-status-card';
+import { formatMegabytes } from '@/components/format';
+import { useTabBarClearance } from '@/components/tab-clearance';
+import { AppText, Card } from '@/components/ui';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
+import { syncReminders } from '@/notifications/reminders';
 import { deleteFlightAndPacks, estimateFlight, flightPackStatus, routeOf, type PackStatus } from '@/packs/manager';
 import { runPrepare } from '@/packs/run';
-import { syncReminders } from '@/notifications/reminders';
 import { usePrepareState } from '@/packs/store';
+import { gradient, routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { useTabBarClearance } from '@/components/tab-clearance';
-import { FlightStatusCard } from '@/components/flight-status-card';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -28,6 +33,7 @@ function RouteMap({ flight }: { flight: FlightRow }) {
   const bounds = useMemo(() => pathBounds(path), [path]);
   const prepPhase = usePrepareState(flight.id).phase;
   const plans = useAirportPlans([flight.dep_ident, flight.arr_ident], prepPhase);
+  const accent = routeColor(flight.dep_code, flight.arr_code);
   if (!style) {
     return (
       <View style={[styles.map, styles.center, { backgroundColor: colors.surfaceMuted }]}>
@@ -36,12 +42,17 @@ function RouteMap({ flight }: { flight: FlightRow }) {
     );
   }
   return (
-    <View style={styles.map} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      style={[styles.map, { borderColor: colors.border }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
-        <Camera initialViewState={{ bounds, padding: { top: 40, right: 40, bottom: 40, left: 40 } }} />
+        <Camera initialViewState={{ bounds, padding: { top: 48, right: 48, bottom: 48, left: 48 } }} />
         <AirportPlanLayers plans={plans} />
         <GeoJSONSource id="route" data={routeGeoJSON(path)}>
-          <Layer id="route-line" type="line" layout={{ 'line-cap': 'round' }} paint={{ 'line-color': colors.accent, 'line-width': 3, 'line-dasharray': [2, 1.5] }} />
+          <Layer id="route-casing" type="line" layout={{ 'line-cap': 'round' }} paint={{ 'line-color': colors.surface, 'line-width': 7, 'line-opacity': 0.9 }} />
+          <Layer id="route-line" type="line" layout={{ 'line-cap': 'round' }} paint={{ 'line-color': accent, 'line-width': 4, 'line-dasharray': [1.5, 1.2] }} />
         </GeoJSONSource>
         <GeoJSONSource
           id="ends"
@@ -50,12 +61,12 @@ function RouteMap({ flight }: { flight: FlightRow }) {
             { lat: flight.arr_lat, lon: flight.arr_lon, code: flight.arr_code },
           ])}
         >
-          <Layer id="ends-dot" type="circle" paint={{ 'circle-radius': 5, 'circle-color': colors.accent, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 2 }} />
+          <Layer id="ends-dot" type="circle" paint={{ 'circle-radius': 7, 'circle-color': accent, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 3 }} />
           <Layer
             id="ends-label"
             type="symbol"
-            layout={{ 'text-field': ['get', 'code'], 'text-font': ['noto-sans-medium'], 'text-size': 13, 'text-offset': [0, 1.2], 'text-anchor': 'top' }}
-            paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 1.5 }}
+            layout={{ 'text-field': ['get', 'code'], 'text-font': ['noto-sans-medium'], 'text-size': 14, 'text-offset': [0, 1.3], 'text-anchor': 'top' }}
+            paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 2 }}
           />
         </GeoJSONSource>
       </Map>
@@ -63,9 +74,21 @@ function RouteMap({ flight }: { flight: FlightRow }) {
   );
 }
 
+function PackLine({ ios, fallback, text }: { ios: 'globe.europe.africa.fill' | 'map.fill'; fallback: string; text: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.packLine}>
+      <Glyph ios={ios} fallback={fallback} size={16} color={colors.textMuted} />
+      <AppText variant="callout" muted style={styles.flex}>
+        {text}
+      </AppText>
+    </View>
+  );
+}
+
 function OfflineSection({ flight }: { flight: FlightRow }) {
   const { t, i18n } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const prep = usePrepareState(flight.id);
   const [status, setStatus] = useState<PackStatus | null>(null);
   const [estimate, setEstimate] = useState<{ bytes: number; level: string } | null>(null);
@@ -98,62 +121,89 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   const percent = prep.total ? Math.round((prep.done / prep.total) * 100) : 0;
   const levelLabel = (level: string | null | undefined) =>
     level ? t(`flights.packLevel.${level}` as 'flights.packLevel.full', { defaultValue: level }) : '';
+  const ready = !!status?.ready;
+  const running = !ready && prep.phase === 'running';
+  const measured = prep.step === 'world' || prep.step === 'corridor';
+  const tones = statusColor[scheme];
 
   return (
     <Card style={styles.section}>
-      <AppText variant="headline" accessibilityRole="header">
-        {t('flights.offlineTitle')}
-      </AppText>
-      {status?.ready ? (
+      <View style={styles.sectionHead}>
+        <View style={[styles.badge, { backgroundImage: gradient(ready ? 'meadow' : 'lagoon', 135) }]}>
+          <Glyph ios={ready ? 'checkmark.seal.fill' : 'map.fill'} fallback={ready ? '✓' : '▦'} size={22} color="#FFFFFF" />
+        </View>
+        <View style={styles.flex}>
+          <AppText variant="headline" accessibilityRole="header">
+            {t('flights.offlineTitle')}
+          </AppText>
+          {ready ? (
+            <AppText variant="callout" style={{ color: tones.onTime, fontWeight: '700' }}>
+              {t('flights.ready')}
+            </AppText>
+          ) : (
+            <AppText variant="callout" muted>
+              {t('flights.notReady')}
+            </AppText>
+          )}
+        </View>
+      </View>
+
+      {ready && status ? (
         <>
-          <AppText variant="headline" style={{ color: colors.success }}>
-            {t('flights.ready')}
-          </AppText>
-          <AppText variant="callout" muted>
-            {t('flights.worldPack')} · {mb(status.world!.bytes)}
-          </AppText>
-          <AppText variant="callout" muted>
-            {t('flights.corridorPack')} · {mb(status.corridor!.bytes)} · {levelLabel(status.corridor!.level)}
-          </AppText>
+          <PackLine ios="globe.europe.africa.fill" fallback="◍" text={`${t('flights.worldPack')} · ${mb(status.world!.bytes)}`} />
+          <PackLine
+            ios="map.fill"
+            fallback="▦"
+            text={`${t('flights.corridorPack')} · ${mb(status.corridor!.bytes)} · ${levelLabel(status.corridor!.level)}`}
+          />
           {prep.warnings.length ? (
             <AppText variant="caption" style={{ color: colors.warning }}>
               {t('flights.airportWarning', { list: prep.warnings.join(', ') })}
             </AppText>
           ) : null}
         </>
+      ) : running ? (
+        <View style={styles.progress} accessibilityLiveRegion="polite">
+          <View style={styles.packLine}>
+            {measured ? null : <ActivityIndicator />}
+            <AppText style={styles.flex}>
+              {prep.step === 'world'
+                ? t('flights.preparingWorld', { percent })
+                : prep.step === 'corridor'
+                  ? t('flights.preparingCorridor', { percent })
+                  : prep.step === 'airports'
+                    ? t('flights.preparingAirports')
+                    : t('flights.estimating')}
+            </AppText>
+          </View>
+          {measured ? (
+            <View
+              style={[styles.bar, { backgroundColor: colors.surfaceMuted }]}
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: 100, now: percent }}
+            >
+              <View style={[styles.barFill, { width: `${Math.max(4, percent)}%`, backgroundImage: gradient('lagoon', 90) }]} />
+            </View>
+          ) : null}
+        </View>
       ) : (
         <>
-          <AppText muted>{t('flights.notReady')}</AppText>
-          {prep.phase === 'running' ? (
-            <View style={styles.progressRow} accessibilityLiveRegion="polite">
-              <ActivityIndicator />
-              <AppText>
-                {prep.step === 'world'
-                  ? t('flights.preparingWorld', { percent })
-                  : prep.step === 'corridor'
-                    ? t('flights.preparingCorridor', { percent })
-                    : prep.step === 'airports'
-                      ? t('flights.preparingAirports')
-                      : t('flights.estimating')}
-              </AppText>
-            </View>
-          ) : (
+          {estimate ? (
+            <PackLine ios="map.fill" fallback="▦" text={`${t('flights.corridorPack')} · ${levelLabel(estimate.level)}`} />
+          ) : !estimateError && status ? (
+            <AppText variant="callout" muted>
+              {t('flights.estimating')}
+            </AppText>
+          ) : null}
+          {estimateError || prep.error ? (
+            <AppText variant="callout" style={{ color: colors.warning }}>
+              {t('flights.unavailable', { message: prep.error ?? estimateError })}
+            </AppText>
+          ) : null}
+          {status ? (
             <>
-              {estimate ? (
-                <AppText variant="callout" muted>
-                  {t('flights.corridorPack')} · {levelLabel(estimate.level)}
-                </AppText>
-              ) : !estimateError ? (
-                <AppText variant="callout" muted>
-                  {t('flights.estimating')}
-                </AppText>
-              ) : null}
-              {estimateError || prep.error ? (
-                <AppText variant="callout" style={{ color: colors.warning }}>
-                  {t('flights.unavailable', { message: prep.error ?? estimateError })}
-                </AppText>
-              ) : null}
-              <PrimaryButton
+              <GradientButton
+                icon={{ ios: prep.phase === 'error' ? 'arrow.clockwise' : 'arrow.down.circle.fill', fallback: prep.phase === 'error' ? '↻' : '↓' }}
                 label={
                   prep.phase === 'error'
                     ? t('flights.retry')
@@ -163,20 +213,57 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                 }
                 onPress={() => void runPrepare(flight).then(setStatus, () => undefined)}
               />
-              <AppText variant="caption" muted>
-                {t('flights.wifiHint', { max: mb(PACK_LIMIT_BYTES) })}
-              </AppText>
+              <View style={styles.packLine}>
+                <Glyph ios="wifi" fallback="⌔" size={13} color={colors.textMuted} />
+                <AppText variant="caption" muted style={styles.flex}>
+                  {t('flights.wifiHint', { max: mb(PACK_LIMIT_BYTES) })}
+                </AppText>
+              </View>
             </>
-          )}
+          ) : null}
         </>
       )}
     </Card>
   );
 }
 
-export default function FlightScreen() {
+function FlightSheet({ flight }: { flight: FlightRow }) {
   const clearance = useTabBarClearance();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const status = useFlightStatus(flight);
+
+  const title = `${flight.dep_code} → ${flight.arr_code}`;
+  const confirmDelete = () =>
+    Alert.alert(t('flights.deleteConfirm'), undefined, [
+      { text: t('flights.cancel'), style: 'cancel' },
+      {
+        text: t('flights.delete'),
+        style: 'destructive',
+        onPress: () => void deleteFlightAndPacks(flight.id).then(() => (router.back(), syncReminders())),
+      },
+    ]);
+
+  return (
+    <>
+      <Stack.Screen options={{ title }} />
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={[styles.content, clearance]}
+      >
+        <FlightHero flight={flight} report={status.report} />
+        <FlightStatusCard flight={flight} state={status} />
+        <RouteMap flight={flight} />
+        <OfflineSection flight={flight} />
+        <DangerButton label={t('flights.delete')} icon={{ ios: 'trash', fallback: '✕' }} onPress={confirmDelete} style={styles.delete} />
+      </ScrollView>
+    </>
+  );
+}
+
+export default function FlightScreen() {
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [flight, setFlight] = useState<FlightRow | null | undefined>(undefined);
 
@@ -192,64 +279,21 @@ export default function FlightScreen() {
       </View>
     );
   }
-
-  const dist = distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
-  const title = `${flight.dep_code} → ${flight.arr_code}`;
-  const confirmDelete = () =>
-    Alert.alert(t('flights.deleteConfirm'), undefined, [
-      { text: t('flights.cancel'), style: 'cancel' },
-      {
-        text: t('flights.delete'),
-        style: 'destructive',
-        onPress: () => void deleteFlightAndPacks(flight.id).then(() => (router.back(), syncReminders())),
-      },
-    ]);
-
-  return (
-    <>
-      <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, clearance]}>
-        <RouteMap flight={flight} />
-        <Card style={styles.section}>
-          <AppText variant="title">{title}</AppText>
-          <AppText muted>
-            {flight.dep_name} → {flight.arr_name}
-          </AppText>
-          <AppText variant="callout" muted>
-            {[flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : null, formatFlightDate(flight.departure_date, i18n.language), flight.seat]
-              .filter(Boolean)
-              .join(' · ')}
-          </AppText>
-          <View style={styles.facts}>
-            <View>
-              <AppText variant="caption" muted>
-                {t('flights.distance')}
-              </AppText>
-              <AppText variant="readout">{formatKm(dist, i18n.language)}</AppText>
-            </View>
-            <View>
-              <AppText variant="caption" muted>
-                {t('flights.duration')}
-              </AppText>
-              <AppText variant="readout">{formatDuration(estimateBlockMinutes(dist))}</AppText>
-            </View>
-          </View>
-        </Card>
-        <FlightStatusCard flight={flight} />
-        <OfflineSection flight={flight} />
-        <PrimaryButton label={t('flights.delete')} tone="danger" onPress={confirmDelete} style={styles.delete} />
-      </ScrollView>
-    </>
-  );
+  return <FlightSheet flight={flight} />;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.lg, gap: spacing.md },
-  map: { height: 260, borderRadius: radius.md, overflow: 'hidden' },
+  content: { padding: spacing.lg, gap: spacing.lg },
+  map: { height: 240, borderRadius: radius.lg, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
   center: { alignItems: 'center', justifyContent: 'center' },
   loading: { flex: 1 },
-  section: { gap: spacing.sm },
-  facts: { flexDirection: 'row', gap: spacing.xxl, marginTop: spacing.sm },
-  progressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  delete: { marginTop: spacing.lg },
+  flex: { flex: 1 },
+  section: { gap: spacing.md, borderRadius: radius.lg },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  badge: { width: 44, height: 44, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  packLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  progress: { gap: spacing.sm },
+  bar: { height: 10, borderRadius: 5, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 5 },
+  delete: { marginTop: spacing.sm },
 });

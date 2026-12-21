@@ -1,0 +1,33 @@
+/**
+ * Planar's own colourful identity: warm sunset gradients for heroes, a sky cyan for routes,
+ * mint for "on time" and coral for "late". Gradients use React Native's native CSS
+ * `backgroundImage` (no extra native module).
+ */
+import type { Scheme } from './tokens';
+
+export const brand = {
+  sunset: ['#FF9A3C', '#FF5F6D'],
+  dusk: ['#FF5F6D', '#C2477F'],
+  lagoon: ['#18C8E8', '#3A7BFF'],
+  meadow: ['#B7EB34', '#2ED3A0'],
+  night: ['#0E1A33', '#1D3A6B'],
+} as const;
+
+export type GradientName = keyof typeof brand;
+
+/** Status colours shared by every screen. */
+export const statusColor = {
+  light: { onTime: '#0E9F76', early: '#0E8FB8', late: '#E2364A', cancelled: '#E2364A', unknown: '#6B7489', air: '#3A7BFF' },
+  dark: { onTime: '#3EE0AE', early: '#4FD3F5', late: '#FF6B7A', cancelled: '#FF6B7A', unknown: '#93A0B5', air: '#7FA8FF' },
+} as const satisfies Record<Scheme, Record<string, string>>;
+
+export const gradient = (name: GradientName, angleDeg = 135) => `linear-gradient(${angleDeg}deg, ${brand[name][0]}, ${brand[name][1]})`;
+
+/** A stable, cheerful accent per route (same pair of airports → same colour), for list stripes. */
+const ROUTE_HUES = ['#FF9A3C', '#FF5F6D', '#18C8E8', '#3A7BFF', '#2ED3A0', '#B7EB34', '#FFC53D', '#C2477F'];
+export function routeColor(from: string, to: string): string {
+  const key = [from, to].sort().join('');
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return ROUTE_HUES[h % ROUTE_HUES.length]!;
+}

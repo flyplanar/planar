@@ -1,68 +1,30 @@
-import { ProviderError, STATUS_PROVIDER_INFO, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
-import { Link, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { STATUS_PROVIDER_INFO, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
+import type { ComponentProps } from 'react';
+import { Link } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { FlightRow } from '@/db/flights';
-import { getFlightStatus } from '@/db/flight-status';
-import { getStatusKey, mayAutoRefresh, NoKeyError, refreshFlightStatus } from '@/providers/flight-status';
-import { useSettings } from '@/settings/store';
+import { statusColor } from '@/theme/brand';
+import type { Scheme } from '@/theme/tokens';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { Glyph } from './flight/glyph';
+import { roundedFace, timeTone, withAlpha } from './flight/look';
+import { Tag } from './flight/tag';
+import type { FlightStatusState } from './flight/use-flight-status';
 import { AppText, Card } from './ui';
 
-function daysFromToday(date: string): number {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const today = new Date();
-  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86_400_000);
-}
+/** Tag tints, readable on both schemes. */
+const TAG_TINT = {
+  light: { terminal: '#2F63D9', gate: '#C25A00', desk: '#A3336A', belt: '#0E8A68' },
+  dark: { terminal: '#7FA8FF', gate: '#FFB066', desk: '#F07FB0', belt: '#4FE3B5' },
+} as const satisfies Record<Scheme, Record<string, string>>;
 
-export function FlightStatusCard({ flight }: { flight: FlightRow }) {
+/** Today's status: departure and arrival times, terminals, gates and belts, refresh and source. */
+export function FlightStatusCard({ flight, state }: { flight: FlightRow; state: FlightStatusState }) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
-  const [report, setReport] = useState<FlightStatusReport | null | undefined>(undefined);
-  const [hasKey, setHasKey] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const hasNumber = !!flight.carrier && !!flight.number;
-  const provider = useSettings((s) => s.statusProvider);
-  const name = STATUS_PROVIDER_INFO[provider].name;
-
-  const refresh = useCallback(async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const r = await refreshFlightStatus(flight);
-      if (r) setReport(r);
-      else setNote(t('status.notFound', { name }));
-    } catch (e) {
-      if (e instanceof NoKeyError) setHasKey(false);
-      else if (e instanceof ProviderError && e.kind === 'auth') setNote(t('status.badKey', { name }));
-      else if (e instanceof ProviderError && e.kind === 'quota') setNote(t('status.quota', { name }));
-      else setNote(t('status.error', { message: e instanceof Error ? e.message : String(e) }));
-    } finally {
-      setBusy(false);
-    }
-  }, [flight, name, t]);
-
-  // Re-read on focus: the key may have been added, changed or removed in Settings meanwhile.
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      void (async () => {
-        const [stored, key] = await Promise.all([getFlightStatus(flight.id), getStatusKey(provider).catch(() => null)]);
-        if (!active) return;
-        setReport(stored);
-        setHasKey(!!key);
-        if (!key) setNote(null);
-        const near = Math.abs(daysFromToday(flight.departure_date)) <= 1;
-        if (key && hasNumber && near && mayAutoRefresh(flight.id, stored?.fetchedAt ?? null)) void refresh();
-      })();
-      return () => {
-        active = false;
-      };
-    }, [flight.id, flight.departure_date, hasNumber, provider, refresh]),
-  );
+  const { report, hasKey, hasNumber, busy, note, refresh } = state;
 
   if (!hasNumber || hasKey === null || report === undefined) return null;
 
@@ -72,13 +34,6 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
         report.fetchedAt,
       )
     : null;
-  const tone =
-    report?.status === 'cancelled' || report?.status === 'diverted'
-      ? colors.danger
-      : report?.mayBeCancelled || report?.status === 'delayed' || (report?.delayMinutes ?? 0) >= 15
-        ? colors.warning
-        : colors.success;
-  const chip = report ? (report.mayBeCancelled ? t('status.mayBeCancelled') : t(`status.values.${report.status}`)) : null;
 
   return (
     <Card style={styles.card}>
@@ -86,110 +41,198 @@ export function FlightStatusCard({ flight }: { flight: FlightRow }) {
         <AppText variant="headline" accessibilityRole="header" style={styles.flex}>
           {t('status.title')}
         </AppText>
-        {report ? (
-          <View style={[styles.chip, { backgroundColor: tone }]}>
-            <AppText variant="caption" style={{ color: colors.accentText }}>
-              {chip}
-            </AppText>
-          </View>
+        {updated ? (
+          <AppText variant="caption" muted>
+            {t('status.updated', { time: updated })}
+          </AppText>
         ) : null}
       </View>
 
       {!hasKey ? (
-        <>
+        <View style={[styles.keyPrompt, { backgroundColor: withAlpha(colors.accent, 0.1) }]}>
           <AppText variant="callout" muted>
             {t('status.noKey')}
           </AppText>
           <Link href="/settings/status" asChild>
-            <Pressable accessibilityRole="button" hitSlop={8}>
-              <AppText style={{ color: colors.accent }}>{t('status.configure')}</AppText>
+            <Pressable accessibilityRole="button" hitSlop={8} style={styles.linkButton}>
+              <Glyph ios="gearshape.fill" fallback="⚙" size={15} color={colors.accent} />
+              <AppText variant="headline" style={{ color: colors.accent }}>
+                {t('status.configure')}
+              </AppText>
             </Pressable>
           </Link>
-        </>
+        </View>
       ) : null}
 
       {report ? (
         <>
-          <Movement label={t('status.departure')} m={report.departure} delay={report.delayMinutes} />
-          <Movement label={t('status.arrival')} m={report.arrival} delay={report.arrivalDelayMinutes} />
-          {report.aircraft ? (
-            <AppText variant="callout" muted>
-              {[report.aircraft.modelName, report.aircraft.registration].filter(Boolean).join(' · ')}
-            </AppText>
+          <Movement kind="departure" report={report} m={report.departure} code={flight.dep_code} delay={report.delayMinutes} />
+          <View style={[styles.divider, { borderColor: colors.border }]} />
+          <Movement kind="arrival" report={report} m={report.arrival} code={flight.arr_code} delay={report.arrivalDelayMinutes} />
+          {report.aircraft && (report.aircraft.modelName || report.aircraft.registration) ? (
+            <View style={[styles.aircraft, { backgroundColor: colors.surfaceMuted }]} accessible>
+              <Glyph ios="airplane.circle.fill" fallback="✈" size={18} color={colors.textMuted} />
+              <AppText variant="callout" style={styles.flex}>
+                {[report.aircraft.modelName, report.aircraft.registration].filter(Boolean).join(' · ')}
+              </AppText>
+            </View>
           ) : null}
         </>
       ) : null}
 
       {note ? (
-        <AppText variant="caption" style={{ color: colors.warning }} accessibilityLiveRegion="polite">
-          {note}
-        </AppText>
-      ) : null}
-
-      {hasKey ? (
-        <View style={styles.row}>
-          <Pressable accessibilityRole="button" onPress={() => void refresh()} disabled={busy} hitSlop={8} style={styles.flex}>
-            <AppText style={{ color: colors.accent }}>{busy ? t('status.refreshing') : t('status.refresh')}</AppText>
-          </Pressable>
-          {updated ? (
-            <AppText variant="caption" muted>
-              {t('status.updated', { time: updated })}
-            </AppText>
-          ) : null}
+        <View style={styles.row} accessible accessibilityLiveRegion="polite">
+          <Glyph ios="exclamationmark.triangle.fill" fallback="⚠" size={14} color={colors.warning} />
+          <AppText variant="caption" style={[styles.flex, { color: colors.warning }]}>
+            {note}
+          </AppText>
         </View>
       ) : null}
-      {report ? (
-        // Each report keeps the attribution of the provider it came from, even after a switch.
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(STATUS_PROVIDER_INFO[report.provider]?.url ?? STATUS_PROVIDER_INFO.aerodatabox.url)} hitSlop={6}>
-          <AppText variant="caption" muted>
-            {t('status.attribution', { name: STATUS_PROVIDER_INFO[report.provider]?.name ?? 'AeroDataBox' })}
-          </AppText>
-        </Pressable>
+
+      {hasKey || report ? (
+        <View style={styles.footer}>
+          {hasKey ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy, busy }}
+              onPress={() => void refresh()}
+              disabled={busy}
+              style={({ pressed }) => [styles.refresh, { backgroundColor: withAlpha(colors.accent, pressed ? 0.22 : 0.12), opacity: busy ? 0.6 : 1 }]}
+            >
+              <Glyph ios="arrow.clockwise" fallback="↻" size={15} color={colors.accent} />
+              <AppText variant="headline" style={{ color: colors.accent }}>
+                {busy ? t('status.refreshing') : t('status.refresh')}
+              </AppText>
+            </Pressable>
+          ) : null}
+          {report ? (
+            // Each report keeps the attribution of the provider it came from, even after a switch.
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => void Linking.openURL(STATUS_PROVIDER_INFO[report.provider]?.url ?? STATUS_PROVIDER_INFO.aerodatabox.url)}
+              hitSlop={10}
+              style={styles.attribution}
+            >
+              <AppText variant="caption" muted style={styles.underline}>
+                {t('status.attribution', { name: STATUS_PROVIDER_INFO[report.provider]?.name ?? 'AeroDataBox' })}
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </Card>
   );
 }
 
-function Movement({ label, m, delay }: { label: string; m: ProviderEndpoint; delay?: number | null }) {
+type TagSpec = ComponentProps<typeof Tag> & { key: string };
+
+function Movement({
+  kind,
+  report,
+  m,
+  code,
+  delay,
+}: {
+  kind: 'departure' | 'arrival';
+  report: FlightStatusReport;
+  m: ProviderEndpoint;
+  code: string;
+  delay?: number | null;
+}) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
-  const changed = m.estimatedLocal && m.scheduledLocal && m.estimatedLocal !== m.scheduledLocal;
-  const details = [
-    m.terminal ? t('status.terminal', { v: m.terminal }) : null,
-    m.gate ? t('status.gate', { v: m.gate }) : null,
-    m.checkInDesk ? t('status.desk', { v: m.checkInDesk }) : null,
-    m.baggageBelt ? t('status.belt', { v: m.baggageBelt }) : null,
-  ].filter(Boolean);
+  const { colors, scheme } = useTheme();
+  const tones = statusColor[scheme];
+  const tints = TAG_TINT[scheme];
+  const changed = !!m.estimatedLocal && !!m.scheduledLocal && m.estimatedLocal !== m.scheduledLocal;
+  const shown = (changed ? m.estimatedLocal : (m.scheduledLocal ?? m.estimatedLocal)) ?? null;
+  const tone = shown ? timeTone(report, delay) : 'unknown';
+  const toneColor = tones[tone];
+  const cancelled = report.status === 'cancelled';
+  const label = kind === 'departure' ? t('status.departure') : t('status.arrival');
+
+  const tags: (TagSpec | null)[] = [
+    m.terminal ? { key: 'terminal', ios: 'building.2', fallback: '▦', label: t('flightSheet.tag.terminal'), value: m.terminal, tint: tints.terminal, a11y: t('status.terminal', { v: m.terminal }) } : null,
+    m.gate ? { key: 'gate', ios: 'door.left.hand.open', fallback: '▯', label: t('flightSheet.tag.gate'), value: m.gate, tint: tints.gate, a11y: t('status.gate', { v: m.gate }) } : null,
+    m.checkInDesk ? { key: 'desk', ios: 'person.crop.square.filled.and.at.rectangle', fallback: '▤', label: t('flightSheet.tag.desk'), value: m.checkInDesk, tint: tints.desk, a11y: t('status.desk', { v: m.checkInDesk }) } : null,
+    m.baggageBelt ? { key: 'belt', ios: 'suitcase.rolling', fallback: '◫', label: t('flightSheet.tag.belt'), value: m.baggageBelt, tint: tints.belt, a11y: t('status.belt', { v: m.baggageBelt }) } : null,
+  ];
+
+  const delayText = delay ? t('status.delay', { sign: delay > 0 ? '+' : '−', min: Math.abs(delay) }) : null;
+  const summary = [
+    `${label} ${m.iata ?? code}`,
+    shown ?? '—',
+    changed ? t('flightSheet.wasTime', { time: m.scheduledLocal }) : null,
+    delay ? t(delay > 0 ? 'flightSheet.late' : 'flightSheet.early', { count: Math.abs(delay) }) : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   return (
-    <View style={styles.movement} accessible>
-      <AppText variant="caption" muted>
-        {label} · {m.iata ?? m.airport}
-      </AppText>
-      <View style={styles.times}>
-        <AppText variant="readout" style={changed ? { textDecorationLine: 'line-through', opacity: 0.5 } : undefined}>
-          {m.scheduledLocal ?? '—'}
-        </AppText>
-        {changed ? (
-          <AppText variant="readout" style={{ color: (delay ?? 0) > 0 ? colors.warning : colors.success }}>
-            {m.estimatedLocal}
+    <View style={styles.movement}>
+      <View style={styles.movementHead} accessible accessibilityLabel={summary}>
+        <View style={[styles.badge, { backgroundColor: withAlpha(toneColor, 0.16) }]}>
+          <Glyph ios={kind === 'departure' ? 'airplane.departure' : 'airplane.arrival'} fallback={kind === 'departure' ? '↗' : '↘'} size={18} color={toneColor} />
+        </View>
+        <View style={styles.flex}>
+          <AppText variant="caption" muted style={styles.kicker}>
+            {label} · {m.iata ?? code}
           </AppText>
-        ) : null}
-        {delay ? (
-          <AppText variant="caption" style={{ color: delay > 0 ? colors.warning : colors.success }}>
-            {t('status.delay', { sign: delay > 0 ? '+' : '−', min: Math.abs(delay) })}
-          </AppText>
-        ) : null}
+          <View style={styles.times}>
+            <AppText
+              style={[styles.bigTime, { color: toneColor }, cancelled ? styles.struck : null]}
+              maxFontSizeMultiplier={1.4}
+            >
+              {shown ?? '—'}
+            </AppText>
+            {changed ? (
+              <AppText style={[styles.oldTime, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+                {m.scheduledLocal}
+              </AppText>
+            ) : null}
+            {delayText ? (
+              <View style={[styles.delayChip, { backgroundColor: toneColor }]}>
+                <AppText style={[styles.delayText, { color: colors.surface }]} maxFontSizeMultiplier={1.4}>
+                  {delayText}
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+        </View>
       </View>
-      {details.length ? <AppText variant="callout">{details.join(' · ')}</AppText> : null}
+      {tags.some(Boolean) ? (
+        <View style={styles.tags}>
+          {tags.map((tag) => {
+            if (!tag) return null;
+            const { key, ...props } = tag;
+            return <Tag key={key} {...props} />;
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.md },
+  card: { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flex: { flex: 1 },
-  chip: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
-  movement: { gap: 2 },
-  times: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
+  keyPrompt: { borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
+  linkButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed', marginLeft: 56 },
+  movement: { gap: spacing.md },
+  movementHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  badge: { width: 44, height: 44, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  kicker: { textTransform: 'uppercase', letterSpacing: 0.6 },
+  times: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: spacing.md, rowGap: 4 },
+  bigTime: { fontSize: 44, lineHeight: 50, fontWeight: '800', fontFamily: roundedFace, fontVariant: ['tabular-nums'] },
+  struck: { textDecorationLine: 'line-through' },
+  oldTime: { fontSize: 20, lineHeight: 24, fontWeight: '600', fontFamily: roundedFace, fontVariant: ['tabular-nums'], textDecorationLine: 'line-through' },
+  delayChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'center' },
+  delayText: { fontSize: 14, lineHeight: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingLeft: 56 },
+  aircraft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  footer: { gap: spacing.sm },
+  refresh: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 44, borderRadius: 999, paddingHorizontal: spacing.lg },
+  attribution: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  underline: { textDecorationLine: 'underline' },
 });
