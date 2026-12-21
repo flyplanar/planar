@@ -7,13 +7,14 @@
  * not be purged like caches.
  */
 import { greatCirclePath, PACK_LIMIT_BYTES, type DataManifest } from '@planar/shared';
-import { concat, extractPack, planCorridorPack, type CorridorSource, type PackPlan } from '@planar/tiles';
+import { concat, extractPack, planCorridorPack, TERRAIN_PACK_LIMIT_BYTES, type CorridorSource, type PackPlan } from '@planar/tiles';
 import { Directory, File, Paths } from 'expo-file-system';
 import type { FlightRow } from '@/db/flights';
 import { deleteFlight, getFlight } from '@/db/flights';
-import { corridorPackId, deletePackRow, getPack, listPacks, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
+import { corridorPackId, deletePackRow, getPack, listPacks, terrainPackId, upsertPack, WORLD_PACK_ID, type PackRow } from '@/db/packs';
 import { ensureAirportPlan } from './airport-plan';
 import { fetchManifest, fileUrl, gzip, remoteArchive } from './remote';
+import { deleteTerrainPackFiles, estimateTerrainForRoute, ensureTerrainPack, terrainPackIsPresent } from './terrain';
 
 export const WORLD_PACK_NAME = 'world-z6.pmtiles';
 
@@ -57,29 +58,40 @@ function corridorSources(manifest: DataManifest): CorridorSource[] {
 export interface PackStatus {
   world: PackRow | null;
   corridor: PackRow | null;
-  /** "Prêt pour le vol": both map packs on the device (airport plans are a bonus). */
+  terrain: PackRow | null;
+  /** "Prêt pour le vol": world, route and terrain packs are on the device (airport plans are a bonus). */
   ready: boolean;
   /** Airport plans that could not be fetched during the last preparation. */
   warnings?: string[];
 }
 
 export async function flightPackStatus(flightId: string): Promise<PackStatus> {
-  const [world, corridor] = await Promise.all([getPack(WORLD_PACK_ID), getPack(corridorPackId(flightId))]);
+  const [world, corridor, terrain] = await Promise.all([
+    getPack(WORLD_PACK_ID),
+    getPack(corridorPackId(flightId)),
+    getPack(terrainPackId(flightId)),
+  ]);
   const w = isPresent(world) ? world : null;
   const c = isPresent(corridor) ? corridor : null;
-  return { world: w, corridor: c, ready: !!w && !!c };
+  const t = terrainPackIsPresent(flightId, terrain) ? terrain : null;
+  return { world: w, corridor: c, terrain: t, ready: !!w && !!c && !!t };
 }
 
-/** Size estimate of everything still to download for this flight (no tile is fetched). */
-export async function estimateFlight(flight: FlightRow): Promise<{ plan: PackPlan; worldBytes: number }> {
+/** Size estimate of everything still to download for this flight (no terrain tile is fetched). */
+export async function estimateFlight(flight: FlightRow): Promise<{ plan: PackPlan; worldBytes: number; terrainBytes: number }> {
   const manifest = await getManifest();
   const status = await flightPackStatus(flight.id);
   const world = manifest.files.find((f) => f.name === WORLD_PACK_NAME);
   const plan = await planCorridorPack(routeOf(flight), corridorSources(manifest), { budgetBytes: PACK_LIMIT_BYTES });
-  return { plan, worldBytes: status.world?.data_tag === manifest.tag || !world ? 0 : world.bytes };
+  const terrainBytes = status.terrain ? 0 : estimateTerrainForRoute(routeOf(flight));
+  return {
+    plan,
+    worldBytes: status.world?.data_tag === manifest.tag || !world ? 0 : world.bytes,
+    terrainBytes,
+  };
 }
 
-export type Progress = (phase: 'world' | 'corridor' | 'airports', done: number, total: number) => void;
+export type Progress = (phase: 'world' | 'corridor' | 'terrain' | 'airports', done: number, total: number) => void;
 
 /** One world download per process, shared by every flight being prepared (progress to all). */
 let worldJob: { tag: string; promise: Promise<void>; listeners: Set<Progress> } | null = null;
@@ -142,6 +154,11 @@ export class FlightDeletedError extends Error {
 
 /** Download what this flight still lacks. Idempotent: a ready flight returns at once. */
 export async function prepareFlight(flight: FlightRow, onProgress: Progress): Promise<PackStatus> {
+  const path = routeOf(flight);
+  const terrainEstimate = estimateTerrainForRoute(path);
+  if (terrainEstimate > TERRAIN_PACK_LIMIT_BYTES) {
+    throw new Error(`Terrain pack estimate (${terrainEstimate} B) exceeds the 64 MiB limit`);
+  }
   const manifest = await getManifest();
   await ensureWorldPackShared(manifest, onProgress);
 
@@ -149,7 +166,7 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
   const current = await getPack(id);
   if (!isPresent(current)) {
     const sources = corridorSources(manifest);
-    const plan = await planCorridorPack(routeOf(flight), sources, { budgetBytes: PACK_LIMIT_BYTES });
+    const plan = await planCorridorPack(path, sources, { budgetBytes: PACK_LIMIT_BYTES });
     const built = await extractPack(plan, sources, {
       codec: gzip,
       metadata: { attribution: manifest.attribution, source: manifest.source },
@@ -169,6 +186,14 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
       throw e;
     }
   }
+
+  try {
+    await ensureTerrainPack({ id: flight.id }, path, (done, total) => onProgress('terrain', done, total));
+  } catch (error) {
+    if (!(await getFlight(flight.id))) throw new FlightDeletedError();
+    throw error;
+  }
+  if (!(await getFlight(flight.id))) throw new FlightDeletedError();
 
   // Airport plans come from OpenStreetMap directly: optional, a failure is only a warning.
   const warnings: string[] = [];
@@ -192,6 +217,9 @@ export async function deleteFlightAndPacks(flightId: string): Promise<void> {
   const pack = await getPack(corridorPackId(flightId));
   if (pack && packFile(pack).exists) packFile(pack).delete();
   if (pack) await deletePackRow(pack.id);
+  const terrain = await getPack(terrainPackId(flightId));
+  deleteTerrainPackFiles(flightId);
+  if (terrain) await deletePackRow(terrain.id);
   await deleteFlight(flightId);
 }
 
@@ -206,6 +234,7 @@ export async function listDownloadedPacks(): Promise<PackListItem[]> {
   const out: PackListItem[] = [];
   for (const row of rows) {
     if (!packFile(row).exists) continue;
+    if (row.kind === 'terrain' && row.flight_id && !terrainPackIsPresent(row.flight_id, row)) continue;
     const flight = row.flight_id ? await getFlight(row.flight_id) : null;
     out.push({ ...row, route: flight ? `${flight.dep_code} → ${flight.arr_code}` : null });
   }
@@ -213,6 +242,7 @@ export async function listDownloadedPacks(): Promise<PackListItem[]> {
 }
 
 export async function deletePack(row: PackRow): Promise<void> {
+  if (row.kind === 'terrain' && row.flight_id) deleteTerrainPackFiles(row.flight_id);
   const file = packFile(row);
   if (file.exists) file.delete();
   await deletePackRow(row.id);

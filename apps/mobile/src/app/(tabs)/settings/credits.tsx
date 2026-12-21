@@ -13,6 +13,7 @@ const SOURCES = [
   { title: 'credits.airportsTitle', body: 'credits.airportsBody', url: 'https://ourairports.com/data/' },
   { title: 'credits.routesTitle', body: 'credits.routesBody', url: 'https://github.com/mrjackwills/adsbdb' },
   { title: 'credits.statusTitle', body: 'credits.statusBody', url: 'https://aerodatabox.com/terms/' },
+  { title: 'credits.terrainTitle', body: 'credits.terrainBody', url: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' },
 ] as const;
 
 /**

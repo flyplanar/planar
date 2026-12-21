@@ -58,6 +58,12 @@ test('toTrackPoint drops altitude the OS marks invalid and heading when nearly s
   assert.equal(toTrackPoint(fix(0, 48, 2)).altGnssM, 10_000);
 });
 
+test('toTrackPoint keeps ellipsoidal and mean-sea-level altitude separate', () => {
+  const point = toTrackPoint(fix(0, 48, 2, { altitude: 132, mslAltitude: 88 }));
+  assert.equal(point.altGnssM, 132);
+  assert.equal(point.altMslM, 88);
+});
+
 /** Eastbound cruise at 50°N, 250 m/s, one fix per second starting at 30°W. */
 const cruise = (n: number, t0 = 1_000_000) =>
   Array.from({ length: n }, (_, i) => toTrackPoint(fix(t0 + i * 1000, 50, -30 + (i * 250) / (111_320 * Math.cos((50 * Math.PI) / 180)))));
