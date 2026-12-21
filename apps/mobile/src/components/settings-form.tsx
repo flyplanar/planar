@@ -107,6 +107,9 @@ export function SettingsForm({ status }: SettingsFormProps) {
         <Text style={{ typography: 'bodySmall' }} modifiers={[padding(16, 8, 16, 8)]}>
           {t('settings.disclaimer')}
         </Text>
+        <Button onClick={() => router.push('/settings/credits')} modifiers={[padding(16, 8, 16, 8)]}>
+          <Text>{t('settings.creditsTitle')}</Text>
+        </Button>
         <Text style={{ typography: 'bodySmall' }} modifiers={[padding(16, 8, 16, 24)]}>
           {t('settings.credits')}
         </Text>
