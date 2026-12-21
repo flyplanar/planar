@@ -9,7 +9,8 @@
 # and publishes them as release `data-YYYYMMDD`, plus `data-latest/manifest.json` pointing to it.
 #
 # Cost: one run a month, roughly 30–60 runner minutes, well inside GitHub's free allowance.
-# Hosting: only the "Publish" step knows about GitHub Releases. To move the data to a CDN, replace
+# Hosting: GitHub Releases of the public metrixmedia/planar-data repository (secret DATA_RELEASE_TOKEN).
+# Only the "Publish" step knows about GitHub Releases. To move the data to a CDN, replace
 # that step with an upload to the same <base>/<tag>/<name> layout and change
 # DEFAULT_DATA_BASE_URL in packages/shared/src/data.ts.
 
@@ -50,6 +51,8 @@ jobs:
     timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
+      # Releases go to a separate public repository so that the app can download them anonymously.
+      DATA_REPO: metrixmedia/planar-data
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +71,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "date=$date" >> "$GITHUB_OUTPUT"
           echo "tag=data-$date" >> "$GITHUB_OUTPUT"
-          if gh release view "data-$date" >/dev/null 2>&1 && [ "${{ inputs.force }}" != "true" ]; then
+          if gh release view "data-$date" -R "$DATA_REPO" >/dev/null 2>&1 && [ "${{ inputs.force }}" != "true" ]; then
             echo "Release data-$date already exists, nothing to do."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
@@ -133,11 +136,17 @@ jobs:
         if: steps.build.outputs.skip != 'true'
         env:
           TAG: ${{ steps.build.outputs.tag }}
+          # Fine-grained token with "Contents: read and write" on the data repository only.
+          GH_TOKEN: ${{ secrets.DATA_RELEASE_TOKEN }}
         run: |
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" dist/upload/* --title "Data ${{ steps.build.outputs.date }}" \
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the DATA_RELEASE_TOKEN secret (contents write on $DATA_REPO) to publish."
+            exit 1
+          fi
+          gh release delete "$TAG" -R "$DATA_REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/upload/* -R "$DATA_REPO" --title "Data ${{ steps.build.outputs.date }}" \
             --notes-file dist/notes.md --latest=false
-          gh release view data-latest >/dev/null 2>&1 || gh release create data-latest \
+          gh release view data-latest -R "$DATA_REPO" >/dev/null 2>&1 || gh release create data-latest -R "$DATA_REPO" \
             --title "Data (latest)" --latest=false \
             --notes "manifest.json here always points to the newest data-YYYYMMDD release."
-          gh release upload data-latest dist/manifest.json --clobber
+          gh release upload data-latest dist/manifest.json -R "$DATA_REPO" --clobber

@@ -23,7 +23,7 @@ Le script `tools/data/manifest.ts` **refuse de publier** si un `pack` dépasse 6
   - En dépôt privé, le forfait gratuit donne 2 000 minutes par mois.
 - Aucun *artifact* Actions n'est utilisé, donc pas de quota de stockage consommé. Tout passe par les Releases.
 
-> ⚠️ Les assets d'une release d'un **dépôt privé** ne sont pas téléchargeables sans authentification. L'app et le build EAS ne pourront les lire que si les données sont publiques : dépôt public, dépôt public dédié aux données, ou CDN.
+> Les assets d'une release d'un **dépôt privé** ne sont pas téléchargeables sans authentification. Les données sont donc publiées dans le dépôt public dédié `metrixmedia/planar-data`.
 
 ## Changer d'hébergeur (CDN, R2…)
 

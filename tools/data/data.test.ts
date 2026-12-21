@@ -87,7 +87,7 @@ test('installPath refuses paths escaping the app directory', () => {
 test('data manifest: versioned, and URLs follow <base>/<tag>/<name> on any host', () => {
   assert.throws(() => parseDataManifest('{"version":2,"tag":"x","files":[]}'), /version/);
   assert.equal(parseDataManifest(JSON.stringify(manifestOf([]))).tag, 'data-20261220');
-  assert.equal(manifestUrl(), 'https://github.com/metrixmedia/planar/releases/download/data-latest/manifest.json');
+  assert.equal(manifestUrl(), 'https://github.com/metrixmedia/planar-data/releases/download/data-latest/manifest.json');
   assert.equal(manifestUrl(BASE), 'https://cdn.example.test/planar/data-latest/manifest.json');
   assert.equal(url(fileOf('world-z6.pmtiles', 'x', '')), 'https://cdn.example.test/planar/data-20261220/world-z6.pmtiles');
 });

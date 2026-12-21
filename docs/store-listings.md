@@ -124,7 +124,7 @@ Cette grille prépare la vérification dans App Store Connect et Play Console ; 
 
 ## Éléments bloquants avant soumission
 
-- **Source des packs :** la source par défaut des téléchargements pointe vers une release GitHub du dépôt privé `metrixmedia/planar`. Les cartes monde embarquées couvrent seulement les faibles niveaux de zoom ; une release ou un CDN public doit être configuré avant de promettre le téléchargement des cartes hors ligne dans une version publiée.
+- **Source des packs :** réglé. Les téléchargements viennent des releases du dépôt public `metrixmedia/planar-data`.
 - **Politique et identité :** compléter l’éditeur légal et le contact dans `docs/privacy-policy.md`, publier la page, puis ajouter son URL dans les deux fiches et dans l’écran Réglages → Données et confidentialité.
 - **Captures :** produire et relire les images FR et EN depuis un build installé sur iOS et Android ; aucun simulateur ou appareil utilisable n’est disponible dans cet environnement.
 - **Widgets iOS :** créer et enregistrer le groupe App Group `group.fr.metrixmedia.planar` dans le compte Apple avant le build de publication.
