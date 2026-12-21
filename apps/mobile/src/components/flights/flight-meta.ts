@@ -2,6 +2,7 @@ import type { FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
 import type { FlightRow } from '@/db/flights';
 import type { statusColor } from '@/theme/brand';
+import { LATE_AFTER_MIN } from '@/components/flight/look';
 
 export type StatusTone = keyof (typeof statusColor)['light'];
 
@@ -61,19 +62,19 @@ export function statusBadge(report: FlightStatusReport | null | undefined, t: TF
     case 'diverted':
       return { tone: 'cancelled', label };
     case 'delayed':
-      return { tone: 'late', label };
+      return { tone: delay > LATE_AFTER_MIN || !report.delayMinutes ? 'late' : 'slight', label };
     case 'departed':
     case 'airborne':
       return { tone: 'air', label };
     case 'unknown':
       return { tone: 'unknown', label };
     default:
-      if (delay >= 15)
+      if (delay >= 1)
         return {
-          tone: 'late',
+          tone: delay > LATE_AFTER_MIN ? 'late' : 'slight',
           label: t('flights.delayed', { minutes: delay }),
         };
-      if (delay <= -5)
+      if (delay < 0)
         return {
           tone: 'early',
           label: t('flights.early', { minutes: -delay }),
