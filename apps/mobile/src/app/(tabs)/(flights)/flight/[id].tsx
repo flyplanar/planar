@@ -42,16 +42,17 @@ function RouteMap({ flight }: { flight: FlightRow }) {
     );
   }
   return (
-    <View
-      style={[styles.map, { borderColor: colors.border }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
+    <View style={[styles.map, { borderColor: colors.border }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
         <Camera initialViewState={{ bounds, padding: { top: 48, right: 48, bottom: 48, left: 48 } }} />
         <AirportPlanLayers plans={plans} />
         <GeoJSONSource id="route" data={routeGeoJSON(path)}>
-          <Layer id="route-casing" type="line" layout={{ 'line-cap': 'round' }} paint={{ 'line-color': colors.surface, 'line-width': 7, 'line-opacity': 0.9 }} />
+          <Layer
+            id="route-casing"
+            type="line"
+            layout={{ 'line-cap': 'round' }}
+            paint={{ 'line-color': colors.surface, 'line-width': 7, 'line-opacity': 0.9 }}
+          />
           <Layer id="route-line" type="line" layout={{ 'line-cap': 'round' }} paint={{ 'line-color': accent, 'line-width': 4, 'line-dasharray': [1.5, 1.2] }} />
         </GeoJSONSource>
         <GeoJSONSource
@@ -61,7 +62,11 @@ function RouteMap({ flight }: { flight: FlightRow }) {
             { lat: flight.arr_lat, lon: flight.arr_lon, code: flight.arr_code },
           ])}
         >
-          <Layer id="ends-dot" type="circle" paint={{ 'circle-radius': 7, 'circle-color': accent, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 3 }} />
+          <Layer
+            id="ends-dot"
+            type="circle"
+            paint={{ 'circle-radius': 7, 'circle-color': accent, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 3 }}
+          />
           <Layer
             id="ends-label"
             type="symbol"
@@ -74,7 +79,7 @@ function RouteMap({ flight }: { flight: FlightRow }) {
   );
 }
 
-function PackLine({ ios, fallback, text }: { ios: 'globe.europe.africa.fill' | 'map.fill'; fallback: string; text: string }) {
+function PackLine({ ios, fallback, text }: { ios: 'globe.europe.africa.fill' | 'map.fill' | 'mountain.2.fill'; fallback: string; text: string }) {
   const { colors } = useTheme();
   return (
     <View style={styles.packLine}>
@@ -91,7 +96,7 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   const { colors, scheme } = useTheme();
   const prep = usePrepareState(flight.id);
   const [status, setStatus] = useState<PackStatus | null>(null);
-  const [estimate, setEstimate] = useState<{ bytes: number; level: string } | null>(null);
+  const [estimate, setEstimate] = useState<{ bytes: number; terrainBytes: number; terrainFitsBudget: boolean; level: string } | null>(null);
   const [estimateError, setEstimateError] = useState<string | null>(null);
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
@@ -107,9 +112,14 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
     if (!status || status.ready) return;
     let cancelled = false;
     estimateFlight(flight)
-      .then(({ plan, worldBytes }) => {
+      .then(({ plan, worldBytes, terrainBytes }) => {
         if (cancelled) return;
-        setEstimate({ bytes: plan.estimatedBytes + worldBytes, level: plan.level.label });
+        setEstimate({
+          bytes: plan.estimatedBytes + worldBytes + terrainBytes,
+          terrainBytes,
+          terrainFitsBudget: terrainBytes <= PACK_LIMIT_BYTES,
+          level: plan.level.label,
+        });
         setEstimateError(null);
       })
       .catch((e: unknown) => !cancelled && setEstimateError(message(e)));
@@ -119,11 +129,10 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   }, [flight, status]);
 
   const percent = prep.total ? Math.round((prep.done / prep.total) * 100) : 0;
-  const levelLabel = (level: string | null | undefined) =>
-    level ? t(`flights.packLevel.${level}` as 'flights.packLevel.full', { defaultValue: level }) : '';
+  const levelLabel = (level: string | null | undefined) => (level ? t(`flights.packLevel.${level}` as 'flights.packLevel.full', { defaultValue: level }) : '');
   const ready = !!status?.ready;
   const running = !ready && prep.phase === 'running';
-  const measured = prep.step === 'world' || prep.step === 'corridor';
+  const measured = prep.step === 'world' || prep.step === 'corridor' || prep.step === 'terrain';
   const tones = statusColor[scheme];
 
   return (
@@ -151,11 +160,8 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
       {ready && status ? (
         <>
           <PackLine ios="globe.europe.africa.fill" fallback="◍" text={`${t('flights.worldPack')} · ${mb(status.world!.bytes)}`} />
-          <PackLine
-            ios="map.fill"
-            fallback="▦"
-            text={`${t('flights.corridorPack')} · ${mb(status.corridor!.bytes)} · ${levelLabel(status.corridor!.level)}`}
-          />
+          <PackLine ios="map.fill" fallback="▦" text={`${t('flights.corridorPack')} · ${mb(status.corridor!.bytes)} · ${levelLabel(status.corridor!.level)}`} />
+          {status.terrain ? <PackLine ios="mountain.2.fill" fallback="▲" text={`${t('flights.terrainPack')} · ${mb(status.terrain.bytes)}`} /> : null}
           {prep.warnings.length ? (
             <AppText variant="caption" style={{ color: colors.warning }}>
               {t('flights.airportWarning', { list: prep.warnings.join(', ') })}
@@ -171,9 +177,11 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
                 ? t('flights.preparingWorld', { percent })
                 : prep.step === 'corridor'
                   ? t('flights.preparingCorridor', { percent })
-                  : prep.step === 'airports'
-                    ? t('flights.preparingAirports')
-                    : t('flights.estimating')}
+                  : prep.step === 'terrain'
+                    ? t('flights.preparingTerrain', { percent })
+                    : prep.step === 'airports'
+                      ? t('flights.preparingAirports')
+                      : t('flights.estimating')}
             </AppText>
           </View>
           {measured ? (
@@ -189,7 +197,15 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
       ) : (
         <>
           {estimate ? (
-            <PackLine ios="map.fill" fallback="▦" text={`${t('flights.corridorPack')} · ${levelLabel(estimate.level)}`} />
+            <>
+              <PackLine ios="map.fill" fallback="▦" text={`${t('flights.corridorPack')} · ${levelLabel(estimate.level)}`} />
+              <PackLine ios="mountain.2.fill" fallback="▲" text={`${t('flights.terrainPack')} · ${mb(status?.terrain?.bytes ?? estimate.terrainBytes)}`} />
+              {!estimate.terrainFitsBudget ? (
+                <AppText variant="callout" style={{ color: colors.warning }}>
+                  {t('flights.terrainTooLarge', { size: mb(estimate.terrainBytes), max: mb(PACK_LIMIT_BYTES) })}
+                </AppText>
+              ) : null}
+            </>
           ) : !estimateError && status ? (
             <AppText variant="callout" muted>
               {t('flights.estimating')}
@@ -203,13 +219,10 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
           {status ? (
             <>
               <GradientButton
+                disabled={!!estimate && !estimate.terrainFitsBudget}
                 icon={{ ios: prep.phase === 'error' ? 'arrow.clockwise' : 'arrow.down.circle.fill', fallback: prep.phase === 'error' ? '↻' : '↓' }}
                 label={
-                  prep.phase === 'error'
-                    ? t('flights.retry')
-                    : estimate
-                      ? t('flights.prepare', { size: mb(estimate.bytes) })
-                      : t('flights.prepareUnknown')
+                  prep.phase === 'error' ? t('flights.retry') : estimate ? t('flights.prepare', { size: mb(estimate.bytes) }) : t('flights.prepareUnknown')
                 }
                 onPress={() => void runPrepare(flight).then(setStatus, () => undefined)}
               />
@@ -247,11 +260,7 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: colors.background }}
-        contentContainerStyle={[styles.content, clearance]}
-      >
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.content, clearance]}>
         <FlightHero flight={flight} report={status.report} />
         <FlightStatusCard flight={flight} state={status} />
         <RouteMap flight={flight} />

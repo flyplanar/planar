@@ -1,6 +1,6 @@
 import { getAppDb } from './app-db';
 
-export type PackKind = 'world' | 'corridor' | 'airport';
+export type PackKind = 'world' | 'corridor' | 'airport' | 'terrain';
 
 export interface PackRow {
   id: string;
@@ -43,3 +43,4 @@ export async function deletePackRow(id: string): Promise<void> {
 export const WORLD_PACK_ID = 'world';
 export const corridorPackId = (flightId: string) => `corridor:${flightId}`;
 export const airportPackId = (ident: string) => `airport:${ident}`;
+export const terrainPackId = (flightId: string) => `terrain:${flightId}`;
