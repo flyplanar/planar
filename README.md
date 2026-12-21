@@ -5,6 +5,23 @@ capteurs du téléphone, et carnet de vols avec statistiques.
 
 > Outil de divertissement et d'information, pas un instrument de navigation.
 
+## Fonctionnalités
+
+- Prépare des vols manuellement ou depuis une carte d’embarquement, puis consulte leur statut auprès d’un fournisseur configurable ou d’une instance Planar auto-hébergée.
+- Télécharge les cartes, plans d’aéroport, relief et points d’intérêt de la route pour une consultation hors ligne. Le suivi en vol conserve la position sur l’appareil et affiche la route, les instruments, l’AGL quand les référentiels verticaux sont compatibles et une simulation.
+- Garde les traces et vols importés dans un Carnet hors ligne : globe, statistiques par année, import/export GPX et KML, imports CSV pris en charge et récapitulatif partageable.
+- Consulte la météo d’aéroport et l’avion entrant lorsque les services en ligne correspondants sont configurés.
+
+Les champs transmis aux services externes et leurs limites sont décrits dans l’écran **Réglages → Données et confidentialité** et dans la [politique de confidentialité](docs/privacy-policy.md).
+
+## Instance auto-hébergée
+
+Le serveur optionnel fournit un proxy de statut et des notifications de surveillance de vol. Le guide de déploiement, les variables de configuration et les règles de licence sont dans [apps/backend/README.md](apps/backend/README.md). Il faut publier l’instance derrière HTTPS et la configurer dans **Réglages → Statut des vols**.
+
+## Captures
+
+Les captures de store doivent venir de l’interface installée en français et en anglais, avec des données de démonstration et sans identité de compagnie. Le [scénario de captures et les fiches de store](docs/store-listings.md) décrivent les écrans attendus ; les images finales restent à produire sur appareil.
+
 ## Monorepo
 
 | Dossier            | Rôle                                                                  |
@@ -36,3 +53,10 @@ Ajouter une dépendance à l'app : `cd apps/mobile && npx expo install <paquet>`
 
 L'app utilise des modules natifs : il faut un **development build** (`npx expo run:ios`,
 `npx expo run:android` ou `eas build --profile development`), pas Expo Go.
+
+## Documentation
+
+- [Cadrage et licences](docs/J0-cadrage.md)
+- [Avancement des jalons](docs/avancement.md)
+- [Politique de confidentialité](docs/privacy-policy.md)
+- [Fiches de store et captures](docs/store-listings.md)
