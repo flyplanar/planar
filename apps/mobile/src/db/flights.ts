@@ -42,10 +42,12 @@ export interface NewFlight {
 /** Short code shown everywhere: IATA, else ICAO, else the OurAirports ident. */
 export const airportCode = (a: Pick<AirportRow, 'iata' | 'icao' | 'ident'>) => a.iata ?? a.icao ?? a.ident;
 
+/** Airline behind a carrier code; subsidiaries count as their brand ("U2 1744" is easyJet Europe's "EC 1744"). */
 async function carrierIdentity(carrier: string | null | undefined): Promise<string | null> {
   const code = carrier?.trim().toUpperCase();
   if (!code) return null;
-  return (await airlineByCode(code))?.icao ?? code;
+  const airline = await airlineByCode(code);
+  return airline?.brand ?? airline?.icao ?? code;
 }
 
 export async function createFlight(f: NewFlight): Promise<void> {

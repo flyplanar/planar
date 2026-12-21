@@ -17,6 +17,8 @@ export interface AirlineRow {
   color: string | null;
   logo: Uint8Array | null;
   attribution: string | null;
+  /** ICAO of the brand a subsidiary flies under (easyJet Europe → easyJet). */
+  brand: string | null;
 }
 
 export interface FlightNumberParts {
@@ -58,26 +60,24 @@ export async function airlineByCode(code: string): Promise<AirlineRow | null> {
     const db = await getAirlinesDb();
     let result: AirlineRow | null = null;
     if (normalized.length === 2) {
-      // IATA lookup only accepts active rows and only when they identify one ICAO carrier.
-      const rows = await db.getAllAsync<AirlineRow>(
-        `SELECT icao, iata, name, color, logo, attribution FROM airlines
-          WHERE iata = ?1 AND active = 1
-          ORDER BY preferred DESC, name ASC, (logo IS NOT NULL) DESC`,
+      // An IATA code can be shared with a freight or regional arm: the build marks the airline it means.
+      result = await db.getFirstAsync<AirlineRow>(
+        `SELECT icao, iata, name, color, logo, attribution, brand FROM airlines
+          WHERE iata = ?1 AND iata_primary = 1
+          ORDER BY preferred DESC, (logo IS NOT NULL) DESC, length(name) LIMIT 1`,
         [normalized],
       );
-      const icaos = new Set(rows.map((row) => row.icao));
-      if (icaos.size === 1) result = rows[0]!;
     } else {
       // Prefer active ICAO records. If the airline is defunct, keep old saved flights readable.
       let rows = await db.getAllAsync<AirlineRow>(
-        `SELECT icao, iata, name, color, logo, attribution FROM airlines
+        `SELECT icao, iata, name, color, logo, attribution, brand FROM airlines
           WHERE icao = ?1 AND active = 1
           ORDER BY preferred DESC, name ASC, (logo IS NOT NULL) DESC`,
         [normalized],
       );
       if (!rows.length) {
         rows = await db.getAllAsync<AirlineRow>(
-          `SELECT icao, iata, name, color, logo, attribution FROM airlines
+          `SELECT icao, iata, name, color, logo, attribution, brand FROM airlines
             WHERE icao = ?1 AND active = 0
             ORDER BY preferred DESC, name ASC, (logo IS NOT NULL) DESC`,
           [normalized],
