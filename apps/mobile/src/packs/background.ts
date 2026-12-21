@@ -12,7 +12,7 @@ import { syncReminders } from '@/notifications/reminders';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
 import { flightPackStatus } from './manager';
-import { mayAutoDownload, runPrepare } from './run';
+import { mayAutoDownload, runAirportPlans, runPrepare } from './run';
 
 export const PREPARE_TASK = 'planar-prepare-packs';
 /** Only flights departing within this many days are prepared in the background. */
@@ -36,7 +36,8 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
       if ((await flightPackStatus(f.id)).ready) continue;
       done++;
       // One flight failing must not keep the next ones from being prepared.
-      await runPrepare(f).catch(() => {
+      // The plans continue after runPrepare: wait, or the OS would suspend them.
+      await runPrepare(f).then(() => runAirportPlans(f)).catch(() => {
         failed = true;
       });
     }

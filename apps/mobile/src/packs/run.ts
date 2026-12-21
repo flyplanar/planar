@@ -7,7 +7,7 @@ import * as Network from 'expo-network';
 import { type FlightRow } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
 import { useSettings } from '@/settings/store';
-import { FlightDeletedError, prepareFlight, type PackStatus } from './manager';
+import { fetchAirportPlans, FlightDeletedError, prepareFlight, type PackStatus } from './manager';
 import { setPrepare } from './store';
 
 const running = new Map<string, Promise<PackStatus>>();
@@ -17,10 +17,11 @@ export function runPrepare(flight: FlightRow): Promise<PackStatus> {
   const current = running.get(flight.id);
   if (current) return current;
   const job = (async () => {
-    setPrepare(flight.id, { phase: 'running', step: null, done: 0, total: 0, error: null, warnings: [] });
+    setPrepare(flight.id, { phase: 'running', step: null, done: 0, total: 0, error: null });
     try {
       const status = await prepareFlight(flight, (step, done, total) => setPrepare(flight.id, { step, done, total }));
-      setPrepare(flight.id, { phase: 'idle', step: null, warnings: status.warnings ?? [] });
+      setPrepare(flight.id, { phase: 'idle', step: null });
+      void runAirportPlans(flight);
       void syncReminders();
       return status;
     } catch (e) {
@@ -31,6 +32,21 @@ export function runPrepare(flight: FlightRow): Promise<PackStatus> {
     }
   })();
   running.set(flight.id, job);
+  return job;
+}
+
+const runningPlans = new Map<string, Promise<void>>();
+
+/** Fetch the airport plans a flight lacks. Started after each preparation; never throws. */
+export function runAirportPlans(flight: FlightRow): Promise<void> {
+  const current = runningPlans.get(flight.id);
+  if (current) return current;
+  setPrepare(flight.id, { airports: true });
+  const job = fetchAirportPlans(flight).finally(() => {
+    runningPlans.delete(flight.id);
+    setPrepare(flight.id, { airports: false });
+  });
+  runningPlans.set(flight.id, job);
   return job;
 }
 
