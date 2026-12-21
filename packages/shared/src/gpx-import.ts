@@ -5,6 +5,7 @@
  * GPX 1.0 elements or the Garmin TrackPointExtension.
  */
 import { distanceM, initialBearingDeg } from './geo.ts';
+import { assertImportTextSize, isWellFormedXml, MAX_IMPORTED_RAW_RECORDS, parseUtcTimestamp } from './import-text.ts';
 import type { TrackPoint } from './model.ts';
 
 export class GpxError extends Error {
@@ -38,21 +39,31 @@ const num = (s: string | undefined) => {
 };
 
 export function parseGpx(xml: string): ImportedTrack {
-  if (!/<gpx\b/.test(xml)) throw new GpxError('not a GPX file');
+  assertImportTextSize(xml);
+  if (!/<gpx\b/i.test(xml)) throw new GpxError('not a GPX file');
+  if (!isWellFormedXml(xml, 'gpx')) throw new GpxError('malformed GPX: XML elements are not balanced');
   const trk = /<trk\b[\s\S]*?<\/trk>/.exec(xml)?.[0];
   const name = decode(child(trk ?? xml, 'name') ?? '') || null;
   const kind = /<trkpt\b/.test(xml) ? 'trkpt' : 'rtept';
   const re = new RegExp(`<${kind}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${kind}>)`, 'g');
 
   const raw: TrackPoint[] = [];
+  let pointTags = 0;
+  for (const _match of xml.matchAll(new RegExp(`<${kind}\\b`, 'gi'))) {
+    pointTags++;
+    if (pointTags > MAX_IMPORTED_RAW_RECORDS) throw new GpxError(`more than ${MAX_IMPORTED_RAW_RECORDS} GPX point tags`);
+  }
+  let matchedTags = 0;
   for (const m of xml.matchAll(re)) {
-    if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new GpxError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
+    matchedTags++;
+    if (matchedTags > MAX_IMPORTED_RAW_RECORDS) throw new GpxError(`more than ${MAX_IMPORTED_RAW_RECORDS} GPX point tags`);
     const lat = num(attr(m[1]!, 'lat'));
     const lon = num(attr(m[1]!, 'lon'));
     const body = m[2] ?? '';
     const time = child(body, 'time');
-    const t = time ? Date.parse(decode(time)) : NaN;
-    if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !Number.isFinite(t)) continue;
+    const t = time ? parseUtcTimestamp(decode(time)) : null;
+    if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 || t === null) continue;
+    if (raw.length >= MAX_IMPORTED_TRACK_POINTS) throw new GpxError(`more than ${MAX_IMPORTED_TRACK_POINTS} points`);
     const speed = num(child(body, 'speed'));
     const course = num(child(body, 'course'));
     raw.push({
@@ -69,6 +80,7 @@ export function parseGpx(xml: string): ImportedTrack {
       phase: 'unknown',
     });
   }
+  if (matchedTags !== pointTags) throw new GpxError(`malformed GPX: incomplete ${kind} element`);
   if (!raw.length) throw new GpxError('no timestamped points');
 
   return { name, points: normalizeImportedPoints(raw) };
