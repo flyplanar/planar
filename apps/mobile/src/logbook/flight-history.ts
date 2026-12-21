@@ -1,4 +1,4 @@
-import { parseFlightLog } from '@planar/shared';
+import { decodeImportBytes, MAX_IMPORT_FILE_BYTES, parseFlightLog } from '@planar/shared';
 import { localWallTimeToUtc } from '@planar/stats';
 import { File } from 'expo-file-system';
 import { getAirportByCode } from '@/db/airports';
@@ -13,7 +13,8 @@ export async function importFlightHistory(): Promise<FlightHistoryImportResult> 
   });
   if (picked.canceled || !picked.result) return { kind: 'canceled' };
   try {
-    const flights = parseFlightLog(await picked.result.text());
+    if (picked.result.size > MAX_IMPORT_FILE_BYTES) throw new Error('file exceeds the 32 MiB import limit');
+    const flights = parseFlightLog(decodeImportBytes(await picked.result.bytes()));
     let imported = 0;
     let skipped = 0;
     for (const flight of flights) {
