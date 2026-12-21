@@ -36,9 +36,20 @@ function ageLabel(
   return labels.hoursAgo(Math.floor(seconds / 3600));
 }
 
-function PositionMap({ flight, gps, aircraft }: { flight: FlightRow; gps: { lat: number; lon: number } | null; aircraft: IncomingAircraft | null }) {
+function PositionMap({
+  flight,
+  gps,
+  gpsStale,
+  aircraft,
+}: {
+  flight: FlightRow;
+  gps: { lat: number; lon: number } | null;
+  gpsStale: boolean;
+  aircraft: IncomingAircraft | null;
+}) {
   const { colors } = useTheme();
-  const { style } = useBasemap(PACKS);
+  const { t } = useTranslation();
+  const { style, error } = useBasemap(PACKS);
   const route = useMemo(() => routeOf(flight), [flight]);
   const bounds = useMemo(() => pathBounds(route), [route]);
   const line = useMemo(() => routeGeoJSON(route), [route]);
@@ -57,12 +68,25 @@ function PositionMap({ flight, gps, aircraft }: { flight: FlightRow; gps: { lat:
             <Layer id="current-flight-adsb-dot" type="circle" paint={{ 'circle-radius': 7, 'circle-color': colors.accent, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 2.5 }} />
           </GeoJSONSource>
           <GeoJSONSource id="current-flight-gps" data={gpsData}>
-            <Layer id="current-flight-gps-dot" type="circle" paint={{ 'circle-radius': 5, 'circle-color': colors.success, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 2.5 }} />
+            <Layer
+              id="current-flight-gps-dot"
+              type="circle"
+              paint={{
+                'circle-radius': 5,
+                'circle-color': gpsStale ? colors.textMuted : colors.success,
+                'circle-stroke-color': colors.surface,
+                'circle-stroke-width': 2.5,
+              }}
+            />
           </GeoJSONSource>
         </Map>
       ) : (
         <View style={styles.mapLoading}>
-          <ActivityIndicator color={colors.accent} />
+          {error ? (
+            <AppText variant="caption" muted>{t('logbookMap.mapUnavailable')}</AppText>
+          ) : (
+            <ActivityIndicator color={colors.accent} />
+          )}
         </View>
       )}
     </View>
@@ -83,6 +107,10 @@ export function CurrentFlightBanner({ flight, mode }: { flight: FlightRow; mode:
     const timer = setInterval(updateTime, 15_000);
     return () => clearInterval(timer);
   }, []);
+  // The last phone fix always stays on the map (it is the offline position); only its
+  // comparison with ADS-B needs both positions to be at most 90 seconds old.
+  const gpsAgeSeconds = now !== null && gps ? Math.max(0, (now - gps.t) / 1000) : null;
+  const gpsStale = gpsAgeSeconds !== null && gpsAgeSeconds > ADSB_CORRELATION_MAX_AGE_SECONDS;
   const correlation = now !== null && gps && aircraft ? correlateGpsAdsbPosition(gps, aircraft, now) : null;
   const adsbAgeSeconds = now !== null && aircraft
     ? Math.max(0, (aircraft.positionAgeSeconds ?? 0) + (now - aircraft.fetchedAt) / 1000)
@@ -90,12 +118,18 @@ export function CurrentFlightBanner({ flight, mode }: { flight: FlightRow; mode:
   const mapAircraft = aircraft && adsbAgeSeconds !== null && adsbAgeSeconds <= ADSB_CORRELATION_MAX_AGE_SECONDS ? aircraft : null;
   const flightNumber = flight.carrier && flight.number ? `${flight.carrier} ${flight.number}` : null;
   const route = `${flight.dep_code} → ${flight.arr_code}`;
-  const age = ageLabel(adsbAgeSeconds, {
+  const ageLabels = {
     unknown: t('incoming.unknownAge'),
     justSeen: t('incoming.justSeen'),
-    minutesAgo: (count) => t('incoming.minutesAgo', { count }),
-    hoursAgo: (count) => t('incoming.hoursAgo', { count }),
-  });
+    minutesAgo: (count: number) => t('incoming.minutesAgo', { count }),
+    hoursAgo: (count: number) => t('incoming.hoursAgo', { count }),
+  };
+  const age = ageLabel(adsbAgeSeconds, ageLabels);
+  const gpsLabel = mode === 'simulation'
+    ? t('flights.simulatedPosition')
+    : gpsStale
+      ? t('flights.phoneGpsAge', { age: ageLabel(gpsAgeSeconds, ageLabels) })
+      : t('flights.phoneGps');
   const gpsCoordinate = gps ? { lat: gps.lat, lon: gps.lon } : null;
   let detail = '';
   if (mode === 'simulation') detail = t('flights.currentSimulation');
@@ -125,11 +159,11 @@ export function CurrentFlightBanner({ flight, mode }: { flight: FlightRow; mode:
         </Pressable>
       </View>
 
-      <PositionMap flight={flight} gps={gpsCoordinate} aircraft={mapAircraft} />
+      <PositionMap key={flight.id} flight={flight} gps={gpsCoordinate} gpsStale={gpsStale} aircraft={mapAircraft} />
 
       <View style={styles.footer}>
         <View style={styles.legend}>
-          {gps ? <Legend color={colors.success} label={mode === 'simulation' ? t('flights.simulatedPosition') : t('flights.phoneGps')} /> : null}
+          {gps ? <Legend color={gpsStale ? colors.textMuted : colors.success} label={gpsLabel} /> : null}
           {mapAircraft ? <Legend color={colors.accent} label={t('flights.adsbPosition', { age })} /> : null}
         </View>
         <AppText variant="caption" muted numberOfLines={2} style={styles.detail}>
