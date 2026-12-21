@@ -40,9 +40,9 @@ function routesData(flights: readonly FlightRow[]) {
 }
 
 /**
- * Decorative hero map of the routes to come, one colour per route. Not interactive (it sits
- * under the scrolling sheet) and hidden from screen readers: the list below says it all.
- * A lagoon gradient shows while the offline basemap loads, or if it cannot.
+ * Interactive route map beneath the Flights sheet. The camera keeps routes within the part of
+ * the map that remains visible above the expanded sheet. A lagoon gradient shows while the
+ * offline basemap loads, or if it cannot.
  */
 export function FlightsMap({
   flights,
@@ -67,16 +67,13 @@ export function FlightsMap({
   const padding = {
     top: Math.min(top + 40, height * 0.35),
     right: 48,
-    bottom: Math.min(bottomInset + 32, height * 0.4),
+    bottom: Math.min(bottomInset + 32, height * 0.72),
     left: 48,
   };
 
   return (
     <View
       style={[styles.hero, { backgroundImage: gradient('lagoon', 160) }, style]}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
     >
       {mapStyle && height > 0 ? (
@@ -86,12 +83,6 @@ export function FlightsMap({
           logo={false}
           attribution={false}
           compass={false}
-          dragPan={false}
-          touchZoom={false}
-          doubleTapZoom={false}
-          doubleTapHoldZoom={false}
-          touchRotate={false}
-          touchPitch={false}
         >
           {data.bounds ? (
             <Camera bounds={data.bounds} padding={padding} maxZoom={6} duration={400} />

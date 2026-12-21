@@ -16,3 +16,5 @@ export * from './status-provider.ts';
 export * from './flightaware.ts';
 export * from './airlabs.ts';
 export * from './flight-status.ts';
+export * from './aviation-weather.ts';
+export * from './aviation-weather-api.ts';

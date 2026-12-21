@@ -28,7 +28,7 @@ import { FONT_RANGES, FONT_STACKS } from './fonts.ts';
 export const RELEASE_ASSET_LIMIT_BYTES = 2 * 1024 * 1024 * 1024 - 1;
 
 export const ATTRIBUTION =
-  'Map data © OpenStreetMap contributors (ODbL), basemap by Protomaps; airports from OurAirports (public domain); fonts Noto Sans (SIL OFL 1.1).';
+  'Map data © OpenStreetMap contributors (ODbL), basemap by Protomaps; places from Natural Earth (public domain) and GeoNames (CC BY 4.0); timezone boundaries from timezone-boundary-builder 2026f, based on OpenStreetMap and licensed under ODbL 1.0; airports from OurAirports (public domain); fonts Noto Sans (SIL OFL 1.1).';
 
 export interface FileInput {
   role: DataFileRole;
@@ -46,10 +46,12 @@ export function parseFileArg(arg: string): FileInput {
 
 const MOBILE_DIR = resolve(import.meta.dirname, '../../apps/mobile');
 
-/** Files bundled into the app, as produced by build-airports.ts and build-world-map.ts. */
+/** Files bundled into the app, as produced by the airport, POI, timezone, and world-map builders. */
 export function appFileInputs(mobileDir = MOBILE_DIR): FileInput[] {
   const targets = [
     'assets/data/airports.db',
+    'assets/data/pois.db',
+    'assets/data/timezones.db',
     'assets/map/world.pmtiles',
     ...FONT_STACKS.flatMap((s) => FONT_RANGES.map((r) => `assets/map/fonts/${s.id}/${r}.pbf`)),
   ];

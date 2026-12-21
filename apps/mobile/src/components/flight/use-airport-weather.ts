@@ -1,0 +1,63 @@
+import { fetchAviationWeather, type AviationWeatherSnapshot, type WeatherLanguage } from '@planar/shared';
+import { useEffect, useState } from 'react';
+import { getAirportByCode } from '@/db/airports';
+
+export type AirportWeatherState =
+  | { status: 'loading' }
+  | { status: 'unavailable' }
+  | { status: 'ready'; report: AviationWeatherSnapshot }
+  | { status: 'error'; message: string };
+
+interface KeyedState {
+  key: string;
+  state: AirportWeatherState;
+}
+
+interface AirportWeatherController {
+  state: AirportWeatherState;
+  retry: () => void;
+}
+
+/** Resolve the airport's real ICAO code before loading reports, without exposing stale results. */
+export function useAirportWeather(airportIdent: string, language: WeatherLanguage): AirportWeatherController {
+  const ident = airportIdent.trim().toUpperCase();
+  const [attempt, setAttempt] = useState(0);
+  const key = `${ident}:${language}:${attempt}`;
+  const [result, setResult] = useState<KeyedState | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const load = async () => {
+      try {
+        const airport = await getAirportByCode(ident);
+        const station = airport?.icao?.trim().toUpperCase();
+        if (!station || !/^[A-Z]{4}$/.test(station)) {
+          if (active) setResult({ key, state: { status: 'unavailable' } });
+          return;
+        }
+
+        const report = await fetchAviationWeather(station, { language });
+        if (active) setResult({ key, state: { status: 'ready', report } });
+      } catch (error: unknown) {
+        if (active) {
+          setResult({
+            key,
+            state: { status: 'error', message: error instanceof Error ? error.message : String(error) },
+          });
+        }
+      }
+    };
+
+    void load();
+
+    return () => {
+      active = false;
+    };
+  }, [ident, key, language]);
+
+  return {
+    state: result?.key === key ? result.state : { status: 'loading' },
+    retry: () => setAttempt((current) => current + 1),
+  };
+}

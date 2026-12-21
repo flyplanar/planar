@@ -137,6 +137,7 @@ export default function StatusSettingsScreen() {
               <Pressable
                 key={p}
                 accessibilityRole="radio"
+                accessibilityLabel={`${t('settings.statusProvider')}: ${STATUS_PROVIDER_INFO[p].name}`}
                 accessibilityState={{ selected: on, disabled: busy }}
                 onPress={() => chooseProvider(p)}
                 disabled={busy}
@@ -171,6 +172,7 @@ export default function StatusSettingsScreen() {
                 <Pressable
                   key={g}
                   accessibilityRole="radio"
+                  accessibilityLabel={`${t('settings.statusGateway')}: ${t(`settings.statusGateways.${g}`)}`}
                   accessibilityState={{ selected: on, disabled: busy }}
                   onPress={() => chooseGateway(g)}
                   disabled={busy}
@@ -212,11 +214,18 @@ export default function StatusSettingsScreen() {
           autoCorrect={false}
           secureTextEntry
           textContentType="none"
-          accessibilityLabel={t('settings.statusKey')}
+          accessibilityLabel={`${name} ${t('settings.statusKey')}`}
           style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted }]}
         />
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" onPress={() => void save()} disabled={busy || !key.trim()} hitSlop={8} style={styles.textButton}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy, disabled: busy || !key.trim() }}
+            onPress={() => void save()}
+            disabled={busy || !key.trim()}
+            hitSlop={8}
+            style={styles.textButton}
+          >
             <AppText
               style={{
                 color: colors.accent,

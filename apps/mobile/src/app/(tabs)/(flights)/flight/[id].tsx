@@ -1,5 +1,5 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
-import { PACK_LIMIT_BYTES } from '@planar/shared';
+import { PACK_LIMIT_BYTES, type WeatherLanguage } from '@planar/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,9 +9,11 @@ import { FlightHero } from '@/components/flight/flight-hero';
 import { Glyph } from '@/components/flight/glyph';
 import { useFlightStatus } from '@/components/flight/use-flight-status';
 import { FlightStatusCard } from '@/components/flight-status-card';
+import { WeatherCard } from '@/components/flight/weather-card';
+import { useAirportWeather } from '@/components/flight/use-airport-weather';
 import { formatMegabytes } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
-import { AppText, Card } from '@/components/ui';
+import { AppText, Card, PrimaryButton } from '@/components/ui';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
@@ -242,9 +244,12 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
 
 function FlightSheet({ flight }: { flight: FlightRow }) {
   const clearance = useTabBarClearance();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const status = useFlightStatus(flight);
+  const weatherLanguage: WeatherLanguage = i18n.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  const departureWeather = useAirportWeather(flight.dep_ident, weatherLanguage);
+  const arrivalWeather = useAirportWeather(flight.arr_ident, weatherLanguage);
 
   const title = `${flight.dep_code} → ${flight.arr_code}`;
   const confirmDelete = () =>
@@ -263,6 +268,26 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.content, clearance]}>
         <FlightHero flight={flight} report={status.report} />
         <FlightStatusCard flight={flight} state={status} />
+        <WeatherCard
+          station={departureWeather.state.status === 'ready' ? departureWeather.state.report.icaoId : flight.dep_ident}
+          title={t('flights.weatherDeparture')}
+          language={weatherLanguage}
+          loading={departureWeather.state.status === 'loading'}
+          error={departureWeather.state.status === 'error'}
+          onRetry={departureWeather.retry}
+          metar={departureWeather.state.status === 'ready' ? departureWeather.state.report.metar?.decoded ?? null : null}
+          taf={departureWeather.state.status === 'ready' ? departureWeather.state.report.taf?.decoded ?? null : null}
+        />
+        <WeatherCard
+          station={arrivalWeather.state.status === 'ready' ? arrivalWeather.state.report.icaoId : flight.arr_ident}
+          title={t('flights.weatherArrival')}
+          language={weatherLanguage}
+          loading={arrivalWeather.state.status === 'loading'}
+          error={arrivalWeather.state.status === 'error'}
+          onRetry={arrivalWeather.retry}
+          metar={arrivalWeather.state.status === 'ready' ? arrivalWeather.state.report.metar?.decoded ?? null : null}
+          taf={arrivalWeather.state.status === 'ready' ? arrivalWeather.state.report.taf?.decoded ?? null : null}
+        />
         <RouteMap flight={flight} />
         <OfflineSection flight={flight} />
         <DangerButton label={t('flights.delete')} icon={{ ios: 'trash', fallback: '✕' }} onPress={confirmDelete} style={styles.delete} />
@@ -273,6 +298,7 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
 
 export default function FlightScreen() {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [flight, setFlight] = useState<FlightRow | null | undefined>(undefined);
 
@@ -283,8 +309,9 @@ export default function FlightScreen() {
   if (flight === undefined) return <ActivityIndicator style={styles.loading} />;
   if (flight === null) {
     return (
-      <View style={[styles.center, styles.loading]}>
+      <View style={[styles.center, styles.notFound, { backgroundColor: colors.background }]}>
         <AppText>{t('flights.notFound')}</AppText>
+        <PrimaryButton label={t('flights.backToFlights')} onPress={() => router.replace('/')} />
       </View>
     );
   }
@@ -293,6 +320,7 @@ export default function FlightScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.lg },
+  notFound: { flex: 1, gap: spacing.lg, padding: spacing.lg },
   map: { height: 240, borderRadius: radius.lg, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
   center: { alignItems: 'center', justifyContent: 'center' },
   loading: { flex: 1 },

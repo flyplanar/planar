@@ -8,59 +8,12 @@ import type { FlightRow } from '@/db/flights';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { countdownLabel, daysUntil, flightNumber, inkOn, statusBadge, withAlpha } from './flight-meta';
+import { countdownLabel, flightNumber, statusBadge } from './flight-meta';
 import { Glyph } from './glyph';
 
 const tabular = { fontVariant: ['tabular-nums' as const] };
-const NOTCH = 22;
 
-function Endpoint({ code, city, align }: { code: string; city: string; align: 'left' | 'right' }) {
-  const textAlign = align;
-  return (
-    <View style={[styles.endpoint, { alignItems: align === 'left' ? 'flex-start' : 'flex-end' }]}>
-      <AppText variant="display" style={[styles.code, { textAlign }]} numberOfLines={1} adjustsFontSizeToFit>
-        {code}
-      </AppText>
-      <AppText variant="callout" muted numberOfLines={1} style={{ textAlign }}>
-        {city}
-      </AppText>
-    </View>
-  );
-}
-
-/** Dotted flight path with a little plane in the middle, in the route's colour. */
-function RouteLine({ color }: { color: string }) {
-  const dots = (side: string) => (
-    <View style={styles.dots}>
-      {Array.from({ length: 4 }, (_, i) => (
-        <View
-          key={`${side}${i}`}
-          style={[
-            styles.dot,
-            {
-              backgroundColor: color,
-              opacity: side === 'l' ? 0.35 + i * 0.15 : 0.8 - i * 0.15,
-            },
-          ]}
-        />
-      ))}
-    </View>
-  );
-  return (
-    <View style={styles.routeLine}>
-      {dots('l')}
-      <View style={[styles.planeBubble, { backgroundColor: withAlpha(color, 0.18) }]}>
-        <Glyph ios="airplane" fallback="✈" size={16} color={color} />
-      </View>
-      {dots('r')}
-    </View>
-  );
-}
-
-/**
- * An upcoming flight as a colourful luggage tag: route-coloured band with the flight number
- * and a countdown, big airport codes, then a perforated stub with the date and status.
- */
+/** A compact route card with a persistent colour cue shared with the route map. */
 export function BoardingTag({
   flight,
   report,
@@ -75,10 +28,8 @@ export function BoardingTag({
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
   const accent = routeColor(flight.dep_code, flight.arr_code);
-  const ink = inkOn(accent);
   const number = flightNumber(flight);
   const countdown = countdownLabel(flight, report, now, t);
-  const soon = daysUntil(flight.departure_date, now) <= 1;
   const badge = statusBadge(report, t);
   const badgeColor = badge ? statusColor[scheme][badge.tone] : null;
   const date = formatFlightDate(flight.departure_date, i18n.language);
@@ -109,65 +60,50 @@ export function BoardingTag({
         {({ pressed }) => (
           <View
             style={[
-              styles.shadow,
-              {
-                boxShadow: `0 6px 18px ${withAlpha(accent, scheme === 'dark' ? 0.18 : 0.28)}`,
-              },
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
               pressed && styles.pressed,
             ]}
           >
-            <View style={[styles.tag, { backgroundColor: colors.surface }]}>
-              <View
-                style={[
-                  styles.band,
-                  {
-                    backgroundColor: accent,
-                    backgroundImage: `linear-gradient(100deg, ${accent} 40%, ${withAlpha(accent, 0.55)})`,
-                  },
-                ]}
-              >
-                <View style={styles.bandTitle}>
-                  <Glyph ios="airplane.departure" fallback="✈" size={16} color={ink} />
-                  <AppText variant="headline" numberOfLines={1} style={[styles.flex, { color: ink }]}>
+            <View style={styles.content}>
+              <View style={styles.topRow}>
+                <View style={styles.flightNumber}>
+                  <Glyph ios="airplane.departure" fallback="✈" size={16} color={accent} />
+                  <AppText variant="headline" numberOfLines={1} style={[styles.flex, { color: colors.text }]}>
                     {number ?? t('flights.noNumber')}
                   </AppText>
                 </View>
-                <View
-                  style={[
-                    styles.countdown,
-                    {
-                      backgroundColor: soon ? colors.text : withAlpha('#FFFFFF', 0.92),
-                    },
-                  ]}
-                >
-                  <AppText
-                    variant="caption"
-                    numberOfLines={1}
-                    style={[styles.countdownText, tabular, { color: soon ? colors.background : '#0B1220' }]}
-                  >
+                <View style={[styles.countdown, { backgroundColor: colors.surfaceMuted }]}>
+                  <AppText variant="caption" numberOfLines={1} style={[styles.countdownText, tabular, { color: colors.textMuted }]}>
                     {countdown}
                   </AppText>
                 </View>
               </View>
 
-              <View style={styles.body}>
-                <Endpoint code={flight.dep_code} city={depCity} align="left" />
-                <RouteLine color={accent} />
-                <Endpoint code={flight.arr_code} city={arrCity} align="right" />
-              </View>
-
-              <View style={styles.perforation}>
-                <View style={[styles.notch, styles.notchLeft, { backgroundColor: colors.background }]} />
-                <View style={styles.dashes}>
-                  {Array.from({ length: 48 }, (_, i) => (
-                    <View key={i} style={[styles.dash, { backgroundColor: colors.border }]} />
-                  ))}
+              <View style={styles.route}>
+                <View style={styles.routeCopy}>
+                  <View style={styles.routeCodes}>
+                    <AppText variant="title" numberOfLines={1} adjustsFontSizeToFit style={[styles.code, styles.routeCode]}>
+                      {flight.dep_code}
+                    </AppText>
+                    <Glyph ios="airplane" fallback="✈" size={17} color={accent} />
+                    <AppText variant="title" numberOfLines={1} adjustsFontSizeToFit style={[styles.code, styles.routeCode, styles.routeCodeRight]}>
+                      {flight.arr_code}
+                    </AppText>
+                  </View>
+                  <View style={styles.routeCities}>
+                    <AppText variant="caption" muted numberOfLines={1} style={styles.routeCity}>
+                      {depCity}
+                    </AppText>
+                    <AppText variant="caption" muted numberOfLines={1} style={[styles.routeCity, styles.routeCityRight]}>
+                      {arrCity}
+                    </AppText>
+                  </View>
                 </View>
-                <View style={[styles.notch, styles.notchRight, { backgroundColor: colors.background }]} />
               </View>
 
-              <View style={styles.stub}>
-                <View style={styles.flex}>
+              <View style={[styles.footer, { borderTopColor: colors.border }]}>
+                <View style={styles.footerText}>
                   <AppText variant="callout" numberOfLines={1}>
                     {date}
                   </AppText>
@@ -176,7 +112,7 @@ export function BoardingTag({
                   </AppText>
                 </View>
                 {badge && badgeColor ? (
-                  <View style={[styles.status, { backgroundColor: withAlpha(badgeColor, 0.16) }]}>
+                  <View style={styles.status}>
                     <View style={[styles.statusDot, { backgroundColor: badgeColor }]} />
                     <AppText variant="caption" numberOfLines={1} style={{ color: badgeColor }}>
                       {badge.label}
@@ -193,92 +129,46 @@ export function BoardingTag({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  shadow: { borderRadius: radius.lg },
-  tag: { borderRadius: radius.lg, overflow: 'hidden' },
-  band: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    minHeight: 44,
-  },
-  bandTitle: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  countdown: {
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 1,
-    flexShrink: 0,
-    maxWidth: '60%',
-  },
-  countdownText: { fontWeight: '700' },
-  body: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  endpoint: { flex: 1, minWidth: 0 },
-  code: { fontWeight: '800', letterSpacing: 0.5 },
-  routeLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexShrink: 1,
-    minWidth: 64,
-  },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  dot: { width: 4, height: 4, borderRadius: 2 },
-  planeBubble: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  perforation: { height: NOTCH, justifyContent: 'center' },
-  notch: {
-    position: 'absolute',
-    width: NOTCH,
-    height: NOTCH,
-    borderRadius: NOTCH / 2,
-    top: 0,
-  },
-  notchLeft: { left: -NOTCH / 2 },
-  notchRight: { right: -NOTCH / 2 },
-  // Drawn as small bars: one-sided dashed borders are not reliable on iOS.
-  dashes: {
-    flexDirection: 'row',
-    gap: 5,
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    marginHorizontal: NOTCH / 2 + spacing.sm,
   },
-  dash: { width: 6, height: 2, borderRadius: 1 },
-  stub: {
+  content: { flex: 1, minWidth: 0 },
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 52,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
-    paddingBottom: spacing.lg,
   },
-  status: {
+  flightNumber: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  countdown: { maxWidth: '54%', borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 1 },
+  countdownText: { fontWeight: '700' },
+  route: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md },
+  routeCopy: { gap: 2 },
+  routeCodes: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  routeCode: { flex: 1, minWidth: 0 },
+  routeCodeRight: { textAlign: 'right' },
+  routeCities: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
+  routeCity: { flex: 1, minWidth: 0 },
+  routeCityRight: { textAlign: 'right' },
+  code: { fontWeight: '800', letterSpacing: 0.4 },
+  footer: {
+    minHeight: 56,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 1,
-    flexShrink: 1,
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  footerText: { flex: 1, minWidth: 0, gap: 2 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '52%' },
+  statusDot: { width: 7, height: 7, borderRadius: radius.pill },
 });
