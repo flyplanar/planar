@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ProviderError } from './aerodatabox.ts';
-import { fetchPlanarInstanceStatus, normalisePlanarInstanceUrl } from './instance.ts';
+import { fetchPlanarInstanceStatus, isPrivateHost, normalisePlanarInstanceUrl, planarInstanceUrls } from './instance.ts';
 import type { StatusFetch } from './aerodatabox.ts';
 
 const report = {
@@ -26,10 +26,27 @@ function response(status: number, body: unknown) {
   return { status, json: async () => body };
 }
 
-test('instance URLs require HTTPS and discard trailing slashes', () => {
+test('instance URLs are web addresses and lose their trailing slashes', () => {
   assert.equal(normalisePlanarInstanceUrl(' https://flight.example/planar/// '), 'https://flight.example/planar');
-  assert.throws(() => normalisePlanarInstanceUrl('http://flight.example'), ProviderError);
+  assert.equal(normalisePlanarInstanceUrl('http://192.168.1.10:3000/'), 'http://192.168.1.10:3000');
+  assert.throws(() => normalisePlanarInstanceUrl('ftp://flight.example'), ProviderError);
   assert.throws(() => normalisePlanarInstanceUrl('https://user:pass@flight.example'), ProviderError);
+});
+
+test('an address without a scheme is tried over HTTPS first', () => {
+  assert.deepEqual(planarInstanceUrls(' planar:3000 '), ['https://planar:3000', 'http://planar:3000']);
+  assert.deepEqual(planarInstanceUrls('100.101.102.103:3000'), ['https://100.101.102.103:3000', 'http://100.101.102.103:3000']);
+  assert.deepEqual(planarInstanceUrls('http://planar.lan'), ['http://planar.lan']);
+  assert.throws(() => planarInstanceUrls('not an address'), ProviderError);
+});
+
+test('home network and VPN addresses are told from public ones', () => {
+  for (const host of ['localhost', 'nas', 'nas.local', 'planar.tail1234.ts.net', 'planar.home.arpa', '10.8.0.1', '172.20.1.1', '192.168.1.10', '100.64.0.1', '[fd7a:115c::1]', '[::1]']) {
+    assert.equal(isPrivateHost(host), true, host);
+  }
+  for (const host of ['flight.example', 'ts.net.example', '100.128.0.1', '172.32.0.1', '8.8.8.8', '[2001:db8::1]', 'local.example']) {
+    assert.equal(isPrivateHost(host), false, host);
+  }
 });
 
 test('instance status sends a bearer token and keeps backend attribution', async () => {

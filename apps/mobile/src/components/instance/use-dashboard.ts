@@ -6,7 +6,7 @@ import { getBackupMeta } from '@/backup/storage';
 import { listFlights } from '@/db/flights';
 import { listEndedTracks } from '@/db/tracks';
 import { getPlanarInstanceCredentials, type PlanarInstanceCredentials } from '@/providers/instance';
-import { fetchInstanceOverview, pingInstance, type InstanceOverview } from '@/providers/instance-overview';
+import { fetchInstanceOverview, instanceProblem, pingInstance, type InstanceOverview } from '@/providers/instance-overview';
 
 const PING_MS = 2000;
 /** Response times kept on the chart: a bit less than a minute. */
@@ -55,12 +55,13 @@ export function useInstanceDashboard() {
           const ms = await pingInstance(saved.url);
           if (!active) return;
           if (ms === null) {
-            state = 'unreachable';
+            if (state !== 'untrusted') state = await instanceProblem(saved.url);
+            if (!active) return;
             setOverview({ state });
           } else {
             setPings((old) => [...old, ms].slice(-PINGS));
             // First answer, or back after an outage: ask what the instance has.
-            if (state === null || state === 'unreachable') {
+            if (state === null || state === 'unreachable' || state === 'untrusted') {
               const next = await fetchInstanceOverview(saved);
               if (!active) return;
               state = next.state;

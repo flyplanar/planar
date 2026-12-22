@@ -22,7 +22,28 @@
       },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Planar uses your local network to reach your own Planar instance, if you have one at home.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSExceptionDomains": {
+            "adsb.lol": { "NSIncludesSubdomains": true },
+            "adsbdb.com": { "NSIncludesSubdomains": true },
+            "aerodatabox.com": { "NSIncludesSubdomains": true },
+            "aerodatabox.p.rapidapi.com": { "NSIncludesSubdomains": true },
+            "prod.api.market": { "NSIncludesSubdomains": true },
+            "flightaware.com": { "NSIncludesSubdomains": true },
+            "airlabs.co": { "NSIncludesSubdomains": true },
+            "aviationweather.gov": { "NSIncludesSubdomains": true },
+            "planespotters.net": { "NSIncludesSubdomains": true },
+            "s3.amazonaws.com": { "NSIncludesSubdomains": true },
+            "overpass-api.de": { "NSIncludesSubdomains": true },
+            "github.com": { "NSIncludesSubdomains": true },
+            "githubusercontent.com": { "NSIncludesSubdomains": true },
+            "exp.host": { "NSIncludesSubdomains": true },
+            "expo.dev": { "NSIncludesSubdomains": true }
+          }
+        }
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -91,7 +112,7 @@
       [
         "expo-sensors",
         {
-          "motionPermission": "Planar reads the barometer and motion sensors to detect take-off, climb, descent and turbulence. Nothing leaves your phone."
+          "motionPermission": "Planar reads the barometer and motion sensors to detect take-off, climb, descent and turbulence. These readings stay on your phone, unless you back them up to your own instance."
         }
       ],
       [
