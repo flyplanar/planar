@@ -1,4 +1,4 @@
-import type { AeroDataBoxGateway, AltitudeUnit, SpeedUnit, StatusProviderId, VerticalSpeedUnit } from '@planar/shared';
+import { publicHttpsEndpointOrNull, type AeroDataBoxGateway, type AltitudeUnit, type SpeedUnit, type StatusProviderId, type VerticalSpeedUnit } from '@planar/shared';
 import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -59,9 +59,9 @@ export const useSettings = create<SettingsState>()(
       setAltitudeUnit: (altitudeUnit) => set({ altitudeUnit }),
       setVerticalSpeedUnit: (verticalSpeedUnit) => set({ verticalSpeedUnit }),
       dataBaseUrl: null,
-      setDataBaseUrl: (url) => set({ dataBaseUrl: url?.trim() ? url.trim() : null }),
+      setDataBaseUrl: (url) => set({ dataBaseUrl: publicHttpsEndpointOrNull(url) }),
       overpassUrl: null,
-      setOverpassUrl: (url) => set({ overpassUrl: url?.trim() ? url.trim() : null }),
+      setOverpassUrl: (url) => set({ overpassUrl: publicHttpsEndpointOrNull(url) }),
       autoPrepare: true,
       setAutoPrepare: (autoPrepare) => set({ autoPrepare }),
       widgetBackgroundUpdates: false,
@@ -93,6 +93,16 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
+      // Addresses were once saved unchecked: drop the ones that cannot work.
+      merge: (stored, current) => {
+        const saved = (stored ?? {}) as Partial<SettingsState>;
+        return {
+          ...current,
+          ...saved,
+          dataBaseUrl: publicHttpsEndpointOrNull(saved.dataBaseUrl),
+          overpassUrl: publicHttpsEndpointOrNull(saved.overpassUrl),
+        };
+      },
       partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,

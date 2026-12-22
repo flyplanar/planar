@@ -9,6 +9,7 @@ import {
   manifestUrl,
   normalisePublicHttpsEndpoint,
   parseDataManifest,
+  publicHttpsEndpointOrNull,
   type DataFile,
   type DataManifest,
 } from '@planar/shared';
@@ -26,7 +27,8 @@ export const gzip: Codec = {
   decompress: (d) => gunzipSync(d),
 };
 
-export const dataBaseUrl = () => normalisePublicHttpsEndpoint(useSettings.getState().dataBaseUrl ?? DEFAULT_DATA_BASE_URL);
+/** The host in use: the one from the settings when it is valid, else the project's. */
+export const dataBaseUrl = () => publicHttpsEndpointOrNull(useSettings.getState().dataBaseUrl) ?? DEFAULT_DATA_BASE_URL;
 
 export class HttpError extends Error {
   readonly status: number;
@@ -48,7 +50,7 @@ export async function fetchManifest(base = dataBaseUrl()): Promise<DataManifest>
   return parseDataManifest(result.text);
 }
 
-export const fileUrl = (manifest: DataManifest, file: DataFile) => dataFileUrl(manifest, file, normalisePublicHttpsEndpoint(dataBaseUrl()));
+export const fileUrl = (manifest: DataManifest, file: DataFile) => dataFileUrl(manifest, file, dataBaseUrl());
 
 /** Range reader over HTTPS. GitHub redirects release assets; fetch follows with the header. */
 export function httpRangeReader(url: string) {
