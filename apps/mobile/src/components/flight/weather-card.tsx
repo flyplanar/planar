@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { ROW_ICON, ROW_INSET, SheetRow } from '@/components/kit/flight-sheet';
 import { AppText } from '@/components/ui';
-import { spacing } from '@/theme/tokens';
+import { spacing, type Scheme } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { Glyph } from './glyph';
 import { useAirportWeather } from './use-airport-weather';
@@ -52,7 +52,7 @@ export function AirportWeather({ ident, label }: { ident: string; label: string 
  */
 export function WeatherBlock({ station, label, language, loading = false, error = false, onRetry, metar, rawMetar, taf }: WeatherBlockProps) {
   const { t, i18n } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const code = station.trim().toUpperCase();
   const title = `${label} · ${code}`;
@@ -121,7 +121,7 @@ export function WeatherBlock({ station, label, language, loading = false, error 
     <View>
       <View style={styles.block}>
         <View style={styles.icon}>
-          <Glyph ios={icon.ios} fallback={icon.fallback} size={24} color={colors.accent} type="multicolor" />
+          <Glyph ios={icon.ios} fallback={icon.fallback} size={26} color={colors.accent} palette={weatherPalette(icon.ios, scheme)} />
         </View>
         <View style={styles.text}>
           <View
@@ -215,6 +215,33 @@ type WeatherIcon = {
   ios: 'cloud.sun.fill' | 'cloud.fill' | 'cloud.rain.fill' | 'cloud.snow.fill' | 'cloud.fog.fill' | 'cloud.bolt.rain.fill' | 'sun.max.fill';
   fallback: string;
 };
+
+/** The system's multicolour symbols draw white clouds, which vanish on a light card. */
+const WEATHER = {
+  light: { cloud: '#76859F', sun: '#E07B00', rain: '#0A6FE0', snow: '#2E8FC7', bolt: '#D08700', fog: '#76859F' },
+  dark: { cloud: '#E4EAF5', sun: '#FFC53D', rain: '#5BB6FF', snow: '#A9DDFF', bolt: '#FFD75E', fog: '#93A0B5' },
+} as const;
+
+/** Colours in the order of each symbol's layers. */
+function weatherPalette(symbol: WeatherIcon['ios'], scheme: Scheme): string[] {
+  const c = WEATHER[scheme];
+  switch (symbol) {
+    case 'sun.max.fill':
+      return [c.sun];
+    case 'cloud.sun.fill':
+      return [c.cloud, c.sun];
+    case 'cloud.rain.fill':
+      return [c.cloud, c.rain];
+    case 'cloud.snow.fill':
+      return [c.cloud, c.snow];
+    case 'cloud.fog.fill':
+      return [c.cloud, c.fog];
+    case 'cloud.bolt.rain.fill':
+      return [c.cloud, c.bolt, c.rain];
+    case 'cloud.fill':
+      return [c.cloud];
+  }
+}
 
 function metarIcon(metar: DecodedMetar | null): WeatherIcon {
   const weather = metar?.lines.filter((item) => item.kind === 'weather').map((item) => item.raw.toUpperCase()).join(' ') ?? '';
