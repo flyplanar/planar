@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FlightLogImportError, MAX_IMPORTED_FLIGHTS, parseFlightLog } from './flight-log-import.ts';
+import { FlightLogImportError, MAX_IMPORTED_FLIGHTS, parseFlightLog, readFlightLog } from './flight-log-import.ts';
 
 const flightradar24Fixture = `Date,Flight number,From,To,Dep time,Arr time,Airline,Aircraft,Registration,Seat number\n2026-04-16,AF123,CDG,JFK,10:20,12:45,Air France,Airbus A350,F-HTYB,14A\n`;
 const openFlightsFixture = `Date,From,To,Flight_Number,Airline,Distance,Duration,Seat,Seat_Type,Class,Reason,Plane,Registration,Trip,Note,From_OID,To_OID,Airline_OID,Plane_OID\n2026-04-16,CDG,JFK,AF123,Air France,3635,08:25,14A,W,Y,L,A350,F-HTYB,,,,,\n`;
@@ -81,4 +81,44 @@ test('parses Flighty exports with local actual times, skipping cancelled flights
       from: 'NCE', to: 'BAH', airline: null, flightNumber: 'QTR56', aircraftType: 'Airbus A350-900', durationMinutes: null, seat: null,
     },
   ]);
+});
+
+const airTrailHeader = '"date","departure","arrival","duration","flightNumber","aircraftReg","note","aircraftId","airlineId","fromId","toId","departureScheduled","arrivalScheduled","takeoffScheduled","takeoffActual","landingScheduled","landingActual","arrivalGate","arrivalTerminal","departureGate","departureTerminal","datePrecision","from","to","aircraft","airline","distanceKm","seat","seatNumber","seatClass","flightReason"';
+
+test('parses AirTrail CSV exports: airport names, UTC times, durations in seconds', () => {
+  const { flights, unread } = readFlightLog([
+    airTrailHeader,
+    '"2026-08-16","2026-08-16T08:44:00.000+00:00","2026-08-16T10:45:00.000+00:00","7260","U21612","OE-IJQ","","10","365","1","2","2026-08-16T08:35:00.000+00:00","2026-08-16T10:45:00.000+00:00","","","","","","2","","1","day","Francisco de Sá Carneiro Airport","Geneva Intl.","Airbus A320","easyJet","1329","window","12A","economy","leisure"',
+    // Not flown yet: only the schedule is known, and the duration is AirTrail's estimate.
+    '"2027-01-03","","","7745","KL0862","","","","","1","2","2027-01-03T12:05:00.000+00:00","2027-01-03T14:25:00.000+00:00","","","","","","","","","day","Narita Intl.","Amsterdam Airport Schiphol","","KLM","","","","",""',
+    '"2009-01-01","","","","","","","","","1","2","","","","","","","","","","","year","Narita Intl.","Geneva Intl.","","","","","","",""',
+  ].join('\n'));
+  assert.equal(unread, 1);
+  assert.deepEqual(flights[0], {
+    source: 'airtrail', departureDate: '2026-08-16', departureAt: Date.parse('2026-08-16T08:44:00Z'), departureLocalTime: null, arrivalDateLocal: null, arrivalLocalTime: null,
+    from: '', to: '', departureAirportName: 'Francisco de Sá Carneiro Airport', arrivalAirportName: 'Geneva Intl.',
+    airline: 'easyJet', flightNumber: 'U21612', aircraftType: 'Airbus A320', durationMinutes: 121, seat: '12A',
+  });
+  assert.equal(flights[1]?.departureAt, Date.parse('2027-01-03T12:05:00Z'));
+  assert.equal(flights[1]?.flightNumber, 'KL862');
+  assert.equal(flights[1]?.durationMinutes, 129);
+});
+
+test('parses AirTrail JSON backups, old and new, and refuses other JSON files', () => {
+  const airport = (icao: string, iata: string, name: string) => ({ icao, iata, name, lat: 1, lon: 2, tz: 'Europe/Paris' });
+  const flight = {
+    date: '2026-08-16', datePrecision: 'day', departure: '2026-08-16T08:44:00.000+00:00', arrival: '2026-08-16T10:45:00.000+00:00', duration: 7260,
+    flightNumber: '1612', from: airport('LPPR', 'OPO', 'Porto'), to: airport('LFMN', 'NCE', 'Nice'), aircraft: { name: 'Airbus A320', icao: 'A320' }, airline: { name: 'easyJet', icao: 'EZY', iata: 'U2' },
+  };
+  const { flights, unread } = readFlightLog(JSON.stringify({ schemaVersion: 1, users: [], flights: [
+    { ...flight, passengers: [{ userId: 'a', seat: 'window', seatNumber: '12A' }] },
+    { ...flight, seats: [{ seatNumber: '1A' }, { seatNumber: '1B' }] },
+    { ...flight, datePrecision: 'month' },
+    null,
+  ] }));
+  assert.equal(unread, 2);
+  assert.deepEqual([flights[0]?.from, flights[0]?.to, flights[0]?.flightNumber, flights[0]?.seat, flights[0]?.durationMinutes, flights[0]?.airline], ['LPPR', 'LFMN', 'U21612', '12A', 121, 'easyJet']);
+  assert.equal(flights[1]?.seat, null);
+  assert.throws(() => parseFlightLog('{"formatVersion":1,"flights":[{"id":"a"}],"tracks":[]}'), /unrecognized/);
+  assert.throws(() => parseFlightLog('{"flights":'), /invalid JSON/);
 });

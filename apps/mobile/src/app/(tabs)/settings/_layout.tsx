@@ -42,6 +42,15 @@ export default function Layout() {
         }}
       />
       <Stack.Screen
+        name="import-airtrail"
+        options={{
+          title: t('settings.airtrailTitle'),
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.65, 1],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
         name="import-flighty"
         options={{
           title: t('settings.flightyTitle'),

@@ -3,6 +3,7 @@
  * Copied into the app's SQLite directory on first launch and again whenever the bundled
  * asset changes (asset hash comparison).
  */
+import { distinctiveAirportWords, matchAirportName } from '@planar/shared';
 import { Asset } from 'expo-asset';
 import * as SQLite from 'expo-sqlite';
 import { Storage } from 'expo-sqlite/kv-store';
@@ -102,6 +103,20 @@ export async function getAirportByCode(code: string): Promise<AirportRow | null>
       ORDER BY (a.icao = ?1) DESC, (a.ident = ?1) DESC LIMIT 1`,
     [c],
   );
+}
+
+/** Airport from the name written in an export ("Geneva Intl."), or null when several can match. */
+export async function getAirportByName(name: string): Promise<AirportRow | null> {
+  const words = distinctiveAirportWords(name).slice(0, 6);
+  if (!words.length) return null;
+  const db = await getAirportsDb();
+  const candidates = await db.getAllAsync<AirportRow & { scheduled: number }>(
+    `SELECT ${AIRPORT_COLUMNS}, a.scheduled
+       FROM airports a
+      WHERE a.id IN (SELECT rowid FROM airports_fts WHERE airports_fts MATCH ?)`,
+    [words.map((word) => `"${word}"`).join(' ')],
+  );
+  return matchAirportName(name, candidates.map((airport) => ({ ...airport, scheduled: airport.scheduled === 1 })));
 }
 
 /** Airport by IATA code, preferring the busiest when a code is shared (closed or heliports). */

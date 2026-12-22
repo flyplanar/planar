@@ -10,6 +10,7 @@ export * from './adsbdb.ts';
 export * from './bcbp.ts';
 export * from './gpx-import.ts';
 export * from './flight-log-import.ts';
+export * from './airport-name.ts';
 export * from './aviation-weather.ts';
 export * from './aviation-weather-api.ts';
 export * from './adsb-position.ts';

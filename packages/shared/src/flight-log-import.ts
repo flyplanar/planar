@@ -1,7 +1,8 @@
+import { parseFlightNumber } from './flight-time.ts';
 import { assertImportTextSize, MAX_IMPORTED_CELLS_PER_RECORD, MAX_IMPORTED_RAW_RECORDS, parseUtcTimestamp } from './import-text.ts';
 
 /** Pure importers for user-owned flight diary files. No third-party data is bundled. */
-export type FlightLogSource = 'flightradar24' | 'openflights' | 'app-in-the-air' | 'flighty';
+export type FlightLogSource = 'flightradar24' | 'openflights' | 'app-in-the-air' | 'flighty' | 'airtrail';
 
 export interface ImportedFlightLog {
   source: FlightLogSource;
@@ -13,6 +14,9 @@ export interface ImportedFlightLog {
   arrivalLocalTime: string | null;
   from: string;
   to: string;
+  /** AirTrail's CSV has airport names instead of codes. */
+  departureAirportName?: string | null;
+  arrivalAirportName?: string | null;
   airline: string | null;
   flightNumber: string | null;
   aircraftType: string | null;
@@ -316,9 +320,137 @@ function parseFlighty(rows: string[][]): ImportedFlightLog[] {
   return flights;
 }
 
-/** Import Flighty CSV exports, official OpenFlights headers, common myFlightradar24 export headers, or App in the Air data.txt. */
+const jsonObject = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
+const jsonText = (value: unknown): string | null => typeof value === 'string' ? clean(value) : null;
+
+/** One AirTrail flight. Its times are instants in UTC, and so is its date once a time is known. */
+interface AirTrailRecord {
+  text: (name: string) => string | null;
+  from: { code: string; name: string | null };
+  to: { code: string; name: string | null };
+  airline: string | null;
+  carrier: string | null;
+  aircraft: string | null;
+  seconds: number;
+  seat: string | null;
+}
+
+function airTrailFlight(record: AirTrailRecord): ImportedFlightLog | null {
+  const { text, from, to } = record;
+  // A flight known only by its year or month has no day to go to in the logbook.
+  if ((text('datePrecision') ?? 'day').toLowerCase() !== 'day') return null;
+  const date = parseDate(text('date') ?? undefined);
+  if (!date || (!from.code && !from.name) || (!to.code && !to.name)) return null;
+  const instant = (...names: string[]) => {
+    for (const name of names) {
+      const at = parseDate(text(name) ?? undefined)?.at;
+      if (typeof at === 'number') return at;
+    }
+    return null;
+  };
+  const minutes = (departure: number | null, arrival: number | null) =>
+    departure !== null && arrival !== null && arrival > departure ? Math.round((arrival - departure) / 60_000) : null;
+  const departureAt = instant('departure', 'takeoffActual', 'departureScheduled', 'takeoffScheduled');
+  const durationMinutes = [
+    minutes(instant('departure'), instant('arrival')),
+    record.seconds > 0 ? Math.round(record.seconds / 60) : null,
+    minutes(departureAt, instant('arrival', 'landingActual', 'arrivalScheduled', 'landingScheduled')),
+  ].find((value) => value !== null && value > 0 && value <= MAX_FLIGHT_DURATION_MINUTES) ?? null;
+  const rawNumber = text('flightNumber')?.toUpperCase().replace(/[\s-]/g, '') ?? null;
+  const parsed = rawNumber === null ? null : parseFlightNumber(rawNumber) ?? parseFlightNumber(`${record.carrier ?? ''}${rawNumber}`);
+  return {
+    source: 'airtrail',
+    departureDate: date.date,
+    departureAt,
+    departureLocalTime: null,
+    arrivalDateLocal: null,
+    arrivalLocalTime: null,
+    from: from.code,
+    to: to.code,
+    departureAirportName: from.name,
+    arrivalAirportName: to.name,
+    airline: record.airline,
+    flightNumber: parsed ? `${parsed.carrier}${parsed.number}` : rawNumber,
+    aircraftType: record.aircraft,
+    durationMinutes,
+    seat: record.seat,
+  };
+}
+
+const AIRTRAIL_REQUIRED = ['date', 'departure', 'arrival', 'duration', 'flightnumber', 'aircraftreg', 'from', 'to'];
+
+/** AirTrail's CSV names the airports without their codes, and gives durations in seconds. */
+function parseAirTrail(rows: string[][]): ImportedFlightLog[] {
+  const header = rows[0]!.map((cell) => norm(cell));
+  return rows.slice(1).flatMap((row) => {
+    const text = (name: string) => clean(row[header.indexOf(name.toLowerCase())]);
+    const airport = (name: string) => {
+      const value = text(name);
+      return value && /^[A-Z0-9]{3,4}$/.test(value) ? { code: value, name: null } : { code: '', name: value };
+    };
+    return airTrailFlight({
+      text, from: airport('from'), to: airport('to'), airline: text('airline'), carrier: null,
+      aircraft: text('aircraft'), seconds: Number(text('duration')), seat: text('seatNumber'),
+    }) ?? [];
+  });
+}
+
+/** AirTrail's JSON backup, where airports, airlines and aircraft are objects. */
+function parseAirTrailJson(text: string): FlightLog {
+  let file: Record<string, unknown> | null;
+  try {
+    file = jsonObject(JSON.parse(text));
+  } catch {
+    throw new FlightLogImportError('invalid JSON file');
+  }
+  const items = file?.flights;
+  if (!Array.isArray(items) || !items.some((item) => jsonObject(jsonObject(item)?.from))) {
+    throw new FlightLogImportError('unrecognized flight diary format');
+  }
+  if (items.length > MAX_IMPORTED_FLIGHTS) throw new FlightLogImportError(`more than ${MAX_IMPORTED_FLIGHTS} flights`);
+  const flights = items.flatMap((item) => {
+    const flight = jsonObject(item) ?? {};
+    const airport = (value: unknown) => {
+      const data = jsonObject(value);
+      return { code: jsonText(data?.icao) ?? jsonText(data?.iata) ?? jsonText(data?.code) ?? '', name: jsonText(data?.name) };
+    };
+    const airline = jsonObject(flight.airline);
+    // Before version 3 the passengers were called seats. With several of them, nothing says which one is the person importing.
+    const passengers = [flight.passengers, flight.seats].find(Array.isArray) ?? [];
+    return airTrailFlight({
+      text: (name) => jsonText(flight[name]),
+      from: airport(flight.from),
+      to: airport(flight.to),
+      airline: jsonText(airline?.name),
+      carrier: jsonText(airline?.iata) ?? jsonText(airline?.icao),
+      aircraft: jsonText(jsonObject(flight.aircraft)?.name),
+      seconds: Number(flight.duration),
+      seat: passengers.length === 1 ? jsonText(jsonObject(passengers[0])?.seatNumber) : null,
+    }) ?? [];
+  });
+  return { flights, unread: items.length - flights.length };
+}
+
+/** Recognises the same flight of the same file later, on a phone or on an instance. Changing it brings duplicates. */
+export function importedFlightKey(flight: ImportedFlightLog, departureIdent: string, arrivalIdent: string): string {
+  return [flight.source, flight.departureDate, departureIdent, arrivalIdent, flight.flightNumber ?? '', flight.seat ?? ''].join('|').toUpperCase();
+}
+
+export interface FlightLog {
+  flights: ImportedFlightLog[];
+  /** Lines left out: cancelled, or without a day or an airport. */
+  unread: number;
+}
+
+/** Import Flighty, AirTrail (CSV or JSON), OpenFlights, myFlightradar24, or App in the Air flight logs. */
 export function parseFlightLog(text: string): ImportedFlightLog[] {
+  return readFlightLog(text).flights;
+}
+
+export function readFlightLog(text: string): FlightLog {
   assertImportTextSize(text);
+  if (/^\uFEFF?\s*[{[]/.test(text)) return parseAirTrailJson(text.replace(/^\uFEFF/, ''));
   assertRawLineLimit(text);
   const firstLine = firstNonEmptyLineRange(text);
   if (!firstLine) throw new FlightLogImportError('empty flight log');
@@ -329,12 +461,14 @@ export function parseFlightLog(text: string): ImportedFlightLog[] {
     throw new FlightLogImportError(`more than ${MAX_IMPORTED_FLIGHTS} flights`);
   }
   const header = rows[0]!.map((cell) => norm(cell));
-  if (FLIGHTY_REQUIRED.every((name) => header.includes(norm(name)))) return parseFlighty(rows);
-  if (header[0] === 'date' && header[1] === 'from' && header[2] === 'to') return parseHeaderFile(rows, 'openflights');
+  const counted = (flights: ImportedFlightLog[]): FlightLog => ({ flights, unread: rows.length - 1 - flights.length });
+  if (FLIGHTY_REQUIRED.every((name) => header.includes(norm(name)))) return counted(parseFlighty(rows));
+  if (AIRTRAIL_REQUIRED.every((name) => header.includes(name))) return counted(parseAirTrail(rows));
+  if (header[0] === 'date' && header[1] === 'from' && header[2] === 'to') return counted(parseHeaderFile(rows, 'openflights'));
   if (field(header, ['flight number', 'flight_number', 'flight code']) >= 0 && field(header, ['origin', 'from', 'departure airport']) >= 0) {
-    return parseHeaderFile(rows, 'flightradar24');
+    return counted(parseHeaderFile(rows, 'flightradar24'));
   }
-  if (header.includes('flight number') && header.includes('from') && header.includes('to')) return parseHeaderFile(rows, 'flightradar24');
+  if (header.includes('flight number') && header.includes('from') && header.includes('to')) return counted(parseHeaderFile(rows, 'flightradar24'));
 
   // App in the Air's emailed data.txt was a semicolon separated export. Third-party parsers
   // document flight fields at positions 7–15; accept only plausible rows so section metadata is skipped.
@@ -363,8 +497,9 @@ export function parseFlightLog(text: string): ImportedFlightLog[] {
       seat: clean(row[1]),
     });
   }
-  if (appFlights.length) return appFlights;
+  // The other lines of that file are not flights.
+  if (appFlights.length) return { flights: appFlights, unread: 0 };
 
-  if (header.includes('date') && header.includes('from') && header.includes('to')) return parseHeaderFile(rows, 'openflights');
+  if (header.includes('date') && header.includes('from') && header.includes('to')) return counted(parseHeaderFile(rows, 'openflights'));
   throw new FlightLogImportError('unrecognized flight diary format');
 }

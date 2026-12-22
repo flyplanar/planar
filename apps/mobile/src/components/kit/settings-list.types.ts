@@ -32,6 +32,7 @@ export const SETTINGS_ICONS = {
   device: { name: 'iphone', fallback: '▯', color: SETTINGS_TILE.gray },
   storage: { name: 'archivebox.fill', fallback: '▤', color: SETTINGS_TILE.orange },
   flighty: { name: 'airplane.arrival', fallback: '↓', color: SETTINGS_TILE.blue },
+  airtrail: { name: 'point.topleft.down.to.point.bottomright.curvepath.fill', fallback: '↝', color: SETTINGS_TILE.teal },
   importFile: { name: 'square.and.arrow.down.fill', fallback: '↓', color: SETTINGS_TILE.gray },
 } as const satisfies Record<string, SettingsIcon>;
 

@@ -22,7 +22,7 @@ import { LogbookHeaderActions } from '@/components/logbook/header-actions';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText } from '@/components/ui';
 import { sharePngReport, shareTextReport } from '@/logbook/export';
-import { importFlightHistory } from '@/logbook/flight-history';
+import { importFlightsWithAlert } from '@/logbook/import-flights-alert';
 import { importTrack } from '@/logbook/import';
 import { ALL_YEARS, itemsOfYear, journalRecap, journalYears, loadJournal, loggedFlights, type JournalItem } from '@/logbook/journal';
 import { createRecapPng } from '@/logbook/recap-image';
@@ -147,12 +147,7 @@ export default function LogbookScreen() {
   };
 
   const runFlightImport = async () => {
-    const result = await importFlightHistory();
-    if (result.kind === 'error') Alert.alert(t('logbook.importFlightsError'), result.message);
-    else if (result.kind === 'ok') {
-      reload();
-      Alert.alert(result.imported ? t('logbook.importFlightsSuccess', { count: result.imported }) : t('logbook.importFlightsEmpty'));
-    }
+    if (await importFlightsWithAlert(t)) reload();
   };
 
   const legLabel = (leg: YearRecap['longest']) =>
