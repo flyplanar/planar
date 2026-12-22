@@ -5,23 +5,25 @@ import { useCallback, useState } from 'react';
 import { useFriendsActivity } from './activity';
 import { friendFlightStatuses, listFriendFlights, listFriends, pendingClosings, type Friend, type FriendFlight } from './store';
 
-/** Runs `load` when the screen shows and each time something about friends changes. */
+/**
+ * Runs `load` when the screen shows and each time something about friends changes. The version must
+ * really be used: the React compiler drops a bare `void version`, and the screen then stops updating.
+ */
 function useFriendsData<T>(load: () => Promise<T>): T | null {
   const version = useFriendsActivity((s) => s.version);
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<{ version: number; value: T } | null>(null);
   useFocusEffect(
     useCallback(() => {
-      void version;
       let active = true;
       load()
-        .then((value) => active && setData(value))
+        .then((value) => active && setData({ version, value }))
         .catch(() => undefined);
       return () => {
         active = false;
       };
     }, [load, version]),
   );
-  return data;
+  return data?.value ?? null;
 }
 
 const loadFriends = async () => {
