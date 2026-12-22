@@ -16,11 +16,12 @@ export async function requestWithTimeout<T>(
   init: RequestInit,
   timeoutMs: number,
   consume: (response: Response) => Promise<T>,
+  userAgent: string = APP_USER_AGENT,
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const headers = new Headers(init.headers);
-  headers.set('User-Agent', APP_USER_AGENT);
+  headers.set('User-Agent', userAgent);
 
   try {
     let response: Response;

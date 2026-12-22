@@ -43,6 +43,9 @@ interface SettingsState {
   /** Show bundled airline logos beside flight numbers. */
   showAirlineLogos: boolean;
   setShowAirlineLogos: (on: boolean) => void;
+  /** Look up photos of the aircraft on Planespotters.net, which then receives their registrations. */
+  showAircraftPhotos: boolean;
+  setShowAircraftPhotos: (on: boolean) => void;
   /** The first-launch introduction has been seen (or skipped). */
   onboardingDone: boolean;
   setOnboardingDone: (done: boolean) => void;
@@ -80,6 +83,8 @@ export const useSettings = create<SettingsState>()(
       setRecordRaw: (recordRaw) => set({ recordRaw }),
       showAirlineLogos: true,
       setShowAirlineLogos: (showAirlineLogos) => set({ showAirlineLogos }),
+      showAircraftPhotos: false,
+      setShowAircraftPhotos: (showAircraftPhotos) => set({ showAircraftPhotos }),
       onboardingDone: false,
       setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
     }),
@@ -103,7 +108,7 @@ export const useSettings = create<SettingsState>()(
           overpassUrl: publicHttpsEndpointOrNull(saved.overpassUrl),
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -118,6 +123,7 @@ export const useSettings = create<SettingsState>()(
         adaptiveSampling,
         recordRaw,
         showAirlineLogos,
+        showAircraftPhotos,
         onboardingDone,
       }),
     },
