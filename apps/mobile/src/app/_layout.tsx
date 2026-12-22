@@ -5,6 +5,7 @@ import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-rout
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useCrashNotice } from '@/crash/use-crash-notice';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
 import { findFlightByNumberDate } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
@@ -16,9 +17,12 @@ import { useTheme } from '@/theme/use-theme';
 import { watchFlightActivity } from '@/widgets/live-activity';
 import { syncNextFlightWidget } from '@/widgets/sync';
 
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen';
+
 export default function RootLayout() {
   const { scheme, colors } = useTheme();
   useReminderLinks();
+  useCrashNotice();
   useEffect(() => {
     const restored = restoreTracking();
     void syncReminders();

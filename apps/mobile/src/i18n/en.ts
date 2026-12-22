@@ -1,5 +1,13 @@
 export const en = {
   tabs: { flights: 'Flights', inflight: 'In flight', logbook: 'Logbook', settings: 'Settings' },
+  crash: {
+    noticeTitle: 'Planar closed unexpectedly last time',
+    share: 'Share the report',
+    dismiss: 'Close',
+    screenTitle: 'Something went wrong on this screen',
+    screenBody: 'Your flights and tracks are still there. Try again, or use another tab.',
+    retry: 'Try again',
+  },
   flights: {
     title: 'Flights',
     currentFlight: 'Current flight',

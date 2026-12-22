@@ -2,6 +2,14 @@ import type { Translations } from './en';
 
 export const fr: Translations = {
   tabs: { flights: 'Vols', inflight: 'En vol', logbook: 'Carnet', settings: 'Réglages' },
+  crash: {
+    noticeTitle: 'Planar s’est fermé la dernière fois',
+    share: 'Partager le rapport',
+    dismiss: 'Fermer',
+    screenTitle: 'Cet écran a rencontré un problème',
+    screenBody: 'Tes vols et tes tracés sont toujours là. Réessaie, ou passe par un autre onglet.',
+    retry: 'Réessayer',
+  },
   flights: {
     title: 'Vols',
     currentFlight: 'Vol en cours',

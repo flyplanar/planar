@@ -2,6 +2,8 @@ import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/theme/use-theme';
 
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen';
+
 export default function Layout() {
   const { t } = useTranslation();
   const { colors } = useTheme();
