@@ -1,6 +1,7 @@
 import type { LayerSpecification, StyleSpecification } from '@maplibre/maplibre-react-native';
-import { layers, namedFlavor } from '@protomaps/basemaps';
+import { layers } from '@protomaps/basemaps';
 import type { Scheme } from '@/theme/tokens';
+import { basemapFlavor } from './flavor';
 import { FONT_STACK_BY_NAME } from './fonts';
 import type { OfflineMap } from './offline-assets';
 
@@ -34,7 +35,7 @@ export const CORRIDOR_MIN_ZOOM = 7;
 
 function basemapLayers(source: string, scheme: Scheme, lang: string): LayerSpecification[] {
   const kept: LayerSpecification[] = [];
-  for (const layer of layers(source, namedFlavor(scheme === 'dark' ? 'dark' : 'light'), { lang })) {
+  for (const layer of layers(source, basemapFlavor(scheme), { lang })) {
     if (layer.type === 'symbol') {
       // The basemap style normally relies on its remote sprite for POI symbols. Keep the offline
       // map self-contained by drawing a small native circle for the same filtered POI features.
