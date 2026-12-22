@@ -2,6 +2,7 @@ import { Button, ContentUnavailableView, Host, VStack } from '@expo/ui/swift-ui'
 import { buttonStyle, controlSize, disabled } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
 import { StyleSheet, View } from 'react-native';
+import { TabBarAnchor } from '@/components/tab-bar-anchor';
 import { useTheme } from '@/theme/use-theme';
 import type { InflightStandbyProps } from './standby.types';
 
@@ -10,6 +11,7 @@ export function InflightStandby({ title, description, systemImage, primary, seco
   const { colors } = useTheme();
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]}>
+      <TabBarAnchor />
       <Host matchContents={{ vertical: true }} seedColor={colors.accent} style={styles.host}>
         <ContentUnavailableView
           title={title}
