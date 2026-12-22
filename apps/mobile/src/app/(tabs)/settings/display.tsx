@@ -3,6 +3,7 @@ import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, t
 import { SettingsList, SettingsSection, SettingsSegmentedRow, SettingsToggleRow } from '@/components/kit/settings-list';
 import { syncBackgroundTasks } from '@/packs/background';
 import { useSettings } from '@/settings/store';
+import { syncNextFlightWidget } from '@/widgets/sync';
 
 type Unit = SpeedUnit | AltitudeUnit | VerticalSpeedUnit;
 
@@ -40,7 +41,14 @@ export default function DisplayScreen() {
       </SettingsSection>
 
       <SettingsSection title={t('settings.images')} footer={t('settings.aircraftPhotosHint')}>
-        <SettingsToggleRow label={t('settings.airlineLogos')} value={showAirlineLogos} onChange={setShowAirlineLogos} />
+        <SettingsToggleRow
+          label={t('settings.airlineLogos')}
+          value={showAirlineLogos}
+          onChange={(on) => {
+            setShowAirlineLogos(on);
+            void syncNextFlightWidget();
+          }}
+        />
         <SettingsToggleRow label={t('settings.aircraftPhotos')} value={showAircraftPhotos} onChange={setShowAircraftPhotos} />
       </SettingsSection>
 
