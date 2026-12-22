@@ -4,8 +4,11 @@
  * tracking stops. Uses the same route progress and arrival estimate as the In flight screen.
  */
 import { estimateArrival, routeProgress } from '@planar/flight-engine';
-import { AppState, Platform } from 'react-native';
+import { timeZoneAt } from '@planar/stats';
+import { AppState, Dimensions, Platform } from 'react-native';
 import { formatKm } from '@/components/format';
+import { loadCities, shortCity } from '@/db/cities';
+import { getFlightStatus } from '@/db/flight-status';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { displayFlightNumber } from '@/db/airlines';
 import i18n, { t } from '@/i18n';
@@ -14,6 +17,8 @@ import type { FlightActivityProps } from './flight-activity';
 import type { LiveActivity } from 'expo-widgets';
 
 const MIN_UPDATE_MS = 15_000;
+/** An activity that reached its destination stays this long on the Lock Screen. */
+const KEEP_ARRIVED_MS = 15 * 60_000;
 /** The system dims the activity when no update arrived for this long. */
 const STALE_AFTER_MS = 10 * 60_000;
 
@@ -25,22 +30,51 @@ let failedFor: string | null = null;
 
 const factory = async () => (await import('./flight-activity')).default;
 
+/** Room the banner takes around the route line: screen margins, padding, airport codes and aircraft. */
+const TRACK_MARGINS = 198;
+
+/** "14:05" in a time zone, or in the phone's own. */
+const clock = (at: number, timeZone?: string) => new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit', timeZone }).format(at);
+
+/** Arrival in the destination's own time, as the boards show it there. */
+function localTime(at: number, flight: FlightRow): string {
+  try {
+    return clock(at, timeZoneAt({ lat: flight.arr_lat, lon: flight.arr_lon }));
+  } catch {
+    return clock(at);
+  }
+}
+
 async function propsFor(flight: FlightRow): Promise<FlightActivityProps> {
   const last = useTracking.getState().last;
   const progress = last
     ? routeProgress({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }, { lat: last.lat, lon: last.lon })
     : null;
   const eta = progress && last ? estimateArrival(last.t, progress.toGoM, last.groundSpeedMps) : null;
+  const [number, report, cities] = await Promise.all([
+    displayFlightNumber({ carrier: flight.carrier, number: flight.number }),
+    getFlightStatus(flight.id).catch(() => null),
+    loadCities([flight]),
+  ]);
+  const etaLocal = eta ? localTime(eta, flight) : '';
+  const sameClock = !eta || etaLocal === clock(eta);
+  const city = cities[flight.arr_ident];
+  const { terminal, baggageBelt } = report?.arrival ?? {};
   return {
-    number: (await displayFlightNumber({ carrier: flight.carrier, number: flight.number })) ?? `${flight.dep_code}–${flight.arr_code}`,
+    number: number ?? `${flight.dep_code}–${flight.arr_code}`,
     from: flight.dep_code,
     to: flight.arr_code,
     phase: last ? t(`inflight.phases.${last.phase}`) : t('widgets.waiting'),
     progress: progress?.fraction ?? 0,
+    trackWidth: Math.max(80, Math.min(Dimensions.get('window').width, 440) - TRACK_MARGINS),
     etaAt: eta ?? 0,
-    toGo: progress ? formatKm(progress.toGoM, i18n.language) : '—',
-    etaLabel: t('inflight.eta'),
-    toGoLabel: t('inflight.toGo'),
+    etaLocal,
+    untilLabel: t('widgets.untilCity', { city: city ? shortCity(city) : flight.arr_code }),
+    etaLabel: sameClock ? t('status.arrival') : t('widgets.localArrival'),
+    toGo: progress ? t('widgets.toGo', { distance: formatKm(progress.toGoM, i18n.language) }) : '',
+    arrivalInfo: [terminal ? t('widgets.terminal', { v: terminal }) : null, baggageBelt ? t('widgets.belt', { v: baggageBelt }) : null]
+      .filter(Boolean)
+      .join(' · '),
   };
 }
 
@@ -97,7 +131,11 @@ async function end(): Promise<void> {
   current = null;
   if (!c) return;
   try {
-    await c.activity.end('default', await propsFor(c.flight));
+    const props = await propsFor(c.flight);
+    // Left to the system, an ended activity can stay for hours in front of the next flight's.
+    const { after } = await import('expo-widgets');
+    const arrived = props.progress > 0.95;
+    await c.activity.end(arrived ? after(new Date(Date.now() + KEEP_ARRIVED_MS)) : 'immediate', props);
   } catch (e) {
     if (__DEV__) console.warn('Live Activity not ended', e);
   }

@@ -425,6 +425,11 @@ export const en = {
     emptyTitle: 'No upcoming flight',
     emptyHint: 'Add one in Planar',
     waiting: 'Waiting for GPS',
+    localArrival: 'Local time',
+    untilCity: 'until {{city}}',
+    toGo: '{{distance}} left',
+    terminal: 'Terminal {{v}}',
+    belt: 'Belt {{v}}',
   },
   status: {
     mayBeCancelled: 'May be cancelled',

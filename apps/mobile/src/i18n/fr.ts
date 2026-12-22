@@ -427,6 +427,11 @@ export const fr: Translations = {
     emptyTitle: 'Aucun vol prévu',
     emptyHint: 'Ajoute un vol dans Planar',
     waiting: 'En attente du GPS',
+    localArrival: 'Heure locale',
+    untilCity: 'avant {{city}}',
+    toGo: '{{distance}} restants',
+    terminal: 'Terminal {{v}}',
+    belt: 'Tapis {{v}}',
   },
   status: {
     mayBeCancelled: 'Peut-être annulé',
