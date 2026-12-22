@@ -37,7 +37,7 @@ Les fournisseurs et serveurs choisis reçoivent les informations nécessaires à
 | Cartes et relief | Requêtes vers la source de données configurée ; les coordonnées des tuiles de relief choisies à partir de la route enregistrée figurent dans les URL, mais la position GNSS courante n’est pas envoyée |
 | Surveillance par notifications | Jeton Expo et détails du vol vers l’instance Planar que tu as configurée, puis le service Expo Push pour l’envoi |
 | Partage entre amis | Vols chiffrés sur le téléphone, jetons aléatoires et identifiant aléatoire du partage, vers le relais indiqué dans le lien (`relay.flyplanar.app`, sauf si tu en choisis un autre) |
-| Statut du vol d’un ami | Numéro, date et aéroports de ce vol vers ton propre fournisseur de statut ou ton instance |
+| Statut du vol d’un ami | Numéro, date et aéroports de ce vol vers ton propre fournisseur de statut ou ton instance. L’instance garde la réponse 7 jours au plus, sans noter qui l’a demandée, et n’enregistre pas ce vol |
 | Sauvegarde Planar | Lignes complètes des vols et tracés terminés, avec leurs points, résumé et échantillons de batterie, vers l’instance Planar que tu as choisie |
 
 Les numéros, dates et aéroports d’un vol ainsi que les immatriculations peuvent révéler un contexte de voyage et être considérés comme des données personnelles lorsqu’ils sont reliés à une personne. Les API de statut utilisées par l’application exigent ces valeurs dans des URL GET ; Planar ne transmet pas de nom, d’adresse e-mail ni de position GNSS courante dans ces requêtes. Lorsqu’une surveillance distante est activée, Expo Notifications envoie aussi au service Expo l’identifiant de l’appareil, les identifiants de l’application et du projet, et le jeton natif nécessaires à l’inscription aux notifications.
@@ -120,7 +120,7 @@ Configured providers and servers receive information needed for the requested fe
 | Maps and terrain | Requests to the configured data source; terrain tile coordinates selected from the saved route appear in URLs, but the current GNSS position is not sent |
 | Push monitoring | Expo token and flight details to your configured Planar instance, then Expo Push to deliver notifications |
 | Sharing with friends | Flights encrypted on the phone, random tokens and the random identifier of the share, to the relay named in the link (`relay.flyplanar.app`, unless you choose another) |
-| Status of a friend’s flight | Number, date and airports of that flight to your own status provider or instance |
+| Status of a friend’s flight | Number, date and airports of that flight to your own status provider or instance. The instance keeps the answer for 7 days at most, without recording who asked, and does not save the flight |
 | Planar backup | Full flight rows and completed tracks, with their points, summary and battery samples, to the Planar instance you chose |
 
 Flight numbers, dates and airports, and aircraft registrations, can reveal travel context and may be personal when linked to someone. The flight-status APIs used by the app require these values in GET URLs; Planar does not send a name, email address or current GNSS position in those requests. When remote monitoring is enabled, Expo Notifications also sends the device ID, application ID, project ID and native push token needed to register for notifications.

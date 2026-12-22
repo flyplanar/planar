@@ -75,7 +75,7 @@ test('an invitation is read back from its link, even inside a message', () => {
   assert.equal(parseInvitation(link.replace('relay.flyplanar.app', '10.0.0.1')), null);
   assert.equal(parseInvitation(link.replace('#1.', '#2.')), null);
   assert.equal(looksLikeInvitation(link), true);
-  assert.equal(looksLikeInvitation('https://relay.flyplanar.app/i#damaged'), true);
+  assert.equal(looksLikeInvitation('https://relay.flyplanar.app/share/#damaged'), true);
   assert.equal(looksLikeInvitation('planar://flight/123'), false);
 });
 
