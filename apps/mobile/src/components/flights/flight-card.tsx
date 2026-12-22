@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatFlightDate, formatKm } from '@/components/format';
 import { AppText } from '@/components/ui';
+import { shortCity } from '@/db/cities';
 import type { FlightRow } from '@/db/flights';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
@@ -39,8 +40,8 @@ export function FlightCard({
   const cancelled = status?.tone === 'cancelled';
   const date = formatFlightDate(flight.departure_date, i18n.language);
   const km = formatKm(distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }), i18n.language);
-  const depCity = cities[flight.dep_ident] ?? flight.dep_name;
-  const arrCity = cities[flight.arr_ident] ?? flight.arr_name;
+  const depCity = cities[flight.dep_ident] ? shortCity(cities[flight.dep_ident]!) : flight.dep_name;
+  const arrCity = cities[flight.arr_ident] ? shortCity(cities[flight.arr_ident]!) : flight.arr_name;
   const depTime = report?.departure.estimatedLocal ?? report?.departure.scheduledLocal ?? null;
   const arrTime = report?.arrival.estimatedLocal ?? report?.arrival.scheduledLocal ?? null;
   // Estimated times take the status colour when they differ from the timetable.

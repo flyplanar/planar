@@ -1,1 +1,5 @@
-export { default } from '@/components/flight/flight-screen';
+import FlightScreen from '@/components/flight/flight-screen';
+
+export default function FlightOverMap() {
+  return <FlightScreen sheet />;
+}
