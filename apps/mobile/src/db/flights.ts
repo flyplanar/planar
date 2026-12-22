@@ -2,7 +2,7 @@ import type { AirportRow } from './airports';
 import { getAppDb } from './app-db';
 import { serialWrite } from './serial-write';
 import { airlineByCode } from './airlines';
-import type { ImportedFlightLog } from '@planar/shared';
+import { importedFlightKey, parseFlightNumber, type ImportedFlightLog } from '@planar/shared';
 
 export interface FlightRow {
   id: string;
@@ -85,10 +85,10 @@ export async function createFlight(f: NewFlight): Promise<void> {
 /** Add a row from a local diary file; legs already in the app (same day, route and number) are ignored. */
 export async function importLoggedFlight(flight: ImportedFlightLog, departure: AirportRow, arrival: AirportRow): Promise<boolean> {
   const db = await getAppDb();
-  const codeMatch = /^([A-Z0-9]{2,3})\s*(\d{1,5}[A-Z]?)$/i.exec(flight.flightNumber?.trim() ?? '');
-  const carrier = codeMatch?.[1]?.toUpperCase() ?? null;
-  const number = codeMatch?.[2]?.toUpperCase() ?? flight.flightNumber?.trim().toUpperCase() ?? null;
-  const key = [flight.source, flight.departureDate, departure.ident, arrival.ident, flight.flightNumber ?? '', flight.seat ?? ''].join('|').toUpperCase();
+  const parsed = parseFlightNumber(flight.flightNumber ?? '');
+  const carrier = parsed?.carrier ?? null;
+  const number = parsed?.number ?? flight.flightNumber?.trim().toUpperCase() ?? null;
+  const key = importedFlightKey(flight, departure.ident, arrival.ident);
   // The same leg may have different stored carrier alphabets in this app and in a diary export
   // ("U2 6806" and Flighty's "EZY 6806"). Normalize each carrier through the offline catalogue.
   const sameRoute = await db.getAllAsync<{ carrier: string | null; number: string | null }>(

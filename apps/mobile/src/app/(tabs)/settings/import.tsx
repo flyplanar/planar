@@ -9,6 +9,7 @@ export default function ImportScreen() {
     <SettingsList>
       <SettingsSection footer={t('settings.importHint')}>
         <SettingsNavRow title={t('settings.importFlighty')} icon={SETTINGS_ICONS.flighty} onPress={() => router.push('/settings/import-flighty')} />
+        <SettingsNavRow title={t('settings.importAirtrail')} icon={SETTINGS_ICONS.airtrail} onPress={() => router.push('/settings/import-airtrail')} />
         <SettingsNavRow title={t('settings.importOther')} icon={SETTINGS_ICONS.importFile} onPress={() => void importFlightsWithAlert(t)} />
       </SettingsSection>
     </SettingsList>
