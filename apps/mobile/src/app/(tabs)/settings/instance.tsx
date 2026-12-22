@@ -2,19 +2,24 @@ import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'expo-symbols';
+import { showBackupOutcome } from '@/backup/activity';
 import { Glyph } from '@/components/flights/glyph';
 import { formatStorage } from '@/components/format';
 import { chartColors, ChartCard, MAX_TEXT, Meter, PulseChart, Rings } from '@/components/instance/charts';
+import { useBackup } from '@/components/instance/use-backup';
 import { InstanceHeaderMenu } from '@/components/instance/header-menu';
 import { TowerScene } from '@/components/instance/tower-scene';
 import { PINGS, useInstanceDashboard } from '@/components/instance/use-dashboard';
 import { AppText, PrimaryButton } from '@/components/ui';
 import { savedShare, typicalMs } from '@/instance/overview';
 import { leaveStatusProvider } from '@/providers/flight-status';
-import { clearPlanarInstanceCredentials } from '@/providers/instance';
+import { revokeAndClearPlanarInstance } from '@/providers/instance';
+import { syncBackgroundTasks } from '@/packs/background';
+import { useSettings } from '@/settings/store';
+import { interruptBackup } from '@/tracking/reset-guard';
 import { brand } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -28,16 +33,23 @@ export default function InstanceScreen() {
   const palette = chartColors[scheme];
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
-  const { credentials, phone, overview, pings, forget } = useInstanceDashboard();
+  const { credentials, phone, overview, pings, lastSyncedAt, forget } = useInstanceDashboard();
+  const { running, line, backUp, askRestore } = useBackup(lastSyncedAt);
+  const { autoInstanceBackup, setAutoInstanceBackup, autoPrepare, widgetBackgroundUpdates } = useSettings();
 
   const online = overview?.state === 'online' ? overview : null;
   const contents = online?.contents ?? null;
 
   const disconnect = async () => {
     try {
-      await clearPlanarInstanceCredentials();
+      // A long upload must not hold the phone back.
+      interruptBackup();
+      const outcome = await revokeAndClearPlanarInstance();
       await leaveStatusProvider('instance');
+      showBackupOutcome(null);
       forget();
+      void syncBackgroundTasks(autoPrepare, widgetBackgroundUpdates);
+      if (outcome === 'offline') Alert.alert(t('settings.instanceDisconnect'), t('instance.offlineDisconnect'));
     } catch (e) {
       Alert.alert(t('settings.instanceDisconnect'), t('settings.instanceSaveError', { message: e instanceof Error ? e.message : String(e) }));
     }
@@ -63,7 +75,24 @@ export default function InstanceScreen() {
     >
       {credentials === undefined ? null : credentials ? (
         <>
-          <InstanceHeaderMenu onOpenWeb={() => void Linking.openURL(credentials.url)} onDisconnect={confirmDisconnect} />
+          <InstanceHeaderMenu
+            backup={
+              contents
+                ? {
+                    busy: running !== null,
+                    automatic: autoInstanceBackup,
+                    onBackUp: backUp,
+                    onRestore: askRestore,
+                    onAutomaticChange: (on) => {
+                      setAutoInstanceBackup(on);
+                      void syncBackgroundTasks(autoPrepare, widgetBackgroundUpdates, on);
+                    },
+                  }
+                : undefined
+            }
+            onOpenWeb={() => void Linking.openURL(credentials.url)}
+            onDisconnect={confirmDisconnect}
+          />
           <Hero
             awake={state === 'online'}
             title={online?.info?.name ?? t('settings.instanceNavTitle')}
@@ -101,7 +130,7 @@ export default function InstanceScreen() {
                 </View>
               ) : (
                 <AppText maxFontSizeMultiplier={MAX_TEXT} variant="caption" muted>
-                  {online ? t('instance.noBackup') : t('instance.waiting')}
+                  {t(online ? 'instance.noBackup' : state === 'refused' ? 'instance.signedOut' : 'instance.waiting')}
                 </AppText>
               )}
             </ChartCard>
@@ -119,14 +148,28 @@ export default function InstanceScreen() {
               }
             >
               {contents.quotaBytes ? <Meter share={contents.bytes / contents.quotaBytes} color={palette.instance} /> : null}
+              <View style={styles.line} accessible accessibilityLiveRegion="polite">
+                {running ? <ActivityIndicator size="small" /> : <View style={[styles.chipDot, { backgroundColor: line.ok ? palette.tracks : palette.flights }]} />}
+                <AppText maxFontSizeMultiplier={MAX_TEXT} variant="caption" muted numberOfLines={3} style={styles.lineText}>
+                  {line.text}
+                </AppText>
+              </View>
             </ChartCard>
+          ) : null}
+          {state === 'refused' ? (
+            <>
+              <AppText maxFontSizeMultiplier={MAX_TEXT} variant="callout" muted style={styles.centered}>
+                {t('instance.error.auth')}
+              </AppText>
+              <PrimaryButton label={t('instance.reconnect')} onPress={() => router.push('/settings/instance-connect')} />
+            </>
           ) : null}
         </>
       ) : (
         <>
           <Hero awake title={t('instance.heroTitle')} subtitle={t('instance.heroBody')} />
           <View style={styles.pair}>
-            <Feature icon="dot.radiowaves.left.and.right" fallback="◉" color={brand.lagoon[1]} title={t('instance.liveTitle')} body={t('instance.liveBody')} />
+            <Feature icon="externaldrive.fill.badge.checkmark" fallback="✓" color={brand.lagoon[1]} title={t('instance.backupTitle')} body={t('instance.backupBody')} />
             <Feature icon="bell.badge.fill" fallback="!" color={brand.sunset[1]} title={t('instance.alertsTitle')} body={t('instance.alertsBody')} />
           </View>
           <PrimaryButton label={t('instance.connect')} onPress={() => router.push('/settings/instance-connect')} />
@@ -227,6 +270,9 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: spacing.md },
   half: { flex: 1, minHeight: 148 },
   figure: { fontWeight: '700' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 20 },
+  lineText: { flex: 1 },
+  centered: { textAlign: 'center' },
   rings: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   ringLabels: { flex: 1, gap: spacing.xs },
   ringName: { flexDirection: 'row', alignItems: 'center', gap: 5 },

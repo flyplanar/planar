@@ -5,6 +5,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Storage } from 'expo-sqlite/kv-store';
 import { STATUS_PROVIDERS } from '@planar/shared';
 import { getAppDb } from '@/db/app-db';
+import { serialWrite } from '@/db/serial-write';
 import { clearAirlineMemoryCache } from '@/db/airlines';
 import { clearScannedPass } from '@/boarding/store';
 import { t } from '@/i18n';
@@ -19,7 +20,7 @@ import { clearIncomingAircraftMemoryCache } from '@/providers/incoming-aircraft'
 import { clearCurrentAircraftMemoryCache } from '@/providers/current-aircraft';
 import { resetSettingsToDefaults } from '@/settings/store';
 import { resetTrackingMemory, useTracking } from '@/tracking/store';
-import { acquireDataResetLock } from '@/tracking/reset-guard';
+import { acquireAppOperationLock, acquireDataResetLock } from '@/tracking/reset-guard';
 import { LOCATION_TASK } from '@/tracking/task';
 import { isTrackingStopping } from '@/tracking/controller';
 import { flushRecorder } from '@/tracking/recorder';
@@ -89,7 +90,9 @@ export async function getDataSummary(): Promise<DataSummary> {
 
 export async function resetData(scope: ResetScope): Promise<ResetResult> {
   const releaseResetLock = acquireDataResetLock();
+  let releaseOperation: (() => void) | null = null;
   try {
+    releaseOperation = await acquireAppOperationLock();
     await assertTrackingInactive();
 
     const run = async () => {
@@ -103,6 +106,7 @@ export async function resetData(scope: ResetScope): Promise<ResetResult> {
     );
     return { failures };
   } finally {
+    releaseOperation?.();
     releaseResetLock();
     if (useTracking.getState().error === t('inflight.resetInProgress')) useTracking.setState({ error: null });
   }
@@ -260,15 +264,18 @@ async function deleteFlightsAndTracks(): Promise<void> {
     failures.push(`secure delete: ${error instanceof Error ? error.message : String(error)}`);
   }
   try {
-    await db.withTransactionAsync(async () => {
+    await serialWrite(() => db.withTransactionAsync(async () => {
       await db.execAsync(`
         DELETE FROM flight_status;
         DELETE FROM track_points;
         DELETE FROM track_battery_samples;
         DELETE FROM tracks;
         DELETE FROM flights;
+        DELETE FROM backup_record_state;
+        DELETE FROM backup_deletion_queue;
+        UPDATE backup_meta SET instance_url = NULL, user_id = NULL, last_attempt_at = NULL, last_synced_at = NULL, retry_after = NULL WHERE id = 1;
       `);
-    });
+    }));
   } catch (error) {
     failures.push(`rows: ${error instanceof Error ? error.message : String(error)}`);
   }

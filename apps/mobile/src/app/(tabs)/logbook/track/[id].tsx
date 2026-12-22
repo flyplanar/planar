@@ -18,7 +18,7 @@ import { LogbookStatGrid, LogbookStatTile } from '@/components/kit/logbook-stats
 import { logbookIcons } from '@/components/kit/logbook-symbol';
 import { AppText } from '@/components/ui';
 import { getAirportByCode, getAirportByIata, type AirportRow } from '@/db/airports';
-import { deleteTrack, getLoggedTrack, loadBatterySamples, loadPoints, type LoggedTrack } from '@/db/tracks';
+import { deleteTrackForUser, getLoggedTrack, loadBatterySamples, loadPoints, type LoggedTrack } from '@/db/tracks';
 import { shareTrack } from '@/logbook/export';
 import { summaryOf } from '@/logbook/summaries';
 import { pathBounds, routeGeoJSON } from '@/map/route';
@@ -198,7 +198,7 @@ export default function TrackScreen() {
         text: t('logbook.delete'),
         style: 'destructive',
         onPress: () =>
-          void deleteTrack(track.id)
+          void deleteTrackForUser(track.id)
             .then(() => deleteRaw(track.id))
             .then(() => router.back()),
       },

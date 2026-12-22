@@ -7,7 +7,7 @@ import { useTheme } from '@/theme/use-theme';
 import type { InstanceHeaderMenuProps } from './header-menu.types';
 
 /** Header menu of a connected instance (Material dropdown). */
-export function InstanceHeaderMenu({ onOpenWeb, onDisconnect }: InstanceHeaderMenuProps) {
+export function InstanceHeaderMenu({ backup, onOpenWeb, onDisconnect }: InstanceHeaderMenuProps) {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   return (
@@ -17,10 +17,23 @@ export function InstanceHeaderMenu({ onOpenWeb, onDisconnect }: InstanceHeaderMe
           <MenuView
             colorScheme={scheme}
             actions={[
+              ...(backup
+                ? [
+                    { id: 'backup', title: t('instance.backUp'), attributes: { disabled: backup.busy } },
+                    { id: 'restore', title: t('instance.restore'), attributes: { disabled: backup.busy } },
+                    { id: 'automatic', title: t('instance.automatic'), state: backup.automatic ? ('on' as const) : ('off' as const) },
+                  ]
+                : []),
               { id: 'web', title: t('instance.openWeb') },
               { id: 'disconnect', title: t('settings.instanceDisconnect'), attributes: { destructive: true } },
             ]}
-            onPressAction={({ nativeEvent }) => (nativeEvent.event === 'disconnect' ? onDisconnect() : onOpenWeb())}
+            onPressAction={({ nativeEvent }) => {
+              if (nativeEvent.event === 'disconnect') onDisconnect();
+              else if (nativeEvent.event === 'web') onOpenWeb();
+              else if (nativeEvent.event === 'backup') backup?.onBackUp();
+              else if (nativeEvent.event === 'restore') backup?.onRestore();
+              else backup?.onAutomaticChange(!backup.automatic);
+            }}
           >
             <View accessible accessibilityRole="button" accessibilityLabel={t('instance.menu')} style={styles.button}>
               <LogbookSymbol icon={{ ios: 'ellipsis', android: 'more_vert' }} size={22} color={colors.accent} />

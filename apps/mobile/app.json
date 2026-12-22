@@ -81,8 +81,8 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Planar uses your location to show your plane on the map during the flight, even in airplane mode and with the screen locked. Your position never leaves your phone.",
-          "locationAlwaysAndWhenInUsePermission": "Planar only tracks your position during a flight you started. Your position never leaves your phone.",
+          "locationWhenInUsePermission": "Planar uses your location to show your plane on the map during the flight, even in airplane mode and with the screen locked. Your live position stays on your phone.",
+          "locationAlwaysAndWhenInUsePermission": "Planar only tracks your position during a flight you started. Your live position stays on your phone.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": true
