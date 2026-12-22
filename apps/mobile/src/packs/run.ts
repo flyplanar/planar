@@ -5,15 +5,24 @@
  */
 import * as Network from 'expo-network';
 import { type FlightRow } from '@/db/flights';
+import { t } from '@/i18n';
+import { NetworkRequestError } from '@/network/request';
 import { syncReminders } from '@/notifications/reminders';
 import { useSettings } from '@/settings/store';
 import { fetchAirportPlans, FlightDeletedError, prepareFlight, type PackStatus } from './manager';
+import { HttpError } from './remote';
 import { setPrepare } from './store';
 
 const running = new Map<string, Promise<PackStatus>>();
 let resetLocked = false;
 let resetQueue: Promise<void> = Promise.resolve();
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** What went wrong, in words the reader can act on: exception texts are English and technical. */
+function prepareErrorText(e: unknown): string {
+  if (e instanceof HttpError && e.status === 404) return t('settings.dataSourceMissing');
+  if (e instanceof HttpError || e instanceof NetworkRequestError) return t('settings.dataSourceError');
+  return t('flights.prepareFailed');
+}
 
 /** Hold off new pack downloads and wait for existing downloads before deleting their files. */
 export async function withPackResetLock<T>(task: () => Promise<T>): Promise<T> {
@@ -47,7 +56,7 @@ export function runPrepare(flight: FlightRow): Promise<PackStatus> {
       void syncReminders();
       return status;
     } catch (e) {
-      setPrepare(flight.id, e instanceof FlightDeletedError ? { phase: 'idle', step: null } : { phase: 'error', error: message(e) });
+      setPrepare(flight.id, e instanceof FlightDeletedError ? { phase: 'idle', step: null } : { phase: 'error', error: prepareErrorText(e) });
       throw e;
     } finally {
       running.delete(flight.id);

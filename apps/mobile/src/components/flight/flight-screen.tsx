@@ -248,12 +248,31 @@ export default function FlightScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [flight, setFlight] = useState<FlightRow | null | undefined>(undefined);
+  const [result, setResult] = useState<{ id: string; flight: FlightRow | null; error: boolean } | null>(null);
+  const [reloadIndex, setReloadIndex] = useState(0);
 
   useEffect(() => {
-    void getFlight(id).then(setFlight);
-  }, [id]);
+    let active = true;
+    void getFlight(id)
+      .then((flight) => active && setResult({ id, flight, error: false }))
+      .catch(() => active && setResult({ id, flight: null, error: true }));
+    return () => {
+      active = false;
+    };
+  }, [id, reloadIndex]);
 
+  const current = result?.id === id ? result : null;
+  const flight = current?.flight;
+  const loadError = current?.error === true;
+  if (loadError) {
+    return (
+      <View style={[styles.center, styles.notFound, { backgroundColor: colors.background }]}>
+        <AppText variant="headline" accessibilityRole="alert">{t('flights.loadErrorBody')}</AppText>
+        <PrimaryButton label={t('flights.retry')} onPress={() => setReloadIndex((value) => value + 1)} />
+        <PrimaryButton label={t('flights.backToFlights')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      </View>
+    );
+  }
   if (flight === undefined) return <ActivityIndicator style={[styles.loading, { backgroundColor: colors.background }]} />;
   if (flight === null) {
     return (

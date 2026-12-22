@@ -16,7 +16,7 @@ import { Glyph } from '@/components/flights/glyph';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
 import { formatKm } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
-import { AppText } from '@/components/ui';
+import { AppText, PrimaryButton } from '@/components/ui';
 import { getAirportByCode } from '@/db/airports';
 import { getFlightStatus } from '@/db/flight-status';
 import { listFlights, type FlightRow } from '@/db/flights';
@@ -140,21 +140,27 @@ export default function FlightsScreen() {
   const trackingMode = useTracking((s) => s.mode);
   const trackingFlightId = useTracking((s) => s.flightId);
   const [data, setData] = useState<ScreenData | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadIndex, setReloadIndex] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
+      void reloadIndex; // "Retry" changes it, which runs this effect again.
       let active = true;
       setNow(new Date());
-      void loadScreen().then((d) => active && setData(d));
+      setLoadError(false);
+      loadScreen()
+        .then((d) => active && setData(d))
+        .catch(() => active && setLoadError(true));
       // Keep the countdowns fresh while the list is on screen.
       const timer = setInterval(() => setNow(new Date()), 60_000);
       return () => {
         active = false;
         clearInterval(timer);
       };
-    }, []),
+    }, [reloadIndex]),
   );
 
   const add = () => router.push('/add');
@@ -198,7 +204,9 @@ export default function FlightsScreen() {
   const empty = data !== null && !active.length && !logged;
   const totalKm = active.reduce((sum, f) => sum + distanceM({ lat: f.dep_lat, lon: f.dep_lon }, { lat: f.arr_lat, lon: f.arr_lon }), 0);
   const summary = !data
-    ? ' '
+    ? loadError
+      ? t('flights.loadError')
+      : ' '
     : active.length
       ? `${upcoming.length ? t('flights.upcomingCount', { count: upcoming.length }) : t('flights.currentCount', { count: current.length })} · ${t('flights.upcomingDistance', { distance: formatKm(totalKm, i18n.language) })}`
       : logged
@@ -255,6 +263,13 @@ export default function FlightsScreen() {
           </View>
 
           {currentFlight ? <CurrentFlightBanner flight={currentFlight} mode={trackingMode ?? 'gnss'} /> : null}
+
+          {!data && loadError ? (
+            <View style={styles.loadFailure} accessibilityLiveRegion="polite">
+              <AppText accessibilityRole="alert">{t('flights.loadErrorBody')}</AppText>
+              <PrimaryButton label={t('flights.retry')} onPress={() => setReloadIndex((n) => n + 1)} />
+            </View>
+          ) : null}
 
           {empty ? <EmptyFlights onAdd={add} /> : null}
 
@@ -326,5 +341,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  loadFailure: { gap: spacing.md },
   section: { gap: spacing.sm + 2 },
 });

@@ -32,8 +32,8 @@ export const dataBaseUrl = () => publicHttpsEndpointOrNull(useSettings.getState(
 
 export class HttpError extends Error {
   readonly status: number;
-  constructor(url: string, status: number) {
-    super(`HTTP ${status} for ${url}`);
+  constructor(status: number) {
+    super(status === 404 ? 'Data source not found' : `Data source request failed with HTTP ${status}`);
     this.name = 'HttpError';
     this.status = status;
   }
@@ -46,7 +46,7 @@ export async function fetchManifest(base = dataBaseUrl()): Promise<DataManifest>
     ok: res.ok,
     text: await res.text(),
   }));
-  if (!result.ok) throw new HttpError(url, result.status);
+  if (!result.ok) throw new HttpError(result.status);
   return parseDataManifest(result.text);
 }
 
@@ -61,9 +61,9 @@ export function httpRangeReader(url: string) {
       REQUEST_TIMEOUT_MS,
       async (res) => ({ status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) }),
     );
-    if (result.status !== 206) throw new HttpError(url, result.status);
+    if (result.status !== 206) throw new HttpError(result.status);
     const bytes = result.bytes;
-    if (bytes.length !== length) throw new Error(`short read ${bytes.length}/${length} from ${url}`);
+    if (bytes.length !== length) throw new Error(`Offline map data was incomplete (${bytes.length}/${length} bytes).`);
     return bytes;
   };
 }

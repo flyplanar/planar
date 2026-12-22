@@ -168,6 +168,6 @@ async function doSyncNextFlightWidget(): Promise<void> {
     NextFlight.updateTimeline(entries);
   } catch (e) {
     // Older builds without the native module, or no widget extension: nothing to update.
-    console.warn('syncNextFlightWidget failed', e);
+    if (__DEV__) console.warn('syncNextFlightWidget failed', e);
   }
 }

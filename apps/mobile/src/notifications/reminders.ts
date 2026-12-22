@@ -118,6 +118,6 @@ async function doSync(): Promise<void> {
       );
     }
   } catch (e) {
-    console.warn('syncReminders failed', e);
+    if (__DEV__) console.warn('syncReminders failed', e);
   }
 }

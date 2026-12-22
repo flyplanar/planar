@@ -18,7 +18,7 @@ import {
 import { syncReminders } from '@/notifications/reminders';
 import { syncBackgroundTasks } from '@/packs/background';
 import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
-import { dataBaseUrl, fetchManifest } from '@/packs/remote';
+import { dataBaseUrl, fetchManifest, HttpError } from '@/packs/remote';
 import { useSettings } from '@/settings/store';
 
 type Message = { ok: boolean; text: string } | null;
@@ -78,7 +78,10 @@ export default function PacksScreen() {
       const m = await fetchManifest(url.trim() || DEFAULT_DATA_BASE_URL);
       setCheck({ ok: true, text: t('settings.dataSourceOk', { tag: m.tag, count: m.files.length }) });
     } catch (e) {
-      setCheck({ ok: false, text: t('settings.dataSourceError', { message: e instanceof Error ? e.message : String(e) }) });
+      setCheck({
+        ok: false,
+        text: e instanceof HttpError && e.status === 404 ? t('settings.dataSourceMissing') : t('settings.dataSourceError'),
+      });
     } finally {
       setChecking(false);
     }

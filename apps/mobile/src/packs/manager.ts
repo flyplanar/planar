@@ -212,7 +212,7 @@ export async function prepareFlight(flight: FlightRow, onProgress: Progress): Pr
   try {
     await ensurePoiPack(flight.id, path, manifest, (done, total) => onProgress('pois', done, total));
   } catch (e) {
-    console.warn('places pack failed', e);
+    if (__DEV__) console.warn('places pack failed', e);
   }
   if (!(await getFlight(flight.id))) throw new FlightDeletedError();
   return flightPackStatus(flight.id);
@@ -232,7 +232,7 @@ export async function fetchAirportPlans(flight: FlightRow): Promise<void> {
     try {
       await ensureAirportPlan(airport);
     } catch (e) {
-      console.warn(`airport plan ${airport.code} failed`, e);
+      if (__DEV__) console.warn(`airport plan ${airport.code} failed`, e);
     }
   }
 }
