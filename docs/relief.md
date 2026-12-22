@@ -18,7 +18,7 @@ Cette formule et la taille des tuiles sont décrites dans la documentation de fo
 
 Le bucket est un assemblage de jeux d’élévation aux licences et mentions variables. Le dépôt Joerd est sous MIT pour son code, mais cette licence ne couvre pas à elle seule les données. La [liste officielle d’attribution Joerd](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) demande des crédits par source, notamment ArcticDEM, Geoscience Australia, les données ouvertes autrichiennes, les données canadiennes, Copernicus/EU-DEM, NOAA/ETOPO1, INEGI, LINZ, Kartverket, l’Environment Agency et l’USGS (3DEP, GMTED2010 et SRTM). Les notices de licence propres aux sources restent applicables.
 
-Le crédit de l’application nomme AWS Terrain Tiles et Tilezen/Mapzen, indique que les licences dépendent des sources et donne accès à la liste complète des attributions. Les crédits et licences sont accessibles depuis **Réglages → Crédits et licences**. Accès vérifié le 21 décembre 2026.
+Le crédit de l’application nomme AWS Terrain Tiles et Tilezen/Mapzen, indique que les licences dépendent des sources et donne accès à la liste complète des attributions. Les crédits et licences sont accessibles depuis **Réglages → À propos → Crédits et licences**. Accès vérifié le 21 décembre 2026.
 
 ## Taille et conservation
 

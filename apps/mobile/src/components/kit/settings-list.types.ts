@@ -19,11 +19,14 @@ export const SETTINGS_TILE = {
 } as const;
 
 export const SETTINGS_ICONS = {
+  display: { name: 'textformat.size', fallback: 'A', color: SETTINGS_TILE.orange },
+  about: { name: 'info', fallback: 'i', color: SETTINGS_TILE.gray },
   maps: { name: 'map.fill', fallback: '▦', color: SETTINGS_TILE.green },
   status: { name: 'airplane', fallback: '✈', color: SETTINGS_TILE.blue },
   credits: { name: 'text.book.closed.fill', fallback: '≡', color: SETTINGS_TILE.gray },
   privacy: { name: 'hand.raised.fill', fallback: '✋', color: SETTINGS_TILE.blue },
-  support: { name: 'envelope.fill', fallback: '✉', color: SETTINGS_TILE.teal },
+  support: { name: 'envelope.fill', fallback: '✉', color: SETTINGS_TILE.green },
+  instance: { name: 'server.rack', fallback: '▤', color: SETTINGS_TILE.teal },
   location: { name: 'location.fill', fallback: '⌖', color: SETTINGS_TILE.blue },
   network: { name: 'network', fallback: '◎', color: SETTINGS_TILE.teal },
   device: { name: 'iphone', fallback: '▯', color: SETTINGS_TILE.gray },

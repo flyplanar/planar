@@ -50,7 +50,7 @@ Le service compare les jetons d’instance avec une comparaison à temps constan
 
 ## Connexion de l’application
 
-Dans Planar, ouvre **Réglages → Statut des vols**, sélectionne **Mon instance Planar**, puis saisis l’adresse HTTPS du reverse proxy et le même `PLANAR_INSTANCE_TOKEN` que sur le serveur. Le bouton de vérification appelle d’abord `/health`, puis une requête authentifiée de statut. L’adresse et le jeton sont conservés dans le stockage sécurisé du téléphone.
+Dans Planar, ouvre **Réglages → Instance Planar**, puis saisis l’adresse HTTPS du reverse proxy et le même `PLANAR_INSTANCE_TOKEN` que sur le serveur. Le bouton **Se connecter** appelle d’abord `/health`, puis une requête authentifiée de statut. L’adresse et le jeton sont conservés dans le stockage sécurisé du téléphone.
 
 Après l’ajout d’un vol avec un numéro, l’application demande l’autorisation de notifications, récupère un jeton Expo associé au `projectId` présent dans `app.json`, puis crée une surveillance sur l’instance. Les données de vol et le jeton Expo sont donc transmis au serveur choisi. Pour supprimer une surveillance après l’effacement d’un vol, l’application appelle `DELETE /v1/watches/{id}` quand elle peut joindre la même instance ; en cas d’absence de réseau ou de changement du jeton, la surveillance distante expire automatiquement après l’arrivée. Les notifications à distance demandent un build de développement avec les identifiants de notifications configurés.
 

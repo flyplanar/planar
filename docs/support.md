@@ -8,7 +8,7 @@ title: Planar — aide et contact
 
 ## Français
 
-Une question, un problème ou une idée ? Écris à [app@metrixmedia.fr](mailto:app@metrixmedia.fr). Précise ton modèle de téléphone et la version de Planar, affichée en bas des Réglages.
+Une question, un problème ou une idée ? Écris à [app@metrixmedia.fr](mailto:app@metrixmedia.fr). Précise ton modèle de téléphone et la version de Planar, affichée dans Réglages → À propos.
 
 ### Les cartes hors ligne ne se téléchargent pas
 
@@ -26,7 +26,7 @@ Tout est sur ton téléphone. Dans Réglages → Mes données, tu peux exporter 
 
 ## English
 
-A question, a problem or an idea? Write to [app@metrixmedia.fr](mailto:app@metrixmedia.fr). Include your phone model and the Planar version shown at the bottom of Settings.
+A question, a problem or an idea? Write to [app@metrixmedia.fr](mailto:app@metrixmedia.fr). Include your phone model and the Planar version shown in Settings → About.
 
 ### Offline maps don’t download
 

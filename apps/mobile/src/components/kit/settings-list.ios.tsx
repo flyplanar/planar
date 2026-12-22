@@ -129,6 +129,7 @@ export function SettingsIntro({ text }: SettingsIntroProps) {
 }
 
 export function SettingsNavRow({ title, icon, value, onPress }: SettingsNavRowProps) {
+  const { colors } = useTheme();
   const row = useRow();
   const label = useLabelStyle();
   return (
@@ -140,7 +141,7 @@ export function SettingsNavRow({ title, icon, value, onPress }: SettingsNavRowPr
         {icon ? <IconTile icon={icon} /> : null}
         <Text modifiers={[label]}>{title}</Text>
         <Spacer />
-        {value ? <Text modifiers={[secondary]}>{value}</Text> : null}
+        {value ? <Text modifiers={[foregroundStyle(colors.textMuted)]}>{value}</Text> : null}
         <TrailingSymbol name="chevron.right" />
       </HStack>
     </Button>

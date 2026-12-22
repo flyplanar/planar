@@ -32,7 +32,7 @@ Les fournisseurs et serveurs choisis reçoivent les informations nécessaires à
 | Statut d’un vol | Numéro, date et aéroports vers le fournisseur configuré (AeroDataBox, FlightAware, AirLabs ou ton instance Planar) ; les clés AeroDataBox et FlightAware passent dans les en-têtes, tandis que l’API AirLabs exige sa clé dans l’URL |
 | METAR et TAF | Codes d’aéroport vers AviationWeather.gov |
 | Position ADS-B de l’avion suivi ou entrant | Immatriculation ou indicatif ICAO exact vers adsb.lol. Si un statut récent ne fournit ni l’un ni l’autre, les indicatifs possibles sont construits à partir du code compagnie et du numéro du vol ; adsbdb reçoit seulement le code compagnie, et uniquement s’il faut le convertir d’IATA en ICAO. Un statut FlightAware désactive cette recherche. La comparaison entre la position du téléphone et la position ADS-B se fait sur l’appareil. Les positions ADS-B peuvent manquer ou être anciennes ; elles restent uniquement dans la mémoire de l’app, ne sont jamais enregistrées et sont réutilisées au plus 90 secondes. |
-| Photos d’avions (désactivées par défaut) | Immatriculation de l’avion des vols que tu ouvres vers Planespotters.net ; l’image est chargée directement depuis ses serveurs et n’est pas enregistrée sur le téléphone. Réglable dans Réglages → Photos. |
+| Photos d’avions (désactivées par défaut) | Immatriculation de l’avion des vols que tu ouvres vers Planespotters.net ; l’image est chargée directement depuis ses serveurs et n’est pas enregistrée sur le téléphone. Réglable dans Réglages → Affichage. |
 | Plans d’aéroport | Coordonnées de l’aéroport vers le serveur Overpass configuré |
 | Cartes et relief | Requêtes vers la source de données configurée ; les coordonnées des tuiles de relief choisies à partir de la route enregistrée figurent dans les URL, mais la position GNSS courante n’est pas envoyée |
 | Surveillance par notifications | Jeton Expo et détails du vol vers l’instance Planar que tu as configurée, puis le service Expo Push pour l’envoi |
@@ -41,7 +41,7 @@ Les numéros, dates et aéroports d’un vol ainsi que les immatriculations peuv
 
 Ces services tiers traitent les requêtes selon leurs propres conditions et règles de conservation. Planar ne contrôle pas les journaux réseau qu’ils peuvent garder.
 
-Les fournisseurs intégrés utilisent des connexions HTTPS. Si tu remplaces la source des cartes par une URL personnalisée, vérifie la sécurité du service choisi. Les clés de fournisseur, le jeton d’accès et l’adresse de ton instance Planar sont conservés dans le stockage sécurisé du système d’exploitation via Expo SecureStore : trousseau iOS ou stockage Android chiffré par Android Keystore. Ils sont envoyés uniquement au service configuré quand la fonctionnalité correspondante le demande. Sur iOS, les éléments du trousseau peuvent survivre à la désinstallation puis à la réinstallation de l’app avec le même identifiant ; efface-les dans Réglages → Statut des vols.
+Les fournisseurs intégrés utilisent des connexions HTTPS. Si tu remplaces la source des cartes par une URL personnalisée, vérifie la sécurité du service choisi. Les clés de fournisseur, le jeton d’accès et l’adresse de ton instance Planar sont conservés dans le stockage sécurisé du système d’exploitation via Expo SecureStore : trousseau iOS ou stockage Android chiffré par Android Keystore. Ils sont envoyés uniquement au service configuré quand la fonctionnalité correspondante le demande. Sur iOS, les éléments du trousseau peuvent survivre à la désinstallation puis à la réinstallation de l’app avec le même identifiant ; efface-les dans Réglages → Statut des vols et Réglages → Instance Planar.
 
 ### Conservation et suppression
 
@@ -84,7 +84,7 @@ Configured providers and servers receive information needed for the requested fe
 | Flight status | Flight number, date and airports to the configured provider (AeroDataBox, FlightAware, AirLabs or your Planar instance); AeroDataBox and FlightAware keys use request headers, while AirLabs requires its key in the URL |
 | METAR and TAF | Airport codes to AviationWeather.gov |
 | ADS-B position of the tracked or incoming aircraft | Registration or an exact ICAO callsign to adsb.lol. If a recent status report has neither identifier, possible callsigns are built from the airline code and flight number; adsbdb receives only the airline code, and only when an IATA code must be resolved to ICAO. A FlightAware status disables this lookup. Planar compares the phone’s position with the ADS-B position on the device. ADS-B positions may be missing or stale; they are kept only in app memory, never written to storage, and reused for up to 90 seconds. |
-| Aircraft photos (off by default) | Aircraft registration of the flights you open, to Planespotters.net; the image is loaded directly from its servers and is not stored on the phone. Controlled in Settings → Photos. |
+| Aircraft photos (off by default) | Aircraft registration of the flights you open, to Planespotters.net; the image is loaded directly from its servers and is not stored on the phone. Controlled in Settings → Display. |
 | Airport diagrams | Airport coordinates to the configured Overpass server |
 | Maps and terrain | Requests to the configured data source; terrain tile coordinates selected from the saved route appear in URLs, but the current GNSS position is not sent |
 | Push monitoring | Expo token and flight details to your configured Planar instance, then Expo Push to deliver notifications |
@@ -93,7 +93,7 @@ Flight numbers, dates and airports, and aircraft registrations, can reveal trave
 
 These third-party services process requests under their own terms and retention policies. Planar does not control any network logs they may keep.
 
-Built-in providers use HTTPS connections. If you replace the map-data source with a custom URL, check the security of the service you choose. Provider keys, your instance access token and its URL are stored in the operating system’s secure storage through Expo SecureStore: the iOS Keychain or Android storage encrypted by Android Keystore. They are sent only to the configured service when the related feature needs them. On iOS, Keychain entries may survive uninstall and reinstall with the same app identifier; clear them in Settings → Flight status.
+Built-in providers use HTTPS connections. If you replace the map-data source with a custom URL, check the security of the service you choose. Provider keys, your instance access token and its URL are stored in the operating system’s secure storage through Expo SecureStore: the iOS Keychain or Android storage encrypted by Android Keystore. They are sent only to the configured service when the related feature needs them. On iOS, Keychain entries may survive uninstall and reinstall with the same app identifier; clear them in Settings → Flight status and Settings → Planar instance.
 
 ### Retention and deletion
 

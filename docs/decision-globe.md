@@ -52,7 +52,7 @@ Natural Earth publie ses données raster et vectorielles dans le domaine public,
 5. Le Carnet place le globe en tête, avec tous les vols réels : traces enregistrées et vols importés. Les statistiques de l’année suivent, filtrables par année.
 6. MapLibre reste utilisé pour la vue détaillée, la carte de tous les vols et le contenu hors ligne en vol.
 
-Planar mentionne Natural Earth dans **Réglages → Crédits et licences**, bien que la licence ne l’exige pas.
+Planar mentionne Natural Earth dans **Réglages → À propos → Crédits et licences**, bien que la licence ne l’exige pas.
 
 ## Sources officielles
 
