@@ -22,7 +22,7 @@ Le GPS fonctionne en mode avion, mais il capte mal loin d’un hublot. Rapproche
 
 Tout est sur ton téléphone. Dans Réglages → Mes données, tu peux exporter tes vols, puis tout effacer.
 
-[Politique de confidentialité](https://metrixmedia.github.io/planar-data/privacy/)
+[Politique de confidentialité](https://planarair.github.io/data/privacy/)
 
 ## English
 
@@ -40,4 +40,4 @@ GPS works in airplane mode, but reception is poor away from a window. Move the p
 
 Everything is on your phone. In Settings → My data, you can export your flights, then erase everything.
 
-[Privacy policy](https://metrixmedia.github.io/planar-data/privacy/)
+[Privacy policy](https://planarair.github.io/data/privacy/)

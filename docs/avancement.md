@@ -38,4 +38,4 @@ Rien de ce qui suit n'a encore été testé sur un vrai téléphone :
 - les redirections de GitHub Releases.
 - le rendu et la rotation du nouveau globe Skia.
 
-**Données publiques** : le code reste privé, mais les releases de données sont publiées dans le dépôt public [`metrixmedia/planar-data`](https://github.com/metrixmedia/planar-data), que l'app lit sans authentification. Le workflow mensuel y publie avec le secret `DATA_RELEASE_TOKEN` (token à droits limités au dépôt de données).
+**Données publiques** : le code reste privé, mais les releases de données sont publiées dans le dépôt public [`planarair/data`](https://github.com/planarair/data), que l'app lit sans authentification. Le workflow mensuel y publie avec le secret `DATA_RELEASE_TOKEN` (token à droits limités au dépôt de données).

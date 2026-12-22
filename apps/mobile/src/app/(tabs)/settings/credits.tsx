@@ -7,7 +7,7 @@ import { airlineAttributions } from '@/db/airlines';
 import { DESNZ_2026_URL, NOAA_SOLAR_URL, OGL_V3_URL } from '@planar/stats';
 
 const SOURCES = [
-  { title: 'credits.projectTitle', body: 'credits.projectBody', url: 'https://github.com/metrixmedia/planar' },
+  { title: 'credits.projectTitle', body: 'credits.projectBody', url: 'https://github.com/planarair/planar' },
   { title: 'credits.mapTitle', body: 'credits.mapBody', url: 'https://www.openstreetmap.org/copyright' },
   { title: 'credits.airportsTitle', body: 'credits.airportsBody', url: 'https://ourairports.com/data/' },
   { title: 'credits.airlinesTitle', body: 'credits.airlinesBody', url: 'https://github.com/soaring-symbols/soaring-symbols/tree/v0.6.6' },

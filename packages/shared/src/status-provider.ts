@@ -31,5 +31,5 @@ export const STATUS_PROVIDER_INFO: Record<StatusProviderId, StatusProviderInfo> 
   // No published retention terms: same 7 days.
   airlabs: { name: 'AirLabs', url: 'https://airlabs.co', signupUrl: 'https://airlabs.co/signup?package=free', maxCacheMs: 7 * DAY },
   // The actual provider attribution is supplied by the self-hosted instance in each report.
-  instance: { name: 'Planar Instance', url: 'https://github.com/metrixmedia/planar', signupUrl: '', maxCacheMs: 7 * DAY },
+  instance: { name: 'Planar Instance', url: 'https://github.com/planarair/planar', signupUrl: '', maxCacheMs: 7 * DAY },
 };

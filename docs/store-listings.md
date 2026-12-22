@@ -124,8 +124,8 @@ Cette grille prépare la vérification dans App Store Connect et Play Console ; 
 
 ## Éléments bloquants avant soumission
 
-- **Source des packs :** réglé. Les téléchargements viennent des releases du dépôt public `metrixmedia/planar-data`.
-- **Politique et identité :** réglé. La politique est publiée sur <https://metrixmedia.github.io/planar-data/privacy/>. La page d’aide (`docs/support.md`) reste à publier au même endroit, sous `/support/`.
+- **Source des packs :** réglé. Les téléchargements viennent des releases du dépôt public `planarair/data`.
+- **Politique et identité :** réglé. La politique est publiée sur <https://planarair.github.io/data/privacy/>. La page d’aide (`docs/support.md`) reste à publier au même endroit, sous `/support/`.
 - **Fiche App Store :** les textes sont dans `apps/mobile/store.config.json` ; `eas metadata:push` les envoie. Le contact de revue (nom, e-mail, téléphone) se renseigne dans App Store Connect.
 - **Captures :** produire et relire les images FR et EN depuis un build installé sur iOS et Android ; aucun simulateur ou appareil utilisable n’est disponible dans cet environnement.
 - **Widgets iOS :** créer et enregistrer le groupe App Group `group.fr.metrixmedia.planar` dans le compte Apple avant le build de publication.
