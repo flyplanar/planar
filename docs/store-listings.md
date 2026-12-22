@@ -6,7 +6,7 @@ Textes préparés pour l’App Store et Google Play. Les champs respectent les l
 
 ### App Store
 
-- **Nom :** Planar
+- **Nom :** Planar Air
 - **Sous-titre :** Cartes hors ligne et carnet
 - **Texte promotionnel :** Prépare ton prochain vol, suis ta trace sans réseau et retrouve l’année sur un globe hors ligne.
 - **Mots-clés :** `aviation,vol,horsligne,carte,carnet,GNSS,AGL,suivi,aéroport`
@@ -44,7 +44,7 @@ Planar est un outil d’information et de divertissement, pas un instrument de n
 
 ### App Store
 
-- **Name:** Planar
+- **Name:** Planar Air
 - **Subtitle:** Offline maps and flight log
 - **Promotional text:** Plan your next flight, record your route without a network, then revisit the year on an offline globe.
 - **Keywords:** `aviation,flight,offline,map,logbook,GNSS,AGL,tracker,airport`
@@ -123,7 +123,8 @@ Cette grille prépare la vérification dans App Store Connect et Play Console ; 
 ## Éléments bloquants avant soumission
 
 - **Source des packs :** réglé. Les téléchargements viennent des releases du dépôt public `metrixmedia/planar-data`.
-- **Politique et identité :** compléter l’éditeur légal et le contact dans `docs/privacy-policy.md`, publier la page, puis ajouter son URL dans les deux fiches et dans l’écran Réglages → Données et confidentialité.
+- **Politique et identité :** réglé. La politique est publiée sur <https://metrixmedia.github.io/planar-data/privacy/>. La page d’aide (`docs/support.md`) reste à publier au même endroit, sous `/support/`.
+- **Fiche App Store :** les textes sont dans `apps/mobile/store.config.json` ; `eas metadata:push` les envoie. Le contact de revue (nom, e-mail, téléphone) se renseigne dans App Store Connect.
 - **Captures :** produire et relire les images FR et EN depuis un build installé sur iOS et Android ; aucun simulateur ou appareil utilisable n’est disponible dans cet environnement.
 - **Widgets iOS :** créer et enregistrer le groupe App Group `group.fr.metrixmedia.planar` dans le compte Apple avant le build de publication.
 - **Déclarations de confidentialité :** confirmer la rétention des fournisseurs et du service Expo Push avant de finaliser App Privacy et Data safety dans les consoles.

@@ -1,0 +1,74 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0.0",
+    "categories": [
+      "TRAVEL",
+      "NAVIGATION"
+    ],
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "gambling": false,
+      "unrestrictedWebAccess": false,
+      "kidsAgeBand": null,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
+    },
+    "info": {
+      "fr-FR": {
+        "title": "Planar Air",
+        "subtitle": "Cartes hors ligne et carnet",
+        "keywords": [
+          "aviation",
+          "vol",
+          "horsligne",
+          "carte",
+          "carnet",
+          "GNSS",
+          "AGL",
+          "suivi",
+          "aéroport"
+        ],
+        "description": "Planar t’accompagne de la préparation du vol au carnet. Enregistre tes vols à venir, vérifie le trajet et prépare des cartes pour les consulter sans réseau.\n\nPENDANT LE VOL\nAffiche ta route, ta position GNSS, la distance restante et l’heure d’arrivée estimée. Consulte tes cartes et plans d’aéroport enregistrés sur le téléphone, même en mode avion. Suis vitesse, altitude et vitesse verticale dans une vue instruments. L’AGL s’affiche lorsque la hauteur GNSS et le relief utilisent un référentiel vertical compatible.\n\nDANS LE CARNET\nRetrouve tes traces et tes vols importés sur un globe hors ligne. Consulte distances, durées, aéroports, pays et statistiques annuelles. Importe des fichiers GPX, KML ou CSV et partage un récapitulatif annuel en texte ou en image.\n\nAVANT LE DÉPART\nAjoute un vol manuellement ou importe les données d’une carte d’embarquement. Les statuts, la météo d’aéroport et l’avion entrant sont des services en ligne facultatifs, selon le fournisseur configuré. L’app reste utile sans clé API.\n\nTa position GNSS reste sur ton téléphone. Planar ne demande pas de compte. Les requêtes nécessaires aux services en ligne transmettent seulement les données décrites dans Réglages → Données et confidentialité et dans la politique de confidentialité.\n\nPlanar est un outil d’information et de divertissement, pas un instrument de navigation ou de sécurité aérienne. Les estimations dépendent des capteurs du téléphone, des données disponibles et de leur fraîcheur.",
+        "releaseNotes": "Première version de Planar. Prépare des vols, consulte tes cartes hors ligne, suis ta trace GNSS et retrouve tes vols dans le Carnet.",
+        "supportUrl": "https://metrixmedia.github.io/planar-data/support/",
+        "privacyPolicyUrl": "https://metrixmedia.github.io/planar-data/privacy/",
+        "promoText": "Prépare ton prochain vol, suis ta trace sans réseau et retrouve l’année sur un globe hors ligne."
+      },
+      "en-US": {
+        "title": "Planar Air",
+        "subtitle": "Offline maps and flight log",
+        "keywords": [
+          "aviation",
+          "flight",
+          "offline",
+          "map",
+          "logbook",
+          "GNSS",
+          "AGL",
+          "tracker",
+          "airport"
+        ],
+        "description": "Planar takes you from flight preparation to your logbook. Save upcoming flights, check the route and prepare maps to use without a network.\n\nDURING A FLIGHT\nSee your route, GNSS position, remaining distance and estimated arrival time. Open saved maps and airport diagrams on your phone, including in airplane mode. Follow speed, altitude and vertical speed in an instrument view. AGL appears when GNSS height and terrain use compatible vertical references.\n\nIN YOUR LOGBOOK\nExplore recorded tracks and imported flights on an offline globe. Review distances, durations, airports, countries and yearly statistics. Import GPX, KML or CSV files and share a yearly recap as text or an image.\n\nBEFORE DEPARTURE\nAdd a flight manually or import boarding pass details. Flight status, airport weather and incoming aircraft are optional online services, depending on your selected provider. The app remains useful without an API key.\n\nYour GNSS position stays on your phone. Planar has no account system. Requests needed for online services send only the data described in Settings → Data and privacy and in the privacy policy.\n\nPlanar is an information and entertainment tool, not an instrument for navigation or aviation safety. Estimates depend on phone sensors, available data and how recently it was updated.",
+        "releaseNotes": "The first version of Planar. Prepare flights, use offline maps, follow your GNSS track and revisit your flights in the Logbook.",
+        "supportUrl": "https://metrixmedia.github.io/planar-data/support/",
+        "privacyPolicyUrl": "https://metrixmedia.github.io/planar-data/privacy/",
+        "promoText": "Plan your next flight, record your route without a network, then revisit the year on an offline globe."
+      }
+    },
+    "review": {
+      "notes": "No account or API key is required. To see the main features: 1) finish the short introduction; 2) in Flights, tap + and add a flight from CDG to NCE for tomorrow; 3) open it to see the route, the airport weather and the offline map download; 4) in In flight, tap Start tracking: the map, speed and altitude follow the device location, which works on the ground and without a network. Location is used only while a recording started by the user is running, including in the background so that a flight is recorded with the screen locked. Positions are stored on the device and never uploaded. Stop tracking saves the track in the Logbook."
+    }
+  }
+}
