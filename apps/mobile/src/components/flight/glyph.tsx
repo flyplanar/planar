@@ -12,14 +12,16 @@ export function Glyph({
   color,
   weight = 'semibold',
   type = 'monochrome',
+  palette,
 }: {
   ios: SFSymbol;
   fallback: string;
   size?: number;
   color: string;
   weight?: SymbolWeight;
-  /** "multicolor" keeps the symbol's own system colours (weather symbols). */
   type?: SymbolType;
+  /** One colour per layer of the symbol (weather symbols). */
+  palette?: string[];
 }) {
   const text = (
     <Text
@@ -37,8 +39,9 @@ export function Glyph({
       name={{ ios }}
       fallback={text}
       size={size}
-      type={type}
-      tintColor={type === 'multicolor' ? undefined : color}
+      type={palette ? 'palette' : type}
+      colors={palette}
+      tintColor={palette || type === 'multicolor' ? undefined : color}
       weight={weight}
       resizeMode="scaleAspectFit"
       accessibilityElementsHidden
