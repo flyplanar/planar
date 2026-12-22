@@ -1,4 +1,4 @@
-import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
+import { Camera, GeoJSONSource, Images, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
 import { circleRing, deadReckon, estimateArrival, pressureAltitudeM, routeProgress } from '@planar/flight-engine';
 import type { RoutePoi } from '@planar/flight-engine';
 import {
@@ -8,6 +8,7 @@ import {
   convertSpeed,
   departureInstantOf,
   flightPhase,
+  initialBearingDeg,
   localDateString,
   unwrapLongitudes,
   type FlightStatusReport,
@@ -33,6 +34,7 @@ import { getFlightStatus } from '@/db/flight-status';
 import { getFlight, listFlights, type FlightRow } from '@/db/flights';
 import { DEBUG_TOOLS } from '@/debug';
 import { AirportPlanLayers, useAirportPlans } from '@/map/airport-plan-layers';
+import { followZoom } from '@/map/follow-zoom';
 import { poisToGeoJSON } from '@/map/pois';
 import { endpointsGeoJSON, pathBounds, routeGeoJSON } from '@/map/route';
 import { runwaysToGeoJSON } from '@/map/runways';
@@ -51,6 +53,8 @@ import { startTracking, stopTracking } from '@/tracking/controller';
 import { cycleSpeedup, startSimulation } from '@/tracking/simulator';
 import { useTracking } from '@/tracking/store';
 
+/** Aircraft seen from above, nose to the north; a distance field, so the map can colour it. */
+const MAP_IMAGES = { aircraft: { source: require('@/assets/map/aircraft.png'), sdf: true } };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 /** Places shown on the map and in the list: those within this distance along the route of the aircraft. */
 const POI_NEARBY_WINDOW_M = 200_000;
@@ -195,15 +199,22 @@ export default function InFlightScreen() {
           },
     [points],
   );
+  // Parked or too slow to have a course: keep the last one known, else point along the route.
+  const heading = useMemo(
+    () =>
+      points.findLast((p) => p.trackDeg !== null)?.trackDeg ??
+      (flight ? initialBearingDeg({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }) : 0),
+    [points, flight],
+  );
   const position = useMemo<GeoJSON.FeatureCollection>(
     () =>
       here
         ? {
             type: 'FeatureCollection',
-            features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [here.lon, here.lat] } }],
+            features: [{ type: 'Feature', properties: { heading }, geometry: { type: 'Point', coordinates: [here.lon, here.lat] } }],
           }
         : EMPTY,
-    [here],
+    [here, heading],
   );
   const adsbPosition = useMemo<GeoJSON.FeatureCollection>(
     () =>
@@ -277,9 +288,13 @@ export default function InFlightScreen() {
   // What is left between the view switch and the panel for the attitude and tapes.
   const pfdHeight = height - insets.top - spacing.xs - switchRowH - spacing.sm - panelBlockH - spacing.sm - PFD_CHROME_H;
 
-  // Map framing: the whole route by default; following the aircraft is opt-in while tracking.
+  // Map framing: each tracked flight starts by following the aircraft. Moving the map by hand
+  // leaves it there until the button is used again.
   const cameraRef = useRef<CameraRef>(null);
-  const [framing, setFraming] = useState<'route' | 'follow'>('route');
+  const trackId = useTracking((s) => s.trackId);
+  const [chosen, setChosen] = useState<{ trackId: string | null; framing: 'route' | 'follow' | 'free' } | null>(null);
+  const framing = chosen && chosen.trackId === trackId ? chosen.framing : 'follow';
+  const setFraming = (value: 'route' | 'follow' | 'free') => setChosen({ trackId, framing: value });
   const canFollow = tracking && !!here;
   const following = framing === 'follow' && canFollow;
   const cameraPadding = {
@@ -294,14 +309,29 @@ export default function InFlightScreen() {
     : { center: [2.35, 48.85] as [number, number], zoom: 3 };
   const cameraStop =
     following && here
-      ? { center: [here.lon, here.lat] as [number, number], zoom: 5.5, padding: cameraPadding, duration: 800 }
-      : routeBounds
+      ? {
+          center: [here.lon, here.lat] as [number, number],
+          zoom: followZoom(
+            here,
+            last?.groundSpeedMps ?? null,
+            flight ? [{ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon }] : [],
+            Math.min(width / 2 - spacing.lg, (height - cameraPadding.top - cameraPadding.bottom) / 2),
+          ),
+          padding: cameraPadding,
+          // One fix a second: each move lasts until the next one, at a constant pace.
+          duration: 1000,
+          easing: 'linear' as const,
+        }
+      : routeBounds && framing !== 'free'
         ? { bounds: routeBounds, padding: cameraPadding, duration: 600 }
         : {};
   const onFramingPress = () => {
     if (following) setFraming('route');
     else if (canFollow) setFraming('follow');
-    else if (routeBounds) cameraRef.current?.fitBounds(routeBounds, { padding: cameraPadding, duration: 600 });
+    else if (routeBounds) {
+      setFraming('route');
+      cameraRef.current?.fitBounds(routeBounds, { padding: cameraPadding, duration: 600 });
+    }
   };
 
   const altUnit = t(`units.${altitudeUnit}`);
@@ -310,8 +340,9 @@ export default function InFlightScreen() {
   if (view === 'map') {
     if (last?.groundSpeedMps != null)
       values.push({ key: 'gs', label: t('inflight.groundSpeed'), value: nf.format(convertSpeed(last.groundSpeedMps, speedUnit)), unit: t(`units.${speedUnit}`) });
+    // "+ 0" turns the -0 of an aircraft on the ground into 0.
     if (last?.altGnssM != null)
-      values.push({ key: 'alt', label: t('inflight.altitudeShort'), value: nf.format(convertAltitude(last.altGnssM, altitudeUnit)), unit: altUnit, detail: aglLabel });
+      values.push({ key: 'alt', label: t('inflight.altitudeShort'), value: nf.format(Math.round(convertAltitude(last.altGnssM, altitudeUnit)) + 0), unit: altUnit, detail: aglLabel });
     else if (aglM !== null)
       values.push({ key: 'agl', label: t('inflight.agl'), value: nf.format(convertAltitude(Math.max(0, aglM), altitudeUnit)), unit: altUnit });
     if (progress) values.push({ key: 'togo', label: t('inflight.toGo'), value: formatKm(progress.toGoM, i18n.language) });
@@ -377,8 +408,18 @@ export default function InFlightScreen() {
   return (
     <View style={[styles.root, { backgroundColor: view === 'pfd' ? PFD.bg : colors.background }]}>
       {view === 'map' && style ? (
-        <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
+        <Map
+          style={StyleSheet.absoluteFill}
+          mapStyle={style}
+          logo={false}
+          attribution
+          compass={false}
+          onRegionWillChange={(e) => {
+            if (e.nativeEvent.userInteraction && framing !== 'free') setFraming('free');
+          }}
+        >
           <Camera ref={cameraRef} initialViewState={initialView} {...cameraStop} />
+          <Images images={MAP_IMAGES} />
           <GeoJSONSource id="runways" data={runways}>
             <Layer id="runways-fill" type="fill" minzoom={8} paint={{ 'fill-color': colors.textMuted, 'fill-opacity': 0.85 }} />
           </GeoJSONSource>
@@ -450,13 +491,19 @@ export default function InFlightScreen() {
           </GeoJSONSource>
           <GeoJSONSource id="position" data={position}>
             <Layer
-              id="position-dot"
-              type="circle"
+              id="position-aircraft"
+              type="symbol"
+              layout={{
+                'icon-image': 'aircraft',
+                'icon-rotate': ['get', 'heading'],
+                'icon-rotation-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+              }}
               paint={{
-                'circle-radius': 7,
-                'circle-color': simulating || estimate ? colors.estimated : colors.accent,
-                'circle-stroke-color': colors.surface,
-                'circle-stroke-width': 2,
+                'icon-color': simulating || estimate ? colors.estimated : colors.accent,
+                'icon-halo-color': colors.surface,
+                'icon-halo-width': 2,
               }}
             />
           </GeoJSONSource>
