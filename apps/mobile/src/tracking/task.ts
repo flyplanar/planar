@@ -16,6 +16,8 @@ import { pushPoints, useTracking } from './store';
 
 export { LOCATION_TASK };
 
+/** CLError.locationUnknown */
+const NO_FIX_YET = /kCLErrorDomain Code=0\b/;
 /** Pressure readings older than this are not attached to a fix. */
 const PRESSURE_MAX_AGE_MS = 10_000;
 
@@ -70,7 +72,8 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
     });
   const { state: filter, accepted, rejected } = filterFixes(state.filter, fixes);
   const { state: phaseState, points } = annotatePhases(state.phaseState, accepted);
-  useTracking.setState((s) => ({ filter, phaseState, rejected: s.rejected + rejected }));
+  // Positions are arriving: an earlier location error no longer applies.
+  useTracking.setState((s) => ({ filter, phaseState, rejected: s.rejected + rejected, ...(simulated ? {} : { error: null }) }));
   pushPoints(points);
   await appendPoints(trackId, points);
   if (!simulated) {
@@ -95,7 +98,8 @@ export function handleLocations(locations: readonly RawLocation[], options: { si
 
 TaskManager.defineTask<{ locations: LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
   if (error) {
-    useTracking.setState({ error: error.message });
+    // iOS reports "location unknown" while it searches for a first fix, then keeps trying.
+    if (!NO_FIX_YET.test(error.message)) useTracking.setState({ error: error.message });
     return;
   }
   if (data?.locations?.length) {
