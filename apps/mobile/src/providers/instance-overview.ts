@@ -1,4 +1,6 @@
 /** Read-only questions the instance screen asks the user's own server while it is open. */
+import { untrustedCertificate } from '@/network/instance-certificate';
+import { acceptedRisk } from '@/network/instance-trust';
 import { requestWithTimeout } from '@/network/request';
 import { readBackupContents, readInstanceInfo, type BackupContents, type InstanceInfo } from '@/instance/overview';
 import type { PlanarInstanceCredentials } from './instance';
@@ -7,7 +9,8 @@ const TIMEOUT_MS = 10_000;
 
 export type InstanceOverview =
   | { state: 'online'; info: InstanceInfo | null; contents: BackupContents | null }
-  | { state: 'refused' | 'unreachable' };
+  /** `untrusted`: it answers with a certificate that is neither valid nor the accepted one. */
+  | { state: 'refused' | 'unreachable' | 'untrusted' };
 
 const getJson = (url: string, token?: string) =>
   requestWithTimeout(
@@ -28,6 +31,13 @@ export async function fetchInstanceOverview({ url, token }: PlanarInstanceCreden
   } catch {
     return { state: 'unreachable' };
   }
+}
+
+/** Why an instance stopped answering. */
+export async function instanceProblem(url: string): Promise<'unreachable' | 'untrusted'> {
+  const certificate = await untrustedCertificate(url);
+  if (!certificate) return 'unreachable';
+  return (await acceptedRisk(url))?.fingerprint === certificate.fingerprint ? 'unreachable' : 'untrusted';
 }
 
 /** Time of one round trip to the server, or null when it does not answer. */

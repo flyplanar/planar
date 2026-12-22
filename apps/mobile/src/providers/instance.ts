@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { normalisePlanarInstanceUrl } from '@planar/shared';
 import { getAppDb } from '@/db/app-db';
 import type { FlightRow } from '@/db/flights';
+import { forgetRisk, keepRisk, type AcceptedRisk } from '@/network/instance-trust';
 import { requestWithTimeout } from '@/network/request';
 import { acquireAppOperationLock } from '@/tracking/reset-guard';
 import { INSTANCE_REDIRECT_URI } from './instance-auth';
@@ -64,6 +65,7 @@ export async function savePlanarInstanceCredentials(url: string, token: string):
     await clearCredentials();
     await clearLocalWatchMetadata().catch(() => undefined);
     await SecureStore.setItemAsync(TOKEN_KEY, token.trim());
+    await keepRisk(baseUrl);
     await SecureStore.setItemAsync(URL_KEY, baseUrl);
   } catch (error) {
     await clearCredentials().catch(() => undefined);
@@ -77,6 +79,7 @@ export async function clearPlanarInstanceCredentials(): Promise<void> {
   const releaseOperation = await acquireAppOperationLock();
   try {
     await clearCredentials();
+    await forgetRisk();
   } finally {
     releaseOperation();
   }
@@ -92,16 +95,18 @@ async function clearLocalWatchMetadata(): Promise<void> {
   await Promise.all(flights.map(({ id }) => SecureStore.deleteItemAsync(`${WATCH_PREFIX}${id}`)));
 }
 
-export async function discoverPlanarInstance(url: string): Promise<{ url: string; info: InstanceInfo }> {
+export async function discoverPlanarInstance(url: string, trial?: AcceptedRisk): Promise<{ url: string; info: InstanceInfo }> {
   let baseUrl: string;
   try {
     baseUrl = normalisePlanarInstanceUrl(url);
   } catch {
     throw new InstanceRequestError(null, 'invalid-url');
   }
-  const response = await request(`${baseUrl}/v1/instance`).catch(() => {
+  const response = await request(`${baseUrl}/v1/instance`, {}, trial).catch(() => {
     throw new InstanceRequestError(null, 'network');
   });
+  // Sent from HTTP to HTTPS by the server: that is the address to keep, or the token would travel in clear.
+  if (baseUrl.startsWith('http:') && response.url?.startsWith('https:')) return discoverPlanarInstance(response.url.replace(/\/v1\/instance$/, ''));
   if (response.status === 404) throw new InstanceRequestError(404, 'not-found');
   if (!response.ok) throw new InstanceRequestError(response.status, 'http');
   let value: unknown;
@@ -173,6 +178,7 @@ export async function revokeAndClearPlanarInstance(): Promise<'revoked' | 'offli
       }
     }
     await clearCredentials();
+    await forgetRisk();
     return revoked ? 'revoked' : 'offline';
   } finally {
     releaseOperation();
@@ -311,8 +317,8 @@ export function forgetFlightWatch(flightId: string): Promise<void> {
   return SecureStore.deleteItemAsync(`${WATCH_PREFIX}${flightId}`);
 }
 
-async function request(url: string, init: RequestInit = {}): Promise<Response> {
-  return requestWithTimeout(url, init, TIMEOUT_MS, async (response) => response);
+async function request(url: string, init: RequestInit = {}, trial?: AcceptedRisk): Promise<Response> {
+  return requestWithTimeout(url, init, TIMEOUT_MS, async (response) => response, undefined, trial);
 }
 
 function isInstanceInfo(value: unknown): value is InstanceInfo {

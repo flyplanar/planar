@@ -5,5 +5,6 @@
   },
   "NSLocationWhenInUseUsageDescription": "Planar uses your location to show your plane on the map during the flight, even in airplane mode and with the screen locked. Your live position stays on your phone.",
   "NSLocationAlwaysAndWhenInUseUsageDescription": "Planar only tracks your position during a flight you started. Your live position stays on your phone.",
-  "NSMotionUsageDescription": "Planar reads the barometer and motion sensors to detect take-off, climb, descent and turbulence. Nothing leaves your phone."
+  "NSMotionUsageDescription": "Planar reads the barometer and motion sensors to detect take-off, climb, descent and turbulence. These readings stay on your phone, unless you back them up to your own instance.",
+  "NSLocalNetworkUsageDescription": "Planar uses your local network to reach your own Planar instance, if you have one at home."
 }

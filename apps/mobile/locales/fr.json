@@ -5,5 +5,6 @@
   },
   "NSLocationWhenInUseUsageDescription": "Planar utilise ta position pour afficher ton avion sur la carte pendant le vol, même en mode avion et écran verrouillé. Ta position en direct reste sur ton téléphone.",
   "NSLocationAlwaysAndWhenInUseUsageDescription": "Planar ne suit ta position que pendant un vol que tu as démarré. Ta position en direct reste sur ton téléphone.",
-  "NSMotionUsageDescription": "Planar lit le baromètre et les capteurs de mouvement pour détecter le décollage, la montée, la descente et les turbulences. Rien ne quitte ton téléphone."
+  "NSMotionUsageDescription": "Planar lit le baromètre et les capteurs de mouvement pour détecter le décollage, la montée, la descente et les turbulences. Ces mesures restent sur ton téléphone, sauf si tu les sauvegardes sur ta propre instance.",
+  "NSLocalNetworkUsageDescription": "Planar utilise ton réseau local pour joindre ta propre instance Planar, si tu en as une chez toi."
 }

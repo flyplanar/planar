@@ -31,8 +31,7 @@ export default function InstanceConnectScreen() {
     setBusy(true);
     setError(null);
     try {
-      if (withToken) await connectWithToken(url, token);
-      else if ((await connectWithBrowser(url)) === 'cancelled') return;
+      if ((await (withToken ? connectWithToken(url, token) : connectWithBrowser(url))) === 'cancelled') return;
       hapticKnock();
       router.back();
       void startBackup(t);

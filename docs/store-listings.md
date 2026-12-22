@@ -141,3 +141,7 @@ Cette grille prépare la vérification dans App Store Connect et Play Console ; 
 - [Apple — informations de l’app](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/)
 - [Google Play — créer et configurer une app](https://support.google.com/googleplay/android-developer/answer/9859152)
 - [Google Play — bonnes pratiques de fiche](https://support.google.com/googleplay/android-developer/answer/13393723)
+
+## Justification App Transport Security (à coller dans les notes de vérification)
+
+> Planar can connect to a server that the user hosts at home ("Planar instance"). Its address is typed by the user and may be an IP address or a private name reachable only through the local network or a VPN such as WireGuard or Tailscale, where a public certificate cannot always be obtained. `NSAllowsArbitraryLoads` is set for this server only: the app refuses any other plain HTTP request in its own code, shows a warning the user must accept first, and keeps App Transport Security on for its built-in providers through `NSExceptionDomains`.

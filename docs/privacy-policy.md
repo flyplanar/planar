@@ -42,7 +42,7 @@ Les numéros, dates et aéroports d’un vol ainsi que les immatriculations peuv
 
 Ces services tiers traitent les requêtes selon leurs propres conditions et règles de conservation. Planar ne contrôle pas les journaux réseau qu’ils peuvent garder.
 
-Les fournisseurs intégrés utilisent des connexions HTTPS. Si tu remplaces la source des cartes par une URL personnalisée, vérifie la sécurité du service choisi. Les clés de fournisseur, le jeton d’accès et l’adresse de ton instance Planar sont conservés dans le stockage sécurisé du système d’exploitation via Expo SecureStore : trousseau iOS ou stockage Android chiffré par Android Keystore. Ils sont envoyés uniquement au service configuré quand la fonctionnalité correspondante le demande. Sur iOS, les éléments du trousseau peuvent survivre à la désinstallation puis à la réinstallation de l’app avec le même identifiant ; efface-les dans Réglages → Statut des vols et Réglages → Instance Planar.
+Les fournisseurs intégrés utilisent des connexions HTTPS. Ton instance Planar aussi, sauf si tu acceptes, après un avertissement, de la joindre en HTTP ou avec un certificat que ton téléphone ne reconnaît pas. En HTTP, ce que tu échanges avec elle n’est pas chiffré par l’app. Si tu remplaces la source des cartes par une URL personnalisée, vérifie la sécurité du service choisi. Les clés de fournisseur, le jeton d’accès et l’adresse de ton instance Planar sont conservés dans le stockage sécurisé du système d’exploitation via Expo SecureStore : trousseau iOS ou stockage Android chiffré par Android Keystore. Ils sont envoyés uniquement au service configuré quand la fonctionnalité correspondante le demande. Sur iOS, les éléments du trousseau peuvent survivre à la désinstallation puis à la réinstallation de l’app avec le même identifiant ; efface-les dans Réglages → Statut des vols et Réglages → Instance Planar.
 
 ### Conservation et suppression
 
@@ -97,7 +97,7 @@ Flight numbers, dates and airports, and aircraft registrations, can reveal trave
 
 These third-party services process requests under their own terms and retention policies. Planar does not control any network logs they may keep.
 
-Built-in providers use HTTPS connections. If you replace the map-data source with a custom URL, check the security of the service you choose. Provider keys, your instance access token and its URL are stored in the operating system’s secure storage through Expo SecureStore: the iOS Keychain or Android storage encrypted by Android Keystore. They are sent only to the configured service when the related feature needs them. On iOS, Keychain entries may survive uninstall and reinstall with the same app identifier; clear them in Settings → Flight status and Settings → Planar instance.
+Built-in providers use HTTPS connections. So does your Planar instance, unless you accept, after a warning, to reach it over HTTP or with a certificate your phone does not recognise. Over HTTP, what you exchange with it is not encrypted by the app. If you replace the map-data source with a custom URL, check the security of the service you choose. Provider keys, your instance access token and its URL are stored in the operating system’s secure storage through Expo SecureStore: the iOS Keychain or Android storage encrypted by Android Keystore. They are sent only to the configured service when the related feature needs them. On iOS, Keychain entries may survive uninstall and reinstall with the same app identifier; clear them in Settings → Flight status and Settings → Planar instance.
 
 ### Retention and deletion
 

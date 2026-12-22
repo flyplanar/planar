@@ -8,6 +8,7 @@ import { getAppDb } from '@/db/app-db';
 import { serialWrite } from '@/db/serial-write';
 import { clearAirlineMemoryCache } from '@/db/airlines';
 import { clearScannedPass } from '@/boarding/store';
+import { forgetRisk } from '@/network/instance-trust';
 import { t } from '@/i18n';
 import { withRemindersPaused } from '@/notifications/reminders';
 import { resetManifest } from '@/packs/manager';
@@ -292,6 +293,7 @@ async function deleteCredentials(): Promise<void> {
     ...PROVIDER_KEY_NAMES.map((key) => SecureStore.deleteItemAsync(key)),
     SecureStore.deleteItemAsync(INSTANCE_URL_KEY),
     SecureStore.deleteItemAsync(INSTANCE_TOKEN_KEY),
+    forgetRisk(),
   ]);
 }
 

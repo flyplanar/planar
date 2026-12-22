@@ -14,17 +14,38 @@ export interface PlanarInstanceAttribution {
   url: string;
 }
 
+/** Accepts plain HTTP: whoever sends a request there must have the user's agreement first. */
 export function normalisePlanarInstanceUrl(value: string): string {
   let url: URL;
   try {
     url = new URL(value.trim());
   } catch {
-    throw new ProviderError('format', 'Instance URL must be a valid HTTPS address');
+    throw new ProviderError('format', 'Instance URL must be a valid address');
   }
-  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new ProviderError('format', 'Instance URL must use HTTPS and cannot include credentials or query values');
+  if (!/^https?:$/.test(url.protocol) || !url.hostname || url.username || url.password || url.search || url.hash) {
+    throw new ProviderError('format', 'Instance URL must use HTTPS or HTTP and cannot include credentials or query values');
   }
   return url.toString().replace(/\/+$/, '');
+}
+
+/** Addresses to try for what the user typed: without a scheme, HTTPS first and plain HTTP next. */
+export function planarInstanceUrls(typed: string): string[] {
+  const address = typed.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) return [normalisePlanarInstanceUrl(address)];
+  return [normalisePlanarInstanceUrl(`https://${address}`), normalisePlanarInstanceUrl(`http://${address}`)];
+}
+
+/** Whether an address belongs to a home network or a VPN (Tailscale included), as far as its name or number tells. */
+export function isPrivateHost(host: string): boolean {
+  const name = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const ip = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(name);
+  if (ip) {
+    const a = Number(ip[1]);
+    const b = Number(ip[2]);
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (name.includes(':')) return name === '::1' || /^f[cd]|^fe[89ab]/.test(name);
+  return !name.includes('.') || /\.(local|lan|home|internal|localhost|test|home\.arpa|ts\.net)$/.test(name);
 }
 
 /** Makes the authenticated status request and preserves the instance's provider attribution. */

@@ -63,7 +63,7 @@ export default function InstanceScreen() {
   const flights = savedShare(phone?.flightIds ?? [], contents?.flights ?? NOTHING);
   const tracks = savedShare(phone?.trackIds ?? [], contents?.tracks ?? NOTHING);
   const ms = typicalMs(pings);
-  const time = ms === null || overview?.state === 'unreachable' ? '—' : t('instance.ms', { ms: Math.max(1, Math.round(ms)).toLocaleString(i18n.language) });
+  const time = ms === null || overview?.state === 'unreachable' || overview?.state === 'untrusted' ? '—' : t('instance.ms', { ms: Math.max(1, Math.round(ms)).toLocaleString(i18n.language) });
   const state = overview?.state ?? 'connecting';
 
   return (
@@ -96,7 +96,7 @@ export default function InstanceScreen() {
           <Hero
             awake={state === 'online'}
             title={online?.info?.name ?? t('settings.instanceNavTitle')}
-            subtitle={[credentials.url.replace(/^https?:\/\//, ''), online?.info?.version && `v${online.info.version}`].filter(Boolean).join('  ')}
+            subtitle={[credentials.url.replace(/^https:\/\//, ''), online?.info?.version && `v${online.info.version}`].filter(Boolean).join('  ')}
             status={{ label: t(`instance.state.${state}`), color: STATE_COLOR[state] }}
           />
           <View style={styles.pair}>
@@ -156,10 +156,10 @@ export default function InstanceScreen() {
               </View>
             </ChartCard>
           ) : null}
-          {state === 'refused' ? (
+          {state === 'refused' || state === 'untrusted' ? (
             <>
               <AppText maxFontSizeMultiplier={MAX_TEXT} variant="callout" muted style={styles.centered}>
-                {t('instance.error.auth')}
+                {t(state === 'refused' ? 'instance.error.auth' : 'instance.error.certificate')}
               </AppText>
               <PrimaryButton label={t('instance.reconnect')} onPress={() => router.push('/settings/instance-connect')} />
             </>
@@ -180,7 +180,7 @@ export default function InstanceScreen() {
 }
 
 /** Chip dots, on the dark top of the scene. */
-const STATE_COLOR = { online: '#3EE0AE', connecting: '#FFC53D', unreachable: '#FF6B7A', refused: '#FF6B7A' } as const;
+const STATE_COLOR = { online: '#3EE0AE', connecting: '#FFC53D', unreachable: '#FF6B7A', refused: '#FF6B7A', untrusted: '#FF6B7A' } as const;
 
 function Hero({ awake, title, subtitle, status }: {
   awake: boolean;
