@@ -134,12 +134,12 @@ function greatCirclePoint(a: GlobeCoordinate, b: GlobeCoordinate, t: number): Gl
 }
 
 /** Converts route coordinates to unit vectors once, before the animated path rebuilds. */
-function toUnitVector(coordinate: GlobeCoordinate): UnitVector {
+export function toUnitVector(coordinate: GlobeCoordinate): UnitVector {
   return globeUnitVector(coordinate.latitude, coordinate.longitude);
 }
 
 /** Samples every geodesic leg with a mobile-friendly, bounded number of points. */
-function sampleRoute(coordinates: readonly GlobeCoordinate[]): readonly UnitVector[] {
+export function sampleRoute(coordinates: readonly GlobeCoordinate[]): readonly UnitVector[] {
   if (coordinates.length < 2) return [];
   const samples: UnitVector[] = [];
   for (let leg = 0; leg < coordinates.length - 1; leg += 1) {
@@ -182,7 +182,7 @@ function appendHorizonArc(builder: SkPathBuilder, transform: ProjectionTransform
  * shorter horizon arc between where the coast leaves and re-enters the visible side, so land that
  * crosses the horizon is closed by the edge of the globe instead of a straight chord.
  */
-function appendLandRing(
+export function appendLandRing(
   builder: SkPathBuilder,
   mode: 'fill' | 'stroke',
   ring: readonly UnitVector[],
@@ -240,7 +240,7 @@ function appendLandRing(
   if (mode === 'fill') builder.close();
 }
 
-function appendRoute(
+export function appendRoute(
   builder: SkPathBuilder,
   samples: readonly UnitVector[],
   transform: ProjectionTransform,

@@ -184,23 +184,26 @@ export default function LogbookScreen() {
     }
   };
 
+  const longestRoute = recap.longest?.from && recap.longest.to ? `${recap.longest.from} → ${recap.longest.to}` : undefined;
+  const periodTitleShort = year === ALL_YEARS ? t('logbook.totals') : String(year);
+
   const shareRecapImage = async () => {
     if (!recap.flights) return;
     try {
       const image = createRecapPng({
-        year: periodShort,
-        title: year === ALL_YEARS ? t('logbook.totals') : t('logbook.heroTitle'),
-        flights: `${nf.format(recap.flights)} ${t('logbook.recapFlights')}`,
-        distance: `${t('logbook.distance')}: ${km(recap.distanceM)}`,
-        airborne: `${t('logbook.airborne')}: ${formatDuration(recap.airborneS / 60)}`,
-        countries: `${t('logbook.recapCountriesFlown')}: ${nf.format(recap.countriesFlown)} · ${t('logbook.recapCountriesVisited')}: ${nf.format(recap.countriesVisited)}`,
-        airports: `${t('logbook.recapAirports')}: ${nf.format(recap.airports)} · ${t('logbook.recapNightFlights')}: ${nf.format(recap.nightFlights)}`,
-        route: recap.topRoute ? `${t('logbook.recapTopRoute')}: ${recap.topRoute.route} ×${recap.topRoute.count}` : '',
-        longest: recap.longest ? `${t('logbook.recapLongest')}: ${legLabel(recap.longest)}` : '',
-        shortest: recap.shortest ? `${t('logbook.recapShortest')}: ${legLabel(recap.shortest)}` : '',
-        companies: recap.companies.length ? `${t('logbook.recapCompanies')}: ${recap.companies.slice(0, 3).join(', ')}` : '',
-        aircraft: recap.aircraftTypes.length ? `${t('logbook.recapAircraftTypes')}: ${recap.aircraftTypes.slice(0, 3).join(', ')}` : '',
-        brand: brand.lagoon[0],
+        period: periodTitleShort,
+        distance: km(recap.distanceM),
+        distanceLabel: t('logbook.distance'),
+        stats: [
+          { value: nf.format(recap.flights), label: t('logbook.recapFlights') },
+          { value: nf.format(recap.airports), label: t('logbook.recapAirports') },
+          { value: nf.format(recap.countriesVisited), label: t('logbook.countries') },
+          { value: formatDuration(recap.airborneS / 60), label: t('logbook.airborne') },
+        ],
+        highlight: recap.longest ? `${t('logbook.recapLongest')}${i18n.language.startsWith('fr') ? '\u00a0: ' : ': '}${longestRoute ? `${longestRoute}, ` : ''}${km(recap.longest.distanceM)}` : '',
+        routes: globe.routes,
+        airports: globe.airports,
+        center: globeFocus(globe.airports),
       });
       await sharePngReport(image, `Planar ${periodShort}`);
     } catch (error) {
@@ -218,7 +221,6 @@ export default function LogbookScreen() {
   const dilationS = real.reduce((sum, item) => sum + (item.logged?.timeDilationS ?? 0), 0);
   const recorded = real.some((item) => item.trackId !== null);
   const earned = badges.filter((badge) => badge.earnedAt !== null).length;
-  const longestRoute = recap.longest?.from && recap.longest.to ? `${recap.longest.from} → ${recap.longest.to}` : undefined;
 
   const globeCaption = real.length
     ? `${t('logbook.flights', { count: real.length })} · ${t('logbook.airportsCount', { count: globe.airports.length })}`
