@@ -85,9 +85,9 @@ export interface Invitation {
   key: string;
 }
 
-const LINK = /^(.+)\/i#1\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
+const LINK = /^(.+)\/share\/?#1\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/;
 
-export const invitationLink = ({ relay, space, invite, key }: Invitation) => `${relay}/i#1.${space}.${invite}.${key}`;
+export const invitationLink = ({ relay, space, invite, key }: Invitation) => `${relay}/share/#1.${space}.${invite}.${key}`;
 
 /** Reads an invitation, alone or inside the message it came with. */
 export function parseInvitation(text: string, allowLocal = false): Invitation | null {
@@ -110,7 +110,7 @@ export function parseInvitation(text: string, allowLocal = false): Invitation | 
 }
 
 /** Whether a link is an invitation, valid or not: its secrets must not travel any further in the app. */
-export const looksLikeInvitation = (url: string) => /\/i\/?#/i.test(url);
+export const looksLikeInvitation = (url: string) => /\/share\/?#/i.test(url);
 
 /** What the relay keeps of a token or invitation: the SHA-256 of its bytes. */
 export const secretHash = async (cipher: Cipher, secret: string) => toBase64Url(await cipher.sha256(fromBase64Url(secret, 32)));
