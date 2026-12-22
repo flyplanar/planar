@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
 import {
   SETTINGS_ICONS,
+  SettingsButtonRow,
   SettingsList,
   SettingsNavRow,
   SettingsSection,
@@ -38,6 +39,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
     widgetBackgroundUpdates,
     setWidgetBackgroundUpdates,
     showAirlineLogos,
+    setOnboardingDone,
     setShowAirlineLogos,
   } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
@@ -98,6 +100,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
       </SettingsSection>
 
       <SettingsSection title={t('settings.about')} footer={`${t('settings.disclaimer')}\n\n${t('settings.credits')}`}>
+        <SettingsButtonRow label={t('settings.replayIntro')} onPress={() => setOnboardingDone(false)} />
         <SettingsValueRow label={t('settings.version')} value={Constants.expoConfig?.version ?? '—'} />
       </SettingsSection>
     </SettingsList>

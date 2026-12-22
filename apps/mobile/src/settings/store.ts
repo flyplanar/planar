@@ -43,6 +43,9 @@ interface SettingsState {
   /** Show bundled airline logos beside flight numbers. */
   showAirlineLogos: boolean;
   setShowAirlineLogos: (on: boolean) => void;
+  /** The first-launch introduction has been seen (or skipped). */
+  onboardingDone: boolean;
+  setOnboardingDone: (done: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -77,6 +80,8 @@ export const useSettings = create<SettingsState>()(
       setRecordRaw: (recordRaw) => set({ recordRaw }),
       showAirlineLogos: true,
       setShowAirlineLogos: (showAirlineLogos) => set({ showAirlineLogos }),
+      onboardingDone: false,
+      setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
     }),
     {
       name: 'planar.settings',
@@ -88,7 +93,7 @@ export const useSettings = create<SettingsState>()(
         setItem: (key, value) => Storage.setItemSync(key, value),
         removeItem: (key) => void Storage.removeItemSync(key),
       })),
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -103,6 +108,7 @@ export const useSettings = create<SettingsState>()(
         adaptiveSampling,
         recordRaw,
         showAirlineLogos,
+        onboardingDone,
       }),
     },
   ),

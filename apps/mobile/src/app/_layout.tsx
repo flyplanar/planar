@@ -21,6 +21,7 @@ export { ErrorScreen as ErrorBoundary } from '@/components/error-screen';
 
 export default function RootLayout() {
   const { scheme, colors } = useTheme();
+  const onboardingDone = useSettings((s) => s.onboardingDone);
   useReminderLinks();
   useCrashNotice();
   useEffect(() => {
@@ -49,7 +50,14 @@ export default function RootLayout() {
           colors: { ...base.colors, background: colors.background, primary: colors.accent, card: colors.surface },
         }}
       >
-        <Stack screenOptions={{ headerShown: false }} />
+        <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+          <Stack.Protected guard={!onboardingDone}>
+            <Stack.Screen name="onboarding" options={{ statusBarStyle: 'light' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={onboardingDone}>
+            <Stack.Screen name="(tabs)" />
+          </Stack.Protected>
+        </Stack>
       </ThemeProvider>
     </GestureHandlerRootView>
   );
