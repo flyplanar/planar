@@ -28,6 +28,7 @@ import { StatusPanel, type PanelNotice, type PanelStatusTone, type PanelValue } 
 import { ViewSwitch } from '@/components/inflight/view-switch';
 import { PFD } from '@/components/pfd/instruments';
 import { PfdView, type PfdData } from '@/components/pfd/pfd-view';
+import { TabBarAnchor } from '@/components/tab-bar-anchor';
 import { AppText } from '@/components/ui';
 import { getPavedRunways } from '@/db/airports';
 import { getFlightStatus } from '@/db/flight-status';
@@ -407,12 +408,15 @@ export default function InFlightScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: view === 'pfd' ? PFD.bg : colors.background }]}>
+      <TabBarAnchor />
       {view === 'map' && style ? (
         <Map
           style={StyleSheet.absoluteFill}
           mapStyle={style}
           logo={false}
           attribution
+          // Offsets count from the bottom safe area, which the panel height already includes.
+          attributionPosition={{ bottom: panelBlockH - insets.bottom + spacing.sm, right: spacing.lg }}
           compass={false}
           onRegionWillChange={(e) => {
             if (e.nativeEvent.userInteraction && framing !== 'free') setFraming('free');

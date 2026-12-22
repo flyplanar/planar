@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MapSurface } from '@/components/inflight/map-chrome';
 import { LogbookSymbol, logbookIcons } from '@/components/kit/logbook-symbol';
+import { TabBarAnchor } from '@/components/tab-bar-anchor';
 import { AppText } from '@/components/ui';
 import { loadJournal } from '@/logbook/journal';
 import { logbookMapOf, type LogbookMap } from '@/logbook/map-data';
@@ -28,6 +29,7 @@ function Unavailable({ title, body }: { title: string; body?: string }) {
   const { colors } = useTheme();
   return (
     <View style={[styles.fill, styles.center, styles.padded, { backgroundColor: colors.background }]}>
+      <TabBarAnchor />
       <LogbookSymbol icon={logbookIcons.map} size={44} color={colors.textMuted} />
       <AppText variant="title" accessibilityRole="header" style={[styles.centerText, styles.unavailableTitle]}>
         {title}
@@ -96,6 +98,7 @@ export default function LogbookMapScreen() {
 
   return (
     <View style={styles.fill}>
+      <TabBarAnchor />
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution attributionPosition={{ bottom: CAPTION + CAPTION_GAP, right: spacing.lg }} compass={false}>
           <Camera initialViewState={frame} maxZoom={8} />
