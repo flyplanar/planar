@@ -29,6 +29,16 @@ export function normalisePublicHttpsEndpoint(value: string): string {
   return url.toString().replace(/\/+$/, '');
 }
 
+/** The normalised endpoint, or null when it is empty or unusable. For values typed or stored by the user. */
+export function publicHttpsEndpointOrNull(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null;
+  try {
+    return normalisePublicHttpsEndpoint(value);
+  } catch {
+    return null;
+  }
+}
+
 /** Decision D10: maximum size of one pack downloaded to the phone. */
 export const PACK_LIMIT_BYTES = 64 * 1024 * 1024;
 

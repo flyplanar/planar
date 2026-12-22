@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform } from 'react-native';
-import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL, normalisePublicHttpsEndpoint } from '@planar/shared';
+import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL, publicHttpsEndpointOrNull } from '@planar/shared';
 import { formatMegabytes } from '@/components/format';
 import {
   SettingsButtonRow,
@@ -84,15 +84,21 @@ export default function PacksScreen() {
     }
   };
 
+  const saveDataSource = () => {
+    if (url.trim() && !publicHttpsEndpointOrNull(url)) {
+      setCheck({ ok: false, text: t('settings.overpassInvalid') });
+      return;
+    }
+    setDataBaseUrl(url);
+    resetManifest();
+    setCheck({ ok: true, text: t('settings.overpassSaved') });
+  };
+
   const saveOverpassSource = () => {
     const endpoint = overpassInput.trim();
-    if (endpoint) {
-      try {
-        normalisePublicHttpsEndpoint(endpoint);
-      } catch {
-        setOverpassMessage({ ok: false, text: t('settings.overpassInvalid') });
-        return;
-      }
+    if (endpoint && !publicHttpsEndpointOrNull(endpoint)) {
+      setOverpassMessage({ ok: false, text: t('settings.overpassInvalid') });
+      return;
     }
     setOverpassUrl(endpoint || null);
     setOverpassMessage({ ok: true, text: t('settings.overpassSaved') });
@@ -140,11 +146,7 @@ export default function PacksScreen() {
         {check ? <SettingsMessageRow tone={check.ok ? 'success' : 'warning'} text={check.text} /> : null}
         <SettingsButtonRow
           label={t('settings.dataSourceSave')}
-          onPress={() => {
-            setDataBaseUrl(url);
-            resetManifest();
-            setCheck(null);
-          }}
+          onPress={saveDataSource}
         />
         <SettingsButtonRow
           label={t('settings.restoreDefault')}
