@@ -412,7 +412,7 @@ function messageForSync(result: BackupSyncResult): Message {
     case 'tracking': return { key: 'settings.instanceBackupTracking', ok: false };
     case 'unsupported': return { key: 'settings.instanceBackupUnsupported', ok: false };
     case 'rate-limited': return { key: 'settings.instanceBackupRateLimited', values: { time: new Date(result.retryAt).toLocaleTimeString() }, ok: false };
-    case 'payload-too-large': return { key: 'settings.instanceBackupTooLarge', ok: false };
+    case 'quota-exceeded': return { key: 'settings.instanceBackupQuota', ok: false };
     case 'invalid-data': return { key: 'settings.instanceBackupInvalidResponse', ok: false };
     case 'automatic-disabled': return null;
     case 'error': return { key: 'settings.instanceBackupError', ok: false };

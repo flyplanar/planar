@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson, classifyApiStatus, deletionBatch, mapRemoteFlightIds, needsUpload, parseFlightPage, parseManifest, parseTrackBackup, retryAfterTimestamp, selectRestorableFlights, shouldSendTrack, shouldSkipForegroundSync, stableTrackFingerprint } from './pure.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { MIGRATIONS } from '../db/migrations.ts';
+import { canonicalJson, classifyApiStatus, deletionBatch, FLIGHT_REVISION_FIELDS, flightRevisionInput, mapRemoteFlightIds, needsUpload, parseFlightPage, parseManifest, parseTrackBackup, retryAfterTimestamp, selectRestorableFlights, shouldSendTrack, shouldSkipForegroundSync, stableTrackFingerprint } from './pure.ts';
 
 const row = (id: string, external_key: string | null) => ({ id, external_key });
 
@@ -8,11 +10,22 @@ test('canonical revision input sorts nested keys and retains array order', () =>
   assert.equal(canonicalJson({ z: 1, a: { y: 2, x: 3 }, list: [2, 1] }), '{"a":{"x":3,"y":2},"list":[2,1],"z":1}');
 });
 
-test('upload plan includes missing and changed records and removes a server trash entry', () => {
+test('the revision of a flight covers every column, and an empty new one does not change it', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS) db.exec(migration);
+  const columns = db.prepare('PRAGMA table_info(flights)').all().map((column) => String(column.name));
+  assert.deepEqual([...FLIGHT_REVISION_FIELDS].sort(), columns.sort());
+  const flight = { id: 'f1', seat: null, dep_lat: 49 };
+  assert.equal(flightRevisionInput({ ...flight, added_later: null }), flightRevisionInput({ id: 'f1', dep_lat: 49 }));
+  assert.notEqual(flightRevisionInput({ ...flight, seat: '12A' }), flightRevisionInput(flight));
+});
+
+test('upload plan includes missing and changed records, and leaves deleted ones alone until they change', () => {
   assert.equal(needsUpload('r1', undefined), true);
   assert.equal(needsUpload('r1', { id: 'a', revision: 'r1', deleted: false }), false);
   assert.equal(needsUpload('r2', { id: 'a', revision: 'r1', deleted: false }), true);
-  assert.equal(needsUpload('r1', { id: 'a', revision: 'r1', deleted: true }), true);
+  assert.equal(needsUpload('r1', { id: 'a', revision: 'r1', deleted: true }), false);
+  assert.equal(needsUpload('r2', { id: 'a', revision: 'r1', deleted: true }), true);
   assert.equal(shouldSendTrack('r1', { id: 'a', revision: 'r1', deleted: true }, true), false);
 });
 
@@ -43,7 +56,9 @@ test('flight restore validates server rows and fills nullable fields from older 
   };
   const page = parseFlightPage({ items: [{ id: 'f1', revision: 'r1', data }], next: null });
   assert.equal(page.items[0]?.data.external_key, null);
-  assert.throws(() => parseFlightPage({ items: [{ id: 'f1', revision: 'r1', data: { ...data, dep_lat: 91 } }], next: null }));
+  // One unreadable flight does not prevent the others from coming back.
+  const mixed = parseFlightPage({ items: [{ id: 'f0', revision: 'r1', data: { ...data, id: 'f0', dep_lat: 91 } }, { id: 'f1', revision: 'r1', data }], next: null });
+  assert.deepEqual([mixed.items.map((item) => item.id), mixed.skipped], [['f1'], 1]);
   assert.throws(() => parseFlightPage({ items: [{ id: 'f1', revision: 'r1', data }], next: '' }));
 });
 
@@ -68,16 +83,22 @@ test('track response validation rejects mismatched point arrays and non-increasi
     battery: [],
   };
   assert.equal(parseTrackBackup(valid, 'track').points.t.length, 2);
+  // Every real recording starts and ends on the ground.
+  assert.deepEqual(parseTrackBackup({ ...valid, points: { ...valid.points, phase: ['parked', 'taxi'] } }, 'track').points.phase, ['parked', 'taxi']);
   assert.throws(() => parseTrackBackup({ ...valid, points: { ...valid.points, lat: [1] } }, 'track'));
   assert.throws(() => parseTrackBackup({ ...valid, points: { ...valid.points, t: [2, 2] } }, 'track'));
   assert.throws(() => parseTrackBackup({ ...valid, points: { ...valid.points, source: [null, 'imported'] } }, 'track'));
   assert.throws(() => parseTrackBackup({ ...valid, track: { ...valid.track, summary: '{' } }, 'track'));
 });
 
-test('401 and 413 stop immediately, and 429 respects Retry-After', () => {
+test('answers tell apart a refused record, a full account and an instance to call later', () => {
   assert.equal(classifyApiStatus(401), 'auth-required');
-  assert.equal(classifyApiStatus(413), 'payload-too-large');
+  assert.equal(classifyApiStatus(400, 'invalid_backup'), 'refused');
+  assert.equal(classifyApiStatus(413, 'too_large'), 'refused');
+  assert.equal(classifyApiStatus(413, 'quota_exceeded'), 'quota-exceeded');
   assert.equal(classifyApiStatus(429), 'rate-limited');
+  assert.equal(classifyApiStatus(503, 'busy'), 'rate-limited');
+  assert.equal(classifyApiStatus(503, 'backup_disabled'), 'unsupported');
   assert.equal(retryAfterTimestamp('12', 1_000), 13_000);
   assert.equal(retryAfterTimestamp(null, 1_000), 61_000);
 });

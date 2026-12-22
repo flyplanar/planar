@@ -12,7 +12,7 @@ import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
 import { clearAndroidTrackingNotification } from './android-notification';
-import { acquireAppOperationLock, isDataResetInProgress } from './reset-guard';
+import { acquireAppOperationLock, interruptBackup, isDataResetInProgress } from './reset-guard';
 
 let releaseBarometer: (() => void) | null = null;
 let releaseGnss: (() => void) | null = null;
@@ -40,15 +40,17 @@ function dropGnss(): void {
  * Never rejects: failures end up in the store's `error`.
  */
 export async function startTracking(flightId: string | null = null): Promise<void> {
+  const { status } = useTracking.getState();
+  if (status === 'tracking' || status === 'starting') return;
+  if (isDataResetInProgress()) {
+    useTracking.setState({ error: t('inflight.resetInProgress') });
+    return;
+  }
+  // Said before waiting for the lock: the backup sees it and stops at its next step.
+  useTracking.setState({ status: 'starting', error: null });
+  interruptBackup();
   const releaseOperation = await acquireAppOperationLock();
   try {
-    const { status } = useTracking.getState();
-    if (status === 'tracking' || status === 'starting') return;
-    if (isDataResetInProgress()) {
-      useTracking.setState({ error: t('inflight.resetInProgress') });
-      return;
-    }
-    useTracking.setState({ status: 'starting', error: null });
     let createdId: string | null = null;
     try {
       const perm = await Location.requestForegroundPermissionsAsync();

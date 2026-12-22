@@ -552,7 +552,7 @@ export const fr: Translations = {
     instanceBackupOffline: 'Instance injoignable. Vérifie ta connexion et réessaie.',
     instanceBackupTracking: 'Arrête le suivi en cours avant de synchroniser.',
     instanceBackupUnsupported: 'Cette instance est trop ancienne ou la sauvegarde n’y est pas activée.',
-    instanceBackupTooLarge: 'L’instance a refusé un élément trop volumineux. La synchronisation s’est arrêtée ; les éléments traités avant peuvent déjà avoir été envoyés ou récupérés.',
+    instanceBackupQuota: 'Il n’y a plus de place sur ton compte. Vide la corbeille de l’instance ou demande plus d’espace à son administrateur.',
     instanceBackupRateLimited: 'Trop de requêtes. Réessaie après {{time}}.',
     instanceBackupInvalidResponse: 'L’instance a renvoyé des données invalides. Certains éléments ont peut-être déjà été synchronisés ; vérifie tes données avant de relancer.',
     instanceBackupError: 'La synchronisation a échoué. Réessaie depuis cet écran.',

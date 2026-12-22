@@ -22,7 +22,7 @@ import {
 import { useSettings } from '@/settings/store';
 import { isTrackingStopping } from '@/tracking/controller';
 import { useTracking } from '@/tracking/store';
-import { acquireAppOperationLock, isDataResetInProgress } from '@/tracking/reset-guard';
+import { acquireAppOperationLock, interruptible, isDataResetInProgress, OperationInterruptedError } from '@/tracking/reset-guard';
 import { LOCATION_TASK } from '@/tracking/task';
 import {
   getBackupFlights,
@@ -32,12 +32,12 @@ import {
   sendBackupFlights,
   sendBackupTrack,
   BackupApiError,
-  BackupResponseError,
 } from './http';
 import {
+  BackupResponseError,
   canonicalJson,
-  classifyApiStatus,
   deletionBatch,
+  flightRevisionInput,
   mapRemoteFlightIds,
   needsUpload,
   parseFlightPage,
@@ -49,6 +49,7 @@ import {
   stableTrackFingerprint,
   type BackupKind,
   type BackupManifest,
+  type FlightPage,
   type ManifestRecord,
   type TrackBackupPayload,
 } from './pure';
@@ -70,11 +71,11 @@ const FOREGROUND_INTERVAL_MS = 15 * 60_000;
 const BATCH_SIZE = 200;
 
 export type BackupSyncResult =
-  | { kind: 'ok'; flights: number; tracks: number; deletions: number; watches: number; tracksSkippedWifi: boolean; usage: BackupManifest['usage']; lastSyncedAt: number }
+  | { kind: 'ok'; flights: number; tracks: number; deletions: number; watches: number; refused: number; tracksSkippedWifi: boolean; usage: BackupManifest['usage']; lastSyncedAt: number }
   | { kind: 'disconnected' | 'automatic-disabled' | 'tracking' | 'offline' | 'invalid-data' | 'unsupported' | 'error' }
   | { kind: 'auth-required' }
   | { kind: 'rate-limited'; retryAt: number }
-  | { kind: 'payload-too-large'; record: BackupKind | 'unknown' };
+  | { kind: 'quota-exceeded' };
 
 export interface RestorePreview {
   flights: number;
@@ -82,6 +83,8 @@ export interface RestorePreview {
 }
 
 export interface RestoreResult extends RestorePreview {
+  /** Records this version cannot read, or deleted in the meantime. */
+  skipped: number;
   tracksSkippedWifi: boolean;
 }
 
@@ -110,10 +113,10 @@ class SyncAbort extends Error {
 async function connection(bindIdentity = true): Promise<ReadyConnection> {
   const credentials = await getPlanarInstanceCredentials();
   if (!credentials) throw new SyncAbort({ kind: 'disconnected' });
-  const [discovered, profile] = await Promise.all([
+  const [discovered, profile] = await interruptible(Promise.all([
     discoverPlanarInstance(credentials.url),
     getPlanarInstanceProfile(credentials),
-  ]);
+  ]));
   if (discovered.info.api !== 1) throw new SyncAbort({ kind: 'unsupported' });
   if (bindIdentity) await bindBackupIdentity(discovered.url, profile.user.id);
   return {
@@ -134,8 +137,13 @@ async function currentWifiOnly(): Promise<boolean> {
   }
 }
 
-async function sha256(value: unknown): Promise<string> {
-  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, canonicalJson(value));
+/** Revisions the instance refused, so they are not sent again until the record changes or the app restarts. */
+const refusedRevisions = new Set<string>();
+const refusalKey = (credentials: ReadyConnection['credentials'], kind: BackupKind, id: string, revision: string) =>
+  `${credentials.url} ${kind} ${id} ${revision}`;
+
+async function sha256(text: string): Promise<string> {
+  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text);
 }
 
 async function performBackupSync(options: { automatic: boolean; foreground: boolean }): Promise<BackupSyncResult> {
@@ -188,12 +196,12 @@ async function performBackupSyncExclusive(options: { automatic: boolean; foregro
     const meta = await getBackupMeta();
     if (meta.retry_after !== null && meta.retry_after > now) return { kind: 'rate-limited', retryAt: meta.retry_after };
 
+    ensureSyncAllowedNow();
     const manifest = parseManifest(await getBackupManifest(connectionInfo.credentials));
     let deletions = 0;
     const pending = await getPendingDeletions();
     if (pending.length) {
       await ensureSyncAllowed();
-      ensureSyncAllowedNow();
       const batch = deletionBatch(pending);
       await sendBackupDeletions(connectionInfo.credentials, batch.flights, batch.tracks);
       await clearPendingDeletions(pending);
@@ -204,8 +212,8 @@ async function performBackupSyncExclusive(options: { automatic: boolean; foregro
     const pendingTrackIds = new Set(pending.filter((item) => item.kind === 'track').map(({ record_id }) => record_id));
     const remoteFlights = new Map(manifest.flights.map((item) => [item.id, item]));
     const remoteTracks = new Map(manifest.tracks.map((item) => [item.id, item]));
-    const flightsSent = await syncFlights(connectionInfo.credentials, remoteFlights, pendingFlightIds);
-    const { sent: tracksSent, skippedWifi } = await syncTracks(connectionInfo.credentials, remoteTracks, pendingTrackIds);
+    const { sent: flightsSent, refused: flightsRefused } = await syncFlights(connectionInfo.credentials, remoteFlights, pendingFlightIds);
+    const { sent: tracksSent, refused: tracksRefused, skippedWifi } = await syncTracks(connectionInfo.credentials, remoteTracks, pendingTrackIds);
     const lastSyncedAt = Date.now();
     await setBackupLastSynced(lastSyncedAt);
     return {
@@ -214,6 +222,7 @@ async function performBackupSyncExclusive(options: { automatic: boolean; foregro
       tracks: tracksSent,
       deletions,
       watches,
+      refused: flightsRefused + tracksRefused,
       tracksSkippedWifi: skippedWifi,
       usage: manifest.usage,
       lastSyncedAt,
@@ -229,42 +238,61 @@ async function syncFlights(
   credentials: ReadyConnection['credentials'],
   remote: Map<string, ManifestRecord>,
   pendingIds: Set<string>,
-): Promise<number> {
+): Promise<{ sent: number; refused: number }> {
   let after: string | null = null;
-  let totalSent = 0;
+  let sent = 0;
+  let refused = 0;
   while (true) {
     const page = await listFlightsForBackup(after, BATCH_SIZE);
     if (!page.length) break;
-    const items: { id: string; revision: string; data: Record<string, unknown>; fingerprint: string }[] = [];
+    const items: FlightUpload[] = [];
     for (const row of page) {
       if (pendingIds.has(row.id)) continue;
       const data = { ...row } as unknown as Record<string, unknown>;
-      const fingerprint = canonicalJson(data);
+      const fingerprint = flightRevisionInput(data);
       const state = await getBackupRecordState('flight', row.id);
-      const revision = state?.fingerprint === fingerprint ? state.revision : await sha256(data);
-      if (needsUpload(revision, remote.get(row.id))) items.push({ id: row.id, revision, data, fingerprint });
+      const revision = state?.fingerprint === fingerprint ? state.revision : await sha256(fingerprint);
+      if (refusedRevisions.has(refusalKey(credentials, 'flight', row.id, revision))) refused++;
+      else if (needsUpload(revision, remote.get(row.id))) items.push({ id: row.id, revision, data, fingerprint });
       else await setBackupRecordState('flight', row.id, revision, fingerprint);
     }
-    if (items.length) {
-      await ensureSyncAllowed();
-      ensureSyncAllowedNow();
-      let response: unknown;
-      try {
-        response = await sendBackupFlights(credentials, items.map(({ id, revision, data }) => ({ id, revision, data })));
-      } catch (error) {
-        if (error instanceof BackupApiError && error.status === 413) throw new SyncAbort({ kind: 'payload-too-large', record: 'flight' });
-        throw error;
-      }
-      if (!response || typeof response !== 'object' || (response as { saved?: unknown }).saved !== items.length) {
-        throw new BackupResponseError();
-      }
-      for (const item of items) await setBackupRecordState('flight', item.id, item.revision, item.fingerprint);
-      totalSent += items.length;
-    }
+    const accepted = await uploadFlights(credentials, items);
+    sent += accepted;
+    refused += items.length - accepted;
     after = page[page.length - 1]!.id;
     if (page.length < BATCH_SIZE) break;
   }
-  return totalSent;
+  return { sent, refused };
+}
+
+interface FlightUpload {
+  id: string;
+  revision: string;
+  data: Record<string, unknown>;
+  fingerprint: string;
+}
+
+/** The instance refuses a whole request for one bad flight: split it until that flight is alone, then skip it. */
+async function uploadFlights(credentials: ReadyConnection['credentials'], items: FlightUpload[]): Promise<number> {
+  if (!items.length) return 0;
+  await ensureSyncAllowed();
+  let response: unknown;
+  try {
+    response = await sendBackupFlights(credentials, items.map(({ id, revision, data }) => ({ id, revision, data })));
+  } catch (error) {
+    if (!(error instanceof BackupApiError) || error.outcome !== 'refused') throw error;
+    if (items.length === 1) {
+      refusedRevisions.add(refusalKey(credentials, 'flight', items[0]!.id, items[0]!.revision));
+      return 0;
+    }
+    const middle = Math.ceil(items.length / 2);
+    return await uploadFlights(credentials, items.slice(0, middle)) + await uploadFlights(credentials, items.slice(middle));
+  }
+  if (!response || typeof response !== 'object' || (response as { saved?: unknown }).saved !== items.length) {
+    throw new BackupResponseError('saved');
+  }
+  for (const item of items) await setBackupRecordState('flight', item.id, item.revision, item.fingerprint);
+  return items.length;
 }
 
 async function buildTrackBody(
@@ -295,17 +323,18 @@ async function buildTrackBody(
     },
     battery: battery.map((sample) => ({ t: sample.t, level: sample.level, charging: sample.charging ? 1 as const : 0 as const })),
   };
-  return { revision: await sha256(payload), fingerprint: stableTrackFingerprint(metadata), payload };
+  return { revision: await sha256(canonicalJson(payload)), fingerprint: stableTrackFingerprint(metadata), payload };
 }
 
 async function syncTracks(
   credentials: ReadyConnection['credentials'],
   remote: Map<string, ManifestRecord>,
   pendingIds: Set<string>,
-): Promise<{ sent: number; skippedWifi: boolean }> {
+): Promise<{ sent: number; refused: number; skippedWifi: boolean }> {
   const metadata = await listEndedTrackBackupMetadata();
   const candidates = metadata.filter((track) => track.simulated === 0 && !pendingIds.has(track.id));
   let sent = 0;
+  let refused = 0;
   for (const track of candidates) {
     const fingerprint = stableTrackFingerprint(track);
     const state = await getBackupRecordState('track', track.id);
@@ -315,19 +344,25 @@ async function syncTracks(
       await setBackupRecordState('track', track.id, built.revision, built.fingerprint);
       continue;
     }
-    if (useSettings.getState().wifiOnly && !(await currentWifiOnly())) return { sent, skippedWifi: true };
+    const refusal = refusalKey(credentials, 'track', track.id, built.revision);
+    if (refusedRevisions.has(refusal)) {
+      refused++;
+      continue;
+    }
+    if (useSettings.getState().wifiOnly && !(await currentWifiOnly())) return { sent, refused, skippedWifi: true };
     try {
       await ensureSyncAllowed();
-      ensureSyncAllowedNow();
       await sendBackupTrack(credentials, track.id, { revision: built.revision, ...built.payload });
     } catch (error) {
-      if (error instanceof BackupApiError && error.status === 413) throw new SyncAbort({ kind: 'payload-too-large', record: 'track' });
-      throw error;
+      if (!(error instanceof BackupApiError) || error.outcome !== 'refused') throw error;
+      refusedRevisions.add(refusal);
+      refused++;
+      continue;
     }
     await setBackupRecordState('track', track.id, built.revision, built.fingerprint);
     sent++;
   }
-  return { sent, skippedWifi: false };
+  return { sent, refused, skippedWifi: false };
 }
 
 async function syncMissingWatches(): Promise<number> {
@@ -340,7 +375,7 @@ async function syncMissingWatches(): Promise<number> {
     await ensureSyncAllowed();
     if (flight.departure_date > localDateString(horizon)) break;
     if (!flight.carrier || !flight.number) continue;
-    const result = await ensureFlightWatchOnInstance(flight, deviceLanguage());
+    const result = await interruptible(ensureFlightWatchOnInstance(flight, deviceLanguage()));
     if (result === 'saved') saved++;
   }
   return saved;
@@ -354,6 +389,8 @@ async function ensureSyncAllowed(): Promise<void> {
     if (error instanceof SyncAbort) throw error;
     throw new SyncAbort({ kind: 'tracking' });
   }
+  // Tracking may have been started during that question: nothing would interrupt the request about to leave.
+  ensureSyncAllowedNow();
 }
 
 function ensureSyncAllowedNow(): void {
@@ -366,12 +403,10 @@ function ensureSyncAllowedNow(): void {
 
 function resultForError(error: unknown): BackupSyncResult {
   if (error instanceof SyncAbort) return error.result;
+  if (error instanceof OperationInterruptedError) return { kind: 'tracking' };
   if (error instanceof BackupApiError) {
-    const outcome = classifyApiStatus(error.status);
-    if (outcome === 'auth-required') return { kind: 'auth-required' };
-    if (outcome === 'payload-too-large') return { kind: 'payload-too-large', record: 'unknown' };
-    if (outcome === 'rate-limited') return { kind: 'rate-limited', retryAt: error.retryAt ?? Date.now() + 60_000 };
-    if (error.status === 404) return { kind: 'unsupported' };
+    if (error.outcome === 'rate-limited') return { kind: 'rate-limited', retryAt: error.retryAt ?? Date.now() + 60_000 };
+    if (error.outcome === 'auth-required' || error.outcome === 'quota-exceeded' || error.outcome === 'unsupported') return { kind: error.outcome };
     return { kind: 'error' };
   }
   if (error instanceof InstanceRequestError) {
@@ -428,25 +463,27 @@ async function readRestoreManifest(bindIdentity = true): Promise<{ connection: R
   const meta = await getBackupMeta();
   if (meta.instance_url === connectionInfo.credentials.url && meta.user_id === connectionInfo.userId &&
       meta.retry_after !== null && meta.retry_after > Date.now()) {
-    throw new BackupApiError(429, meta.retry_after);
+    throw new BackupApiError(429, 'rate-limited', meta.retry_after);
   }
   const manifest = parseManifest(await getBackupManifest(connectionInfo.credentials));
   return { connection: connectionInfo, manifest };
 }
 
-async function readRemoteFlightPages(credentials: ReadyConnection['credentials']): Promise<ReturnType<typeof parseFlightPage>['items']> {
-  const flights: ReturnType<typeof parseFlightPage>['items'] = [];
+async function readRemoteFlightPages(credentials: ReadyConnection['credentials']): Promise<Omit<FlightPage, 'next'>> {
+  const items: FlightPage['items'] = [];
+  let skipped = 0;
   let after: string | null = null;
   const visited = new Set<string>();
   while (true) {
     const page = parseFlightPage(await getBackupFlights(credentials, after));
-    flights.push(...page.items);
+    items.push(...page.items);
+    skipped += page.skipped;
     if (page.next === null) break;
-    if (visited.has(page.next) || page.next === after) throw new BackupResponseError();
+    if (visited.has(page.next) || page.next === after) throw new BackupResponseError('flight-page');
     visited.add(page.next);
     after = page.next;
   }
-  return flights;
+  return { items, skipped };
 }
 
 export async function previewBackupRestore(): Promise<RestorePreview> {
@@ -457,7 +494,7 @@ export async function previewBackupRestore(): Promise<RestorePreview> {
       listFlightIdentities(),
       getLocalTrackIds(),
     ]);
-    const availableFlights = remoteFlights.filter((flight) => !manifest.flights.find((record) => record.id === flight.id)?.deleted);
+    const availableFlights = remoteFlights.items.filter((flight) => !manifest.flights.find((record) => record.id === flight.id)?.deleted);
     const missingFlights = selectRestorableFlights(availableFlights.map(({ id, data }) => ({ id, external_key: data.external_key as string | null })), localFlights);
     const missingTracks = manifest.tracks.filter((track) => !track.deleted && !localTracks.has(track.id));
     return { flights: missingFlights.length, tracks: missingTracks.length };
@@ -471,9 +508,10 @@ export async function restoreBackupData(): Promise<RestoreResult> {
   try {
     await ensureSyncAllowed();
     const { connection: connectionInfo, manifest } = await readRestoreManifest();
+    ensureSyncAllowedNow();
     const localFlights = await listFlightIdentities();
     const remoteFlights = await readRemoteFlightPages(connectionInfo.credentials);
-    const availableFlights = remoteFlights.filter((flight) => !manifest.flights.find((record) => record.id === flight.id)?.deleted);
+    const availableFlights = remoteFlights.items.filter((flight) => !manifest.flights.find((record) => record.id === flight.id)?.deleted);
     const flightIdMap = mapRemoteFlightIds(
       availableFlights.map(({ id, data }) => ({ id, external_key: data.external_key as string | null })),
       localFlights,
@@ -491,21 +529,31 @@ export async function restoreBackupData(): Promise<RestoreResult> {
       for (const row of inserted) {
         const remote = page.find((item) => item.id === row.id);
         const local = await getFlight(row.id);
-        if (remote && local) await setBackupRecordState('flight', row.id, remote.revision, canonicalJson(local));
+        if (remote && local) await setBackupRecordState('flight', row.id, remote.revision, flightRevisionInput({ ...local }));
       }
     }
 
     const localTrackIds = await getLocalTrackIds();
     const remoteTracks = manifest.tracks.filter((track) => !track.deleted && !localTrackIds.has(track.id));
     let addedTracks = 0;
+    let skipped = remoteFlights.skipped;
     let tracksSkippedWifi = false;
     for (const item of remoteTracks) {
       if (useSettings.getState().wifiOnly && !(await currentWifiOnly())) {
         tracksSkippedWifi = true;
         break;
       }
-      const payload = parseTrackBackup(await getBackupTrack(connectionInfo.credentials, item.id), item.id);
-      if (payload.revision !== item.revision) throw new BackupResponseError();
+      ensureSyncAllowedNow();
+      let payload: TrackBackupPayload;
+      try {
+        // Saved again since the manifest was read, it is still the right track: its own revision counts.
+        payload = parseTrackBackup(await getBackupTrack(connectionInfo.credentials, item.id), item.id);
+      } catch (error) {
+        // Deleted meanwhile, or unreadable here: the other tracks matter more.
+        if (!(error instanceof BackupResponseError) && !(error instanceof BackupApiError && error.status === 404)) throw error;
+        skipped++;
+        continue;
+      }
       const localFlightId = payload.track.flight_id === null ? null : flightIdMap.get(payload.track.flight_id) ?? payload.track.flight_id;
       const localPayload = localFlightId === payload.track.flight_id
         ? payload
@@ -520,7 +568,7 @@ export async function restoreBackupData(): Promise<RestoreResult> {
       }
       localTrackIds.add(item.id);
     }
-    return { flights: addedFlights, tracks: addedTracks, tracksSkippedWifi };
+    return { flights: addedFlights, tracks: addedTracks, skipped, tracksSkippedWifi };
   } catch (error) {
     throw new BackupOperationError(resultForError(error));
   } finally {

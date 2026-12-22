@@ -1,5 +1,14 @@
 export type BackupKind = 'flight' | 'track';
 
+/** The instance answered something this version cannot read. */
+export class BackupResponseError extends Error {
+  override name = 'BackupResponseError';
+
+  constructor(part = 'response') {
+    super(`backup-invalid-${part}`);
+  }
+}
+
 export interface ManifestRecord {
   id: string;
   revision: string;
@@ -33,6 +42,8 @@ export interface FlightRecordEnvelope {
 
 export interface FlightPage {
   items: FlightRecordEnvelope[];
+  /** Flights this version cannot read. They are left on the instance and do not stop the others. */
+  skipped: number;
   next: string | null;
 }
 
@@ -81,8 +92,26 @@ export function canonicalJson(value: unknown): string {
   return encoded;
 }
 
+/** A record deleted elsewhere stays deleted until the person changes it here, which gives it another revision. */
 export function needsUpload(localRevision: string, remote: ManifestRecord | undefined): boolean {
-  return !remote || remote.deleted || remote.revision !== localRevision;
+  return !remote || remote.revision !== localRevision;
+}
+
+/** What the revision of a flight covers. Add new columns here: they must not change the revision while they are empty. */
+export const FLIGHT_REVISION_FIELDS = [
+  'id', 'carrier', 'number', 'departure_date', 'dep_ident', 'dep_code', 'dep_name', 'dep_lat', 'dep_lon',
+  'arr_ident', 'arr_code', 'arr_name', 'arr_lat', 'arr_lon', 'seat', 'source', 'created_at', 'updated_at',
+  'airline_name', 'aircraft_type', 'duration_min', 'departure_at', 'external_key',
+] as const;
+
+/**
+ * Text the revision of a flight is computed from. With the whole row, a column added by an update would change
+ * every revision, and each phone would send back the flights deleted on the others.
+ */
+export function flightRevisionInput(row: Record<string, unknown>): string {
+  return canonicalJson(Object.fromEntries(
+    FLIGHT_REVISION_FIELDS.flatMap((key) => (row[key] === null || row[key] === undefined ? [] : [[key, row[key]]])),
+  ));
 }
 
 export function shouldSendTrack(
@@ -148,21 +177,21 @@ export function mapRemoteFlightIds(
 
 export function parseManifest(value: unknown): BackupManifest {
   if (!object(value) || !Array.isArray(value.flights) || !Array.isArray(value.tracks) || !object(value.usage)) {
-    throw new Error('manifest');
+    throw new BackupResponseError('manifest');
   }
   const records = (items: unknown[]): ManifestRecord[] => {
     const seen = new Set<string>();
     return items.map((item) => {
       if (!object(item) || !text(item.id) || !item.id.trim() || !text(item.revision) || !item.revision ||
           item.revision.length > 64 || typeof item.deleted !== 'boolean' || seen.has(item.id)) {
-        throw new Error('manifest');
+        throw new BackupResponseError('manifest');
       }
       seen.add(item.id);
       return { id: item.id, revision: item.revision, deleted: item.deleted };
     });
   };
   const { bytes, quotaBytes } = value.usage;
-  if (!finite(bytes) || bytes < 0 || !(quotaBytes === null || (finite(quotaBytes) && quotaBytes >= 0))) throw new Error('manifest');
+  if (!finite(bytes) || bytes < 0 || !(quotaBytes === null || (finite(quotaBytes) && quotaBytes >= 0))) throw new BackupResponseError('manifest');
   return { flights: records(value.flights), tracks: records(value.tracks), usage: { bytes, quotaBytes } };
 }
 
@@ -195,16 +224,20 @@ export function isValidFlightRow(value: unknown): value is Record<string, unknow
 export function parseFlightPage(value: unknown): FlightPage {
   if (!object(value) || !Array.isArray(value.items) || value.items.length > 200 ||
       !(value.next === null || (text(value.next) && !!value.next.trim())) || (value.items.length === 0 && value.next !== null)) {
-    throw new Error('flight-page');
+    throw new BackupResponseError('flight-page');
   }
   const seen = new Set<string>();
-  const items = value.items.map((item): FlightRecordEnvelope => {
+  let skipped = 0;
+  const items = value.items.flatMap((item): FlightRecordEnvelope[] => {
     if (!object(item) || !text(item.id) || !item.id.trim() || !text(item.revision) || !item.revision ||
-        item.revision.length > 64 || seen.has(item.id) || !isValidFlightRow(item.data)) {
-      throw new Error('flight-page');
+        item.revision.length > 64 || seen.has(item.id)) {
+      throw new BackupResponseError('flight-page');
     }
-    if (item.data.id !== item.id) throw new Error('flight-page');
     seen.add(item.id);
+    if (!isValidFlightRow(item.data) || item.data.id !== item.id) {
+      skipped++;
+      return [];
+    }
     const data = {
       ...item.data,
       airline_name: item.data.airline_name ?? null,
@@ -213,9 +246,9 @@ export function parseFlightPage(value: unknown): FlightPage {
       departure_at: item.data.departure_at ?? null,
       external_key: item.data.external_key ?? null,
     };
-    return { id: item.id, revision: item.revision, data };
+    return [{ id: item.id, revision: item.revision, data }];
   });
-  return { items, next: value.next };
+  return { items, skipped, next: value.next };
 }
 
 const POINT_FIELDS = [
@@ -226,27 +259,27 @@ const NULLABLE_POINT_FIELDS = [
   'alt_gnss_m', 'ground_speed_mps', 'track_deg', 'vertical_speed_mps', 'pressure_hpa', 'h_accuracy_m',
 ] as const;
 const TRACK_SOURCES = new Set(['gnss', 'estimated', 'simulated', 'imported']);
-const TRACK_PHASES = new Set(['takeoff', 'climb', 'cruise', 'descent', 'approach', 'landing', 'unknown']);
+const TRACK_PHASES = new Set(['parked', 'taxi', 'takeoff', 'climb', 'cruise', 'descent', 'approach', 'landing', 'unknown']);
 
 export function parseTrackBackup(value: unknown, expectedId: string): TrackBackupPayload {
   if (!object(value) || !expectedId.trim() || value.id !== expectedId || !text(value.revision) || !value.revision ||
       value.revision.length > 64 || !object(value.track) || !object(value.points)) {
-    throw new Error('track');
+    throw new BackupResponseError('track');
   }
   const track = value.track;
   if (!(track.flight_id === null || text(track.flight_id)) || !integer(track.started_at) || !integer(track.ended_at) ||
-      track.ended_at < track.started_at || !(track.summary === null || text(track.summary)) || track.simulated !== 0) throw new Error('track');
+      track.ended_at < track.started_at || !(track.summary === null || text(track.summary)) || track.simulated !== 0) throw new BackupResponseError('track');
   if (typeof track.summary === 'string') {
     try {
       JSON.parse(track.summary);
     } catch {
-      throw new Error('track');
+      throw new BackupResponseError('track');
     }
   }
   const points = value.points;
-  if (!POINT_FIELDS.every((key) => Array.isArray(points[key]))) throw new Error('track');
+  if (!POINT_FIELDS.every((key) => Array.isArray(points[key]))) throw new BackupResponseError('track');
   const length = (points.t as unknown[]).length;
-  if (length > 250_000 || !POINT_FIELDS.every((key) => (points[key] as unknown[]).length === length)) throw new Error('track');
+  if (length > 250_000 || !POINT_FIELDS.every((key) => (points[key] as unknown[]).length === length)) throw new BackupResponseError('track');
   const t = points.t as unknown[];
   const lat = points.lat as unknown[];
   const lon = points.lon as unknown[];
@@ -257,17 +290,17 @@ export function parseTrackBackup(value: unknown, expectedId: string): TrackBacku
     const longitude = lon[index];
     const sourceValue = source[index];
     const phaseValue = phase[index];
-    if (!integer(t[index]) || (index > 0 && (t[index] as number) <= (t[index - 1] as number))) throw new Error('track');
-    if (!finite(latitude) || latitude < -90 || latitude > 90 || !finite(longitude) || longitude < -180 || longitude > 180) throw new Error('track');
-    if (!text(sourceValue) || !TRACK_SOURCES.has(sourceValue)) throw new Error('track');
-    if (!text(phaseValue) || !TRACK_PHASES.has(phaseValue)) throw new Error('track');
-    if (!NULLABLE_POINT_FIELDS.every((key) => nullableFinite((points[key] as unknown[])[index]))) throw new Error('track');
+    if (!integer(t[index]) || (index > 0 && (t[index] as number) <= (t[index - 1] as number))) throw new BackupResponseError('track');
+    if (!finite(latitude) || latitude < -90 || latitude > 90 || !finite(longitude) || longitude < -180 || longitude > 180) throw new BackupResponseError('track');
+    if (!text(sourceValue) || !TRACK_SOURCES.has(sourceValue)) throw new BackupResponseError('track');
+    if (!text(phaseValue) || !TRACK_PHASES.has(phaseValue)) throw new BackupResponseError('track');
+    if (!NULLABLE_POINT_FIELDS.every((key) => nullableFinite((points[key] as unknown[])[index]))) throw new BackupResponseError('track');
   }
-  if (!Array.isArray(value.battery)) throw new Error('track');
+  if (!Array.isArray(value.battery)) throw new BackupResponseError('track');
   const seenBatteryTimes = new Set<number>();
   const battery = value.battery.map((sample) => {
     if (!object(sample) || !integer(sample.t) || !finite(sample.level) || sample.level < 0 || sample.level > 1 ||
-        (sample.charging !== 0 && sample.charging !== 1) || seenBatteryTimes.has(sample.t)) throw new Error('track');
+        (sample.charging !== 0 && sample.charging !== 1) || seenBatteryTimes.has(sample.t)) throw new BackupResponseError('track');
     seenBatteryTimes.add(sample.t);
     return { t: sample.t, level: sample.level, charging: sample.charging } as const;
   });
@@ -280,13 +313,16 @@ export function parseTrackBackup(value: unknown, expectedId: string): TrackBacku
   };
 }
 
-export type ApiOutcome = 'ok' | 'auth-required' | 'payload-too-large' | 'rate-limited' | 'http-error';
+export type ApiOutcome = 'ok' | 'auth-required' | 'refused' | 'quota-exceeded' | 'rate-limited' | 'unsupported' | 'http-error';
 
-export function classifyApiStatus(status: number): ApiOutcome {
+/** `code` is the `error` field of the answer. 'refused' only concerns the record that was sent. */
+export function classifyApiStatus(status: number, code: string | null = null): ApiOutcome {
   if (status >= 200 && status < 300) return 'ok';
   if (status === 401) return 'auth-required';
-  if (status === 413) return 'payload-too-large';
-  if (status === 429) return 'rate-limited';
+  if (status === 413) return code === 'quota_exceeded' ? 'quota-exceeded' : 'refused';
+  if (status === 400) return 'refused';
+  if (status === 429 || (status === 503 && code !== 'backup_disabled')) return 'rate-limited';
+  if (status === 404 || status === 503) return 'unsupported';
   return 'http-error';
 }
 
