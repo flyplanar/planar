@@ -1,4 +1,4 @@
-import { createFlightCallsignTracker, flightIcaoCallsigns, type IncomingAircraft, type JsonFetch } from '@planar/shared';
+import { allowsOtherLiveSources, createFlightCallsignTracker, flightIcaoCallsigns, type IncomingAircraft, type JsonFetch } from '@planar/shared';
 import { useNetworkState } from 'expo-network';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -123,7 +123,7 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
           const report = await getFlightStatus(flightId);
           if (!active) return;
           // FlightAware status terms disallow this secondary position lookup.
-          if (report?.provider === 'flightaware') {
+          if (!allowsOtherLiveSources(report)) {
             setState({ aircraft: null, online, refreshing: false, error: false, flightId });
             return;
           }

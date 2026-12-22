@@ -32,6 +32,8 @@ export interface FlightStatusReport {
   provider: StatusProviderId;
   /** Attribution supplied by a self-hosted instance, when it proxies a data provider. */
   attribution?: { name: string; url: string };
+  /** Who the data comes from when `provider` is an instance. */
+  source?: string;
   number: string;
   carrierIata: string | null;
   carrierIcao: string | null;

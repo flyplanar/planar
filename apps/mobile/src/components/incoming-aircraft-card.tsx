@@ -1,4 +1,4 @@
-import { distanceM, type FlightStatusReport, type IncomingAircraft } from '@planar/shared';
+import { allowsOtherLiveSources, distanceM, type FlightStatusReport, type IncomingAircraft } from '@planar/shared';
 import { useFocusEffect } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useCallback, useState } from 'react';
@@ -45,11 +45,13 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const [now, setNow] = useState<number | null>(null);
-  const [aircraft, setAircraft] = useState<IncomingAircraft | null>(null);
+  const [found, setFound] = useState<IncomingAircraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const registration = report?.aircraft?.registration;
-  const blockedByProvider = report?.provider === 'flightaware';
+  const blockedByProvider = !allowsOtherLiveSources(report);
+  // A position loaded before the status came from FlightAware is hidden too.
+  const aircraft = blockedByProvider ? null : found;
   const statusSaysLeft = report ? LEFT_STATUSES.has(report.status) : false;
 
   const refresh = useCallback(async () => {
@@ -57,7 +59,7 @@ export function IncomingAircraftCard({ flight, report }: { flight: FlightRow; re
     setBusy(true);
     setError(false);
     try {
-      setAircraft(await loadIncomingAircraft(registration));
+      setFound(await loadIncomingAircraft(registration));
     } catch {
       setError(true);
     } finally {

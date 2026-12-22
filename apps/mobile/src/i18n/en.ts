@@ -533,7 +533,7 @@ export const en = {
     statusProviderHints: {
       aerodatabox: 'Free for about 200 statuses a month. Gate, terminal and baggage belt are often known.',
       flightaware: 'AeroAPI “Personal” plan: personal use only, $5 of free queries each month (about half a cent per status), card required. Status available from 2 days before the flight.',
-      airlabs: 'Limited free plan. AirLabs only returns the closest flight of a number, so the status only shows around the day of the flight.',
+      airlabs: 'AirLabs only returns the closest flight of a number, so it only shows around the day of the flight. The free plan gives scheduled times, without status, delays or gates.',
       instance: 'Connect your Planar server over HTTPS. Status and watch notifications are handled by your instance.',
     },
     instanceNavTitle: 'Planar instance',

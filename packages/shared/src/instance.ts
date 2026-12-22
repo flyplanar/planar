@@ -83,9 +83,12 @@ export async function fetchPlanarInstanceStatus(query: PlanarInstanceStatusQuery
     throw new ProviderError('format', 'The Planar instance returned an invalid provider attribution URL');
   }
 
+  const report = envelope.report as FlightStatusReport;
   return {
-    ...(envelope.report as FlightStatusReport),
+    ...report,
     provider: 'instance',
+    // The source keeps its own terms of use, even through an instance.
+    source: String(report.provider ?? ''),
     attribution: { name: attribution.name, url: attribution.url },
   };
 }
