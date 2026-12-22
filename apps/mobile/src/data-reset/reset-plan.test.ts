@@ -20,6 +20,7 @@ test('reset step lists cover all three scopes and leave bundled reference databa
   ]);
   assert.deepEqual(RESET_STEPS.everything, [
     'remote-watches',
+    'friends',
     'notifications',
     'live-activity',
     'widget',

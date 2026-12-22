@@ -25,11 +25,14 @@ export function FlightCard({
   report,
   cities,
   now,
+  link = true,
 }: {
   flight: FlightRow;
   report: FlightStatusReport | null | undefined;
   cities: Record<string, string>;
   now: Date;
+  /** False for a friend's flight: the card says all there is to know. */
+  link?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
@@ -61,47 +64,55 @@ export function FlightCard({
     .filter(Boolean)
     .join(', ');
 
+  const card = (pressed: boolean) => (
+    <View style={[styles.card, { backgroundColor: pressed ? colors.surfaceMuted : colors.surface, borderColor: colors.border }]}>
+      <View style={styles.header}>
+        <AirlineLogo code={number ? flight.carrier : null} />
+        <AppText variant="headline" numberOfLines={1} style={styles.flex}>
+          {number ?? t('flights.noNumber')}
+        </AppText>
+        {countdown ? (
+          <AppText variant="callout" numberOfLines={1} style={[styles.countdown, tabular, { color: colors.textMuted }]}>
+            {countdown}
+          </AppText>
+        ) : null}
+      </View>
+
+      <View style={styles.route}>
+        <Endpoint code={flight.dep_code} city={depCity} time={depTime} timeColor={depMoved ? movedColor : colors.text} muted={cancelled} />
+        <View style={styles.path}>
+          <View style={[styles.pathLine, { backgroundColor: withAlpha(accent, 0.55) }]} />
+          <Glyph ios="airplane" fallback="✈" size={14} color={accent} />
+          <View style={[styles.pathLine, { backgroundColor: withAlpha(accent, 0.55) }]} />
+        </View>
+        <Endpoint code={flight.arr_code} city={arrCity} time={arrTime} timeColor={arrMoved ? movedColor : colors.text} muted={cancelled} end />
+      </View>
+
+      <View style={[styles.footer, { borderTopColor: colors.border }]}>
+        <AppText variant="callout" muted numberOfLines={1} style={[styles.flex, tabular]}>
+          {date} · {km}
+        </AppText>
+        {status && tone ? (
+          <View style={[styles.status, { backgroundColor: withAlpha(tone, scheme === 'dark' ? 0.2 : 0.12) }]}>
+            <AppText variant="caption" numberOfLines={1} style={[styles.statusText, { color: tone }]}>
+              {status.label}
+            </AppText>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+  if (!link) {
+    return (
+      <View accessible accessibilityLabel={label}>
+        {card(false)}
+      </View>
+    );
+  }
   return (
     <Link href={{ pathname: '/flight/[id]', params: { id: flight.id } }} asChild>
       <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('flights.openHint')}>
-        {({ pressed }) => (
-          <View style={[styles.card, { backgroundColor: pressed ? colors.surfaceMuted : colors.surface, borderColor: colors.border }]}>
-            <View style={styles.header}>
-              <AirlineLogo code={number ? flight.carrier : null} />
-              <AppText variant="headline" numberOfLines={1} style={styles.flex}>
-                {number ?? t('flights.noNumber')}
-              </AppText>
-              {countdown ? (
-                <AppText variant="callout" numberOfLines={1} style={[styles.countdown, tabular, { color: colors.textMuted }]}>
-                  {countdown}
-                </AppText>
-              ) : null}
-            </View>
-
-            <View style={styles.route}>
-              <Endpoint code={flight.dep_code} city={depCity} time={depTime} timeColor={depMoved ? movedColor : colors.text} muted={cancelled} />
-              <View style={styles.path}>
-                <View style={[styles.pathLine, { backgroundColor: withAlpha(accent, 0.55) }]} />
-                <Glyph ios="airplane" fallback="✈" size={14} color={accent} />
-                <View style={[styles.pathLine, { backgroundColor: withAlpha(accent, 0.55) }]} />
-              </View>
-              <Endpoint code={flight.arr_code} city={arrCity} time={arrTime} timeColor={arrMoved ? movedColor : colors.text} muted={cancelled} end />
-            </View>
-
-            <View style={[styles.footer, { borderTopColor: colors.border }]}>
-              <AppText variant="callout" muted numberOfLines={1} style={[styles.flex, tabular]}>
-                {date} · {km}
-              </AppText>
-              {status && tone ? (
-                <View style={[styles.status, { backgroundColor: withAlpha(tone, scheme === 'dark' ? 0.2 : 0.12) }]}>
-                  <AppText variant="caption" numberOfLines={1} style={[styles.statusText, { color: tone }]}>
-                    {status.label}
-                  </AppText>
-                </View>
-              ) : null}
-            </View>
-          </View>
-        )}
+        {({ pressed }) => card(pressed)}
       </Pressable>
     </Link>
   );

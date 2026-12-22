@@ -18,6 +18,8 @@ import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlight, type FlightRow } from '@/db/flights';
+import { isFlightPrivate, listFriends } from '@/friends/store';
+import { keepFlightPrivate } from '@/friends/sync';
 import { syncReminders } from '@/notifications/reminders';
 import { deleteFlightAndPacks, estimateFlight, flightPackStatus, missingAirportPlans, type PackStatus } from '@/packs/manager';
 import { runAirportPlans, runPrepare } from '@/packs/run';
@@ -218,6 +220,7 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
       ) : null}
       <OfflineSection flight={flight} />
       <IncomingAircraftCard flight={flight} report={status.report} />
+      <SharingSection flight={flight} />
       <SheetSection>
         {status.hasNumber && status.hasKey ? (
           <SheetRow
@@ -232,6 +235,34 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
         <SheetRow key="delete" icon={{ ios: 'trash', fallback: '✕' }} label={t('flights.delete')} tone="destructive" onPress={confirmDelete} />
       </SheetSection>
     </>
+  );
+}
+
+/** Keeps one flight out of what friends see. Only there once something is shared. */
+function SharingSection({ flight }: { flight: FlightRow }) {
+  const { t } = useTranslation();
+  const [visible, setVisible] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([listFriends(), isFlightPrivate(flight.id)])
+      .then(([friends, hidden]) => {
+        const sharing = friends.some(({ share }) => share?.state === 'joined' || share?.state === 'invited');
+        if (active) setVisible(sharing ? !hidden : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [flight.id]);
+  if (visible === null) return null;
+  const change = (on: boolean) => {
+    setVisible(on);
+    void keepFlightPrivate(flight.id, !on).catch(() => setVisible(!on));
+  };
+  return (
+    <SheetSection footer={t(visible ? 'friends.flightVisible' : 'friends.flightPrivate')}>
+      <SheetRow icon={{ ios: 'person.2', fallback: '●' }} label={t('friends.flightShared')} toggle={{ value: visible, onChange: change }} />
+    </SheetSection>
   );
 }
 

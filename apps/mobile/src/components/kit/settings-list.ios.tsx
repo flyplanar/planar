@@ -234,7 +234,7 @@ export function SettingsTextFieldRow({ label, value, onChange, placeholder, secu
   const modifiers = [
     row,
     accessibilityLabel(label),
-    textInputAutocapitalization('never'),
+    textInputAutocapitalization(keyboard === 'name' ? 'words' : 'never'),
     autocorrectionDisabled(true),
     ...(keyboard === 'url' ? [keyboardType('url'), textContentType('URL')] : []),
   ];

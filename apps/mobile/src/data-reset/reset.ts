@@ -9,6 +9,7 @@ import { serialWrite } from '@/db/serial-write';
 import { clearAirlineMemoryCache } from '@/db/airlines';
 import { clearScannedPass } from '@/boarding/store';
 import { forgetRisk } from '@/network/instance-trust';
+import { eraseFriendsEverywhere, withFriendsPaused } from '@/friends/sync';
 import { t } from '@/i18n';
 import { withRemindersPaused } from '@/notifications/reminders';
 import { resetManifest } from '@/packs/manager';
@@ -102,7 +103,7 @@ export async function resetData(scope: ResetScope): Promise<ResetResult> {
     };
     const failures = await withPackResetLock(() =>
       withRemindersPaused(() =>
-        withWidgetUpdatesPaused(() => (scope === 'everything' ? withOfflineMapReset(run) : run())),
+        withWidgetUpdatesPaused(() => withFriendsPaused(() => (scope === 'everything' ? withOfflineMapReset(run) : run()))),
       ),
     );
     return { failures };
@@ -117,6 +118,9 @@ async function performStep(step: ResetStep): Promise<void> {
   switch (step) {
     case 'remote-watches':
       await requestRemovalOfRemoteWatches();
+      return;
+    case 'friends':
+      await eraseFriendsEverywhere();
       return;
     case 'notifications':
       await attemptAll([

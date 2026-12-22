@@ -40,6 +40,10 @@ export default function SettingsScreen() {
         />
       </SettingsSection>
 
+      <SettingsSection footer={t('friends.settingsSummary')}>
+        <SettingsNavRow title={t('friends.settingsTitle')} icon={SETTINGS_ICONS.friends} onPress={() => router.push('/settings/sharing')} />
+      </SettingsSection>
+
       <SettingsSection>
         <SettingsNavRow title={t('settings.display')} icon={SETTINGS_ICONS.display} onPress={() => router.push('/settings/display')} />
         <SettingsNavRow title={t('settings.tracking')} icon={SETTINGS_ICONS.location} onPress={() => router.push('/settings/tracking')} />

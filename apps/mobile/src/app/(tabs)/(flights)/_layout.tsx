@@ -38,6 +38,17 @@ export default function Layout() {
           contentStyle: { backgroundColor: colors.background },
         }}
       />
+      <Stack.Screen name="friends" options={{ title: t('friends.title'), headerLargeTitle: true }} />
+      <Stack.Screen name="friend/[id]" options={{ title: '' }} />
+      <Stack.Screen name="friend-settings" options={{ title: t('friends.manage') }} />
+      <Stack.Screen
+        name="friend-invite"
+        options={{ title: t('friends.shareMine'), presentation: 'formSheet', sheetAllowedDetents: [0.75, 1], sheetGrabberVisible: true }}
+      />
+      <Stack.Screen
+        name="friend-follow"
+        options={{ title: t('friends.followTitle'), presentation: 'formSheet', sheetAllowedDetents: [0.75, 1], sheetGrabberVisible: true }}
+      />
       <Stack.Screen name="scan" options={{ title: t('scan.headerTitle'), presentation: 'modal' }} />
     </Stack>
   );

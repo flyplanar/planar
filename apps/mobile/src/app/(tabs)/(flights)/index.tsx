@@ -3,6 +3,7 @@ import { router, Stack, useFocusEffect, usePathname } from 'expo-router';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useCallback, useEffect, useState } from 'react';
+import type { SFSymbol } from 'expo-symbols';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +13,7 @@ import { ConnectionLink } from '@/components/flights/connection-link';
 import { CurrentFlightBanner } from '@/components/flights/current-flight-banner';
 import { withAlpha } from '@/components/flights/flight-meta';
 import { FlightsMap } from '@/components/flights/flights-map';
+import { FriendsSection } from '@/components/friends/friends-section';
 import { FLIGHT_SHEET_REST } from '@/components/flight/sheet-detents';
 import { Glyph } from '@/components/flights/glyph';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
@@ -21,6 +23,8 @@ import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlightStatus } from '@/db/flight-status';
 import { getFlight, listFlights, type FlightRow } from '@/db/flights';
+import { refreshFriendStatuses } from '@/friends/status';
+import { useUpcomingFriendFlights } from '@/friends/use-friends';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { useTracking } from '@/tracking/store';
@@ -112,20 +116,19 @@ function useOpenFlight(listed: readonly FlightRow[]): { id: string | null; fligh
   return { id, flight: known ?? (fetched && fetched.id === id ? fetched : null) };
 }
 
-/** Round "+" button beside the large title, tinted with the accent like a system bordered button. */
-function AddButton({ onPress }: { onPress: () => void }) {
-  const { t } = useTranslation();
+/** Round button beside the large title, tinted with the accent like a system bordered button. */
+function HeaderButton({ testID, icon, fallback, label, onPress }: { testID: string; icon: SFSymbol; fallback: string; label: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <Pressable
-      testID="flight-add-header"
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={t('flights.add')}
+      accessibilityLabel={label}
       onPress={onPress}
       hitSlop={4}
-      style={({ pressed }) => [styles.addButton, { backgroundColor: withAlpha(colors.accent, 0.14), opacity: pressed ? 0.6 : 1 }]}
+      style={({ pressed }) => [styles.headerButton, { backgroundColor: withAlpha(colors.accent, 0.14), opacity: pressed ? 0.6 : 1 }]}
     >
-      <Glyph ios="plus" fallback="+" size={18} color={colors.accent} />
+      <Glyph ios={icon} fallback={fallback} size={18} color={colors.accent} />
     </Pressable>
   );
 }
@@ -161,6 +164,13 @@ export default function FlightsScreen() {
         clearInterval(timer);
       };
     }, [reloadIndex]),
+  );
+
+  const friends = useUpcomingFriendFlights();
+  useFocusEffect(
+    useCallback(() => {
+      void refreshFriendStatuses();
+    }, []),
   );
 
   const add = () => router.push('/add');
@@ -264,7 +274,8 @@ export default function FlightsScreen() {
                 {summary}
               </AppText>
             </View>
-            <AddButton onPress={add} />
+            <HeaderButton testID="friends-header" icon="person.2.fill" fallback="●" label={t('friends.title')} onPress={() => router.push('/friends')} />
+            <HeaderButton testID="flight-add-header" icon="plus" fallback="+" label={t('flights.add')} onPress={add} />
           </View>
 
           {currentFlight ? <CurrentFlightBanner flight={currentFlight} mode={trackingMode ?? 'gnss'} /> : null}
@@ -300,6 +311,8 @@ export default function FlightsScreen() {
               </InsetGroup>
             </View>
           ) : null}
+
+          <FriendsSection data={friends} now={now} />
         </ScrollView>
       </Animated.View>
       <View
@@ -336,10 +349,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   headerText: { flex: 1, minWidth: 0 },
-  addButton: {
+  headerButton: {
     width: 44,
     height: 44,
     borderRadius: 22,

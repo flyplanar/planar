@@ -2,6 +2,7 @@ import { publicHttpsEndpointOrNull, type AeroDataBoxGateway, type AltitudeUnit, 
 import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { relayOrigin } from '@/friends/protocol';
 
 interface SettingsState {
   speedUnit: SpeedUnit;
@@ -16,6 +17,9 @@ interface SettingsState {
   /** Overpass interpreter used to download OpenStreetMap airport plans; null = public default. */
   overpassUrl: string | null;
   setOverpassUrl: (url: string | null) => void;
+  /** Relay of the next invitations to friends; null = the project's own. Each share keeps the relay it started on. */
+  relayUrl: string | null;
+  setRelayUrl: (url: string | null) => void;
   /** Download a flight's offline maps as soon as it is added, and retry in the background. */
   autoPrepare: boolean;
   setAutoPrepare: (on: boolean) => void;
@@ -68,6 +72,8 @@ export const useSettings = create<SettingsState>()(
       setDataBaseUrl: (url) => set({ dataBaseUrl: publicHttpsEndpointOrNull(url) }),
       overpassUrl: null,
       setOverpassUrl: (url) => set({ overpassUrl: publicHttpsEndpointOrNull(url) }),
+      relayUrl: null,
+      setRelayUrl: (url) => set({ relayUrl: url && relayOrigin(url, __DEV__) }),
       autoPrepare: true,
       setAutoPrepare: (autoPrepare) => set({ autoPrepare }),
       widgetBackgroundUpdates: false,
@@ -111,14 +117,16 @@ export const useSettings = create<SettingsState>()(
           ...saved,
           dataBaseUrl: publicHttpsEndpointOrNull(saved.dataBaseUrl),
           overpassUrl: publicHttpsEndpointOrNull(saved.overpassUrl),
+          relayUrl: typeof saved.relayUrl === 'string' ? relayOrigin(saved.relayUrl, __DEV__) : null,
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
         dataBaseUrl,
         overpassUrl,
+        relayUrl,
         autoPrepare,
         widgetBackgroundUpdates,
         autoInstanceBackup,

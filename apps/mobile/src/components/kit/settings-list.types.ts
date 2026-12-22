@@ -16,6 +16,7 @@ export const SETTINGS_TILE = {
   orange: '#F59300',
   gray: '#8E8E93',
   teal: '#2FA8C2',
+  pink: '#E0457B',
 } as const;
 
 export const SETTINGS_ICONS = {
@@ -33,6 +34,9 @@ export const SETTINGS_ICONS = {
   storage: { name: 'archivebox.fill', fallback: '▤', color: SETTINGS_TILE.orange },
   flighty: { name: 'airplane.arrival', fallback: '↓', color: SETTINGS_TILE.blue },
   airtrail: { name: 'point.topleft.down.to.point.bottomright.curvepath.fill', fallback: '↝', color: SETTINGS_TILE.teal },
+  friends: { name: 'person.2.fill', fallback: '●', color: SETTINGS_TILE.pink },
+  share: { name: 'square.and.arrow.up', fallback: '↑', color: SETTINGS_TILE.blue },
+  link: { name: 'link', fallback: '∞', color: SETTINGS_TILE.green },
   importFile: { name: 'square.and.arrow.down.fill', fallback: '↓', color: SETTINGS_TILE.gray },
 } as const satisfies Record<string, SettingsIcon>;
 
@@ -100,7 +104,7 @@ export interface SettingsTextFieldRowProps {
   onChange: (value: string) => void;
   placeholder?: string;
   secure?: boolean;
-  keyboard?: 'default' | 'url';
+  keyboard?: 'default' | 'url' | 'name';
 }
 
 export interface SettingsButtonRowProps {

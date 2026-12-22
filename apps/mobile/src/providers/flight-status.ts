@@ -84,6 +84,21 @@ export function refreshInstanceFlightStatus(flight: FlightRow): Promise<FlightSt
 }
 
 async function refreshFromProvider(flight: FlightRow, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<FlightStatusReport | null> {
+  const report = await askProvider(flight, provider, gateway);
+  if (report) {
+    await saveFlightStatus(flight.id, report);
+    void syncNextFlightWidget();
+  }
+  return report;
+}
+
+/** Status of a flight that is not the user's own: asked in the same way, but not stored with their flights. */
+export function fetchStatusOf(flight: FlightRow): Promise<FlightStatusReport | null> {
+  const { statusProvider: provider, statusGateway: gateway } = useSettings.getState();
+  return askProvider(flight, provider, gateway);
+}
+
+async function askProvider(flight: FlightRow, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<FlightStatusReport | null> {
   if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
   const [key, instance] = await Promise.all([
     getStatusKey(provider),
@@ -92,7 +107,7 @@ async function refreshFromProvider(flight: FlightRow, provider: StatusProviderId
   if (!key || (provider === 'instance' && !instance)) throw new NoKeyError(`no ${provider} key`);
   nextAutoAttempt.set(flight.id, Date.now() + AUTO_REFRESH_MS);
   try {
-    const report = await fetchFlightStatus(
+    return await fetchFlightStatus(
       provider,
       {
         gateway,
@@ -105,11 +120,6 @@ async function refreshFromProvider(flight: FlightRow, provider: StatusProviderId
       },
       get,
     );
-    if (report) {
-      await saveFlightStatus(flight.id, report);
-      void syncNextFlightWidget();
-    }
-    return report;
   } catch (e) {
     if (e instanceof ProviderError && e.kind === 'quota') nextAutoAttempt.set(flight.id, Date.now() + QUOTA_BACKOFF_MS);
     throw e;
