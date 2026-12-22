@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+---
+- tapOn:
+    id: "onboarding-open"
+- tapOn:
+    id: "onboarding-skip"
+- tapOn:
+    id: "onboarding-explore"
