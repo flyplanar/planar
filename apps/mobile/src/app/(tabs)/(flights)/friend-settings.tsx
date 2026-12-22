@@ -14,7 +14,7 @@ import {
 import { friendErrorKey } from '@/friends/error-text';
 import { sendInvitation } from '@/friends/share-link';
 import type { Friend } from '@/friends/store';
-import { inviteFriend, pendingInvitationLink, removeFriend, setFriendName } from '@/friends/sync';
+import { cannotEndShare, inviteFriend, pendingInvitationLink, removeFriend, setFriendName } from '@/friends/sync';
 import { useFriends } from '@/friends/use-friends';
 
 /** What is shared with one friend, in both directions, and how to end it. */
@@ -57,11 +57,13 @@ function FriendSettings({ friend }: { friend: Friend }) {
     }
   };
 
-  const confirmRemoval = () =>
-    Alert.alert(t('friends.removeTitle', { name: friend.name }), t('friends.removeBody'), [
+  const confirmRemoval = async () => {
+    const stuck = await cannotEndShare(friend).catch(() => share?.state === 'lost');
+    Alert.alert(t('friends.removeTitle', { name: friend.name }), t(stuck ? 'friends.removeLostBody' : 'friends.removeBody', { name: friend.name }), [
       { text: t('flights.cancel'), style: 'cancel' },
       { text: t('friends.remove'), style: 'destructive', onPress: () => void removeFriend(friend).catch(() => undefined) },
     ]);
+  };
 
   if (friend.ended_at !== null) {
     return (
@@ -117,7 +119,7 @@ function FriendSettings({ friend }: { friend: Friend }) {
         )}
       </SettingsSection>
       <SettingsSection footer={t('friends.removeHint')}>
-        <SettingsButtonRow label={t('friends.remove')} destructive onPress={confirmRemoval} />
+        <SettingsButtonRow label={t('friends.remove')} destructive onPress={() => void confirmRemoval()} />
       </SettingsSection>
     </>
   );

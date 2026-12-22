@@ -7,7 +7,8 @@ import * as SecureStore from 'expo-secure-store';
 
 export type SpaceSecret =
   | { role: 'owner'; relay: string; token: string; key: string; invite: string | null }
-  | { role: 'reader'; relay: string; token: string; key: string; invite: string | null };
+  /** `invite` stays until the relay's yes has arrived; `since`: when it was first asked. */
+  | { role: 'reader'; relay: string; token: string; key: string; invite: string | null; since?: number };
 
 const INDEX = 'planar.friends';
 const entry = (space: string) => `planar.friends.${space}`;

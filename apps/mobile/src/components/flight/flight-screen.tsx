@@ -19,6 +19,7 @@ import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { isFlightPrivate, listFriends } from '@/friends/store';
+import { useFriendsActivity } from '@/friends/activity';
 import { keepFlightPrivate } from '@/friends/sync';
 import { syncReminders } from '@/notifications/reminders';
 import { deleteFlightAndPacks, estimateFlight, flightPackStatus, missingAirportPlans, type PackStatus } from '@/packs/manager';
@@ -242,6 +243,7 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
 function SharingSection({ flight }: { flight: FlightRow }) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState<boolean | null>(null);
+  const waiting = useFriendsActivity((s) => s.unsent || s.offline);
   useEffect(() => {
     let active = true;
     void Promise.all([listFriends(), isFlightPrivate(flight.id)])
@@ -260,7 +262,7 @@ function SharingSection({ flight }: { flight: FlightRow }) {
     void keepFlightPrivate(flight.id, !on).catch(() => setVisible(!on));
   };
   return (
-    <SheetSection footer={t(visible ? 'friends.flightVisible' : 'friends.flightPrivate')}>
+    <SheetSection footer={t(visible ? 'friends.flightVisible' : waiting ? 'friends.flightHiding' : 'friends.flightPrivate')}>
       <SheetRow icon={{ ios: 'person.2', fallback: '●' }} label={t('friends.flightShared')} toggle={{ value: visible, onChange: change }} />
     </SheetSection>
   );

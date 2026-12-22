@@ -50,7 +50,8 @@ export class NoKeyError extends Error {
 
 /** GET with a timeout that also covers reading the body; an error body is kept when it is JSON. */
 const get = async (url: string, init: { headers: Record<string, string> }) => {
-  return requestWithTimeout(url, { headers: init.headers }, TIMEOUT_MS, async (res) => {
+  // A redirect would carry the key to another host.
+  return requestWithTimeout(url, { headers: init.headers, redirect: 'error' }, TIMEOUT_MS, async (res) => {
     const body: unknown = res.status === 204 ? null : res.ok ? await res.json() : await res.json().catch(() => null);
     return { status: res.status, json: async () => body };
   });
