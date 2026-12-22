@@ -6,6 +6,7 @@ name: Add an offline flight
     permissions:
       location: deny
       notifications: deny
+- runFlow: ../subflows/skip-onboarding.yaml
 - tapOn:
     text: ".*(Add a flight|Ajouter un vol).*"
 - tapOn:

@@ -3,5 +3,6 @@ name: Open an empty logbook
 ---
 - launchApp:
     clearState: true
+- runFlow: ../subflows/skip-onboarding.yaml
 - tapOn: "(Logbook|Carnet)"
 - assertVisible: "(Your flights will appear here|Tes vols apparaîtront ici)"
