@@ -1,8 +1,12 @@
 /** Requests to a relay. It is a stranger's server: what it answers is checked, and it never gets a key. */
+import { readLimited } from '@/network/read-limited';
 import { requestWithTimeout } from '@/network/request';
 import { fromBase64Url, PACKET_LIMIT, type Slot } from './protocol';
 
 const TIMEOUT_MS = 20_000;
+/** Every answer but a packet is a few lines of JSON. */
+const ANSWER_LIMIT = 4096;
+const readJson = async (response: Response): Promise<unknown> => JSON.parse(new TextDecoder().decode(await readLimited(response, ANSWER_LIMIT)));
 
 export type RelayRefusal =
   | 'unknown' // No such space, or the token does not open it.
@@ -59,6 +63,8 @@ async function call<T>({ relay, path, method, token, headers, body }: Call, read
     {
       method,
       credentials: 'omit',
+      // No relay sends its visitors elsewhere: the tokens stay with the one the user agreed to.
+      redirect: 'error',
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : body ? { 'Content-Type': 'application/octet-stream' } : {}),
@@ -69,7 +75,7 @@ async function call<T>({ relay, path, method, token, headers, body }: Call, read
     TIMEOUT_MS,
     async (response) => {
       if (response.ok) return read(response);
-      const answer = (await response.json().catch(() => null)) as { error?: unknown; closedBy?: unknown; revision?: unknown } | null;
+      const answer = (await readJson(response).catch(() => null)) as { error?: unknown; closedBy?: unknown; revision?: unknown } | null;
       // Without the relay's own word for it, a 404 or 410 may come from any server in between.
       const refusal = (typeof answer?.error === 'string' && REFUSALS[answer.error]) || (response.status === 429 || response.status === 503 ? 'later' : 'other');
       const seconds = Number(response.headers.get('retry-after'));
@@ -80,7 +86,8 @@ async function call<T>({ relay, path, method, token, headers, body }: Call, read
   );
 }
 
-const nothing = async () => undefined;
+/** Reads the answer all the same: left alone, one without end would go on filling the memory. */
+const nothing = async (response: Response) => void (await readLimited(response, ANSWER_LIMIT));
 const at = (space: string, rest = '') => `/v1/spaces/${space}${rest}`;
 
 type Revisions = Record<Slot, number>;
@@ -102,7 +109,7 @@ export const deleteSpace = (relay: string, space: string, token: string) => call
 
 export const readSpace = (relay: string, space: string, token: string) =>
   call({ relay, path: at(space), method: 'GET', token }, async (response) => {
-    const answer = (await response.json()) as { role?: unknown; packets?: unknown; reader?: unknown; inviteExpiresAt?: unknown } | null;
+    const answer = (await readJson(response)) as { role?: unknown; packets?: unknown; reader?: unknown; inviteExpiresAt?: unknown } | null;
     let reader: string | null = null;
     if (typeof answer?.reader === 'string') {
       fromBase64Url(answer.reader, 32);
@@ -117,10 +124,9 @@ export const writePacket = (relay: string, space: string, token: string, slot: S
 
 export const readPacket = (relay: string, space: string, token: string, slot: Slot) =>
   call({ relay, path: at(space, `/packets/${slot}`), method: 'GET', token }, async (response) => {
-    if (Number(response.headers.get('content-length')) > PACKET_LIMIT[slot]) throw new RelayError('other');
     const revision = revisionOf(Number(response.headers.get('relay-revision')));
     if (!revision) throw new RelayError('other');
-    return { revision, packet: new Uint8Array(await response.arrayBuffer()) };
+    return { revision, packet: await readLimited(response, PACKET_LIMIT[slot]) };
   });
 
 /** Whether a Planar relay answers there: it refuses a made-up space in its own words. */

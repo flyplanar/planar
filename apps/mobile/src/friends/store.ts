@@ -166,6 +166,16 @@ const QUEUE = 'INSERT OR IGNORE INTO friend_closings (space, queued_at) VALUES (
 
 export const queueClosing = (space: string): Promise<void> => write(async (db) => void (await db.runAsync(QUEUE, [space, Date.now()])));
 
+/**
+ * This phone lost the key of what a friend shares: their flights go. The user's own share stays, as
+ * its key is probably lost too: the friend still reads it, and the user must be told.
+ */
+export const forgetFollow = (friendId: string): Promise<void> =>
+  write(async (db) => {
+    for (const table of ['friend_follows', 'friend_flights', 'friend_flight_status']) await db.runAsync(`DELETE FROM ${table} WHERE friend_id = ?`, [friendId]);
+    await db.runAsync('UPDATE friends SET ended_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM friend_shares WHERE friend_id = ?)', [Date.now(), friendId, friendId]);
+  });
+
 /** Forgets one share, and queues its end on the relay. */
 export const dropShare = (space: string): Promise<void> =>
   write(async (db) => {

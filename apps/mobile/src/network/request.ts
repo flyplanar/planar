@@ -47,6 +47,8 @@ export async function requestWithTimeout<T>(
     return await consume(response);
   } catch (error) {
     if (controller.signal.aborted) throw new NetworkRequestError('timeout');
+    // An answer given up halfway would go on downloading: cancelling its reader does not close the connection.
+    controller.abort();
     throw error;
   } finally {
     clearTimeout(timer);

@@ -1,10 +1,11 @@
 import { NetworkRequestError } from '@/network/request';
 import { RelayError } from './relay';
-import { OwnInvitationError, TooManyFriendsError } from './sync';
+import { AlreadySharedError, OwnInvitationError, TooManyFriendsError } from './sync';
 
 /** What to tell the user when sharing or following fails. */
 export function friendErrorKey(error: unknown) {
   if (error instanceof TooManyFriendsError) return 'friends.error.tooMany' as const;
+  if (error instanceof AlreadySharedError) return 'friends.error.already' as const;
   if (error instanceof OwnInvitationError) return 'friends.error.own' as const;
   if (error instanceof NetworkRequestError) return 'friends.error.network' as const;
   if (error instanceof RelayError) {

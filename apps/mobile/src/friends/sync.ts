@@ -31,6 +31,7 @@ import {
   confirmFollow,
   dropShare,
   endFriendship,
+  forgetFollow,
   forgetStaleFlights,
   eraseFriends,
   flightsToShare,
@@ -54,6 +55,8 @@ import {
 const INVITATION_MS = 7 * 86_400_000;
 const QUIET_MS = 60_000;
 const CHANGE_DELAY_MS = 2_000;
+const RETRY_MS = 60_000;
+const RETRY_LIMIT_MS = 30 * 60_000;
 /** More than enough, and it keeps the list of spaces small in the secure store. */
 export const MAX_FRIENDS = 50;
 
@@ -64,6 +67,8 @@ let running: Promise<void> | null = null;
 let again = false;
 let lastRun = 0;
 let scheduled: ReturnType<typeof setTimeout> | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
+let retryDelay = RETRY_MS;
 /** Relays that asked to wait, and until when. */
 const waits = new Map<string, number>();
 
@@ -79,7 +84,13 @@ const queueOrphans = (): Promise<void> => (orphans ??= findOrphans().catch((erro
 async function findOrphans(): Promise<void> {
   const [stored, friends, closings] = await Promise.all([storedSpaces(), listFriends(), pendingClosings()]);
   const known = new Set([...friends.flatMap((f) => [f.share?.space, f.follow?.space]), ...closings, ...starting]);
-  for (const space of stored) if (!known.has(space)) await queueClosing(space);
+  for (const space of stored) {
+    if (known.has(space)) continue;
+    // Joining was cut short: the relay may have said yes. The link must still work when opened again.
+    const secret = await getSpaceSecret(space);
+    if (secret?.role === 'reader' && secret.invite !== null && (secret.since ?? 0) > Date.now() - INVITATION_MS) continue;
+    await queueClosing(space);
+  }
 }
 
 const worthRetrying = (error: unknown) => error instanceof NetworkRequestError || (error instanceof RelayError && (error.refusal === 'later' || error.refusal === 'other' || error.refusal === 'full'));
@@ -88,6 +99,8 @@ async function runClosings(): Promise<unknown[]> {
   const results = await Promise.allSettled(
     (await pendingClosings()).map(async (space): Promise<void> => {
       const secret = await getSpaceSecret(space);
+      // The token is enough to end it: from now on this phone can no longer read it, even if the relay is away.
+      if (secret?.key) await saveSpaceSecret(space, { ...secret, key: '', invite: null });
       if (secret && !waiting(secret.relay)) {
         try {
           await deleteSpace(secret.relay, space, secret.token);
@@ -150,6 +163,7 @@ async function syncShare(share: ShareRow, content: () => Promise<Content>): Prom
       invite_expires_at: reader ? null : (state.inviteExpiresAt ?? share.invite_expires_at),
       confirmed_at: Date.now(),
     });
+    if (reader && share.state !== 'joined') friendsChanged();
     // The link opens nothing any more: no reason to keep its secret.
     if (reader && secret.invite) await saveSpaceSecret(share.space, { ...secret, invite: null });
 
@@ -198,7 +212,7 @@ async function restoreShare(share: ShareRow, secret: SpaceSecret) {
 async function syncFollow(follow: FollowRow): Promise<void> {
   const secret = await getSpaceSecret(follow.space);
   // Without its key this phone will never read this share again: do not keep what it once said.
-  if (!secret) return endFriendship(follow.friend_id, true);
+  if (!secret) return forgetFollow(follow.friend_id);
   const { relay, token, key } = secret;
   let confirmedAt = follow.confirmed_at;
   try {
@@ -225,7 +239,7 @@ async function syncFollow(follow: FollowRow): Promise<void> {
 async function run(): Promise<void> {
   await queueOrphans();
   await purgeFriendStatuses();
-  if (!(await hasFriendWork())) return;
+  if (!(await hasFriendWork())) return useFriendsActivity.setState({ offline: false, unsent: false });
   useFriendsActivity.setState({ syncing: true });
   try {
     const failures = await runClosings();
@@ -237,11 +251,20 @@ async function run(): Promise<void> {
     // Ended by the other side, or their flights erased: this ends our side too, without waiting for the next time.
     if ((await pendingClosings()).length) await runClosings();
     if (__DEV__) for (const failure of failures) console.warn('friends sync:', failure instanceof Error ? failure.message : 'failed');
-    useFriendsActivity.setState({ offline: failures.some(worthRetrying) });
+    const offline = failures.some(worthRetrying);
+    useFriendsActivity.setState(offline ? { offline } : { offline, unsent: false });
+    retryLater(offline);
   } finally {
     useFriendsActivity.setState({ syncing: false });
     friendsChanged();
   }
+}
+
+/** Something did not reach its relay: tries again by itself, less and less often. */
+function retryLater(needed: boolean): void {
+  if (retry) clearTimeout(retry);
+  retry = needed ? setTimeout(() => void syncFriends(), retryDelay) : null;
+  retryDelay = needed ? Math.min(retryDelay * 2, RETRY_LIMIT_MS) : RETRY_MS;
 }
 
 /** Exchanges everything now; one exchange at a time, a change during one starts another. */
@@ -287,12 +310,18 @@ export class TooManyFriendsError extends Error {
   override name = 'TooManyFriendsError';
 }
 
+export class AlreadySharedError extends Error {
+  override name = 'AlreadySharedError';
+}
+
 /** Invites a new friend, or invites again one who did not use their link. Needs the network. Returns the link. */
 export async function inviteFriend(friend: { id: string } | { name: string }): Promise<{ friendId: string; link: string }> {
   await queueOrphans();
   const friends = await listFriends();
   const known = 'id' in friend ? friends.find((f) => f.id === friend.id) : undefined;
   if (!known && friends.length >= MAX_FRIENDS) throw new TooManyFriendsError();
+  // They have just used their link: another one would cut them off.
+  if (known?.share?.state === 'joined') throw new AlreadySharedError();
   const invitation: Invitation = { relay: currentRelay(), space: await randomSecret(16), invite: await randomSecret(32), key: await randomSecret(32) };
   const { relay, space, invite, key } = invitation;
   const token = await randomSecret(32);
@@ -338,10 +367,12 @@ export async function followFriend(invitation: Invitation, friend: { id: string 
   if (friends.some((f) => f.share?.space === space)) throw new OwnInvitationError();
   const already = friends.find((f) => f.follow?.space === space);
   if (already) return already.id;
+  // The user ended this one, and the relay is about to be told.
+  if ((await pendingClosings()).includes(space)) throw new RelayError('gone');
   // The same token when trying again: the relay may have accepted it before the connection was lost.
   const before = await getSpaceSecret(space);
   if (before?.role === 'owner') throw new OwnInvitationError();
-  const secret: SpaceSecret = before ?? { role: 'reader', relay, token: await randomSecret(32), key, invite };
+  const secret: SpaceSecret = before ?? { role: 'reader', relay, token: await randomSecret(32), key, invite, since: Date.now() };
   starting.add(space);
   try {
     await saveSpaceSecret(space, secret);
@@ -351,10 +382,10 @@ export async function followFriend(invitation: Invitation, friend: { id: string 
       if (error instanceof RelayError && (error.refusal === 'used' || error.refusal === 'gone' || error.refusal === 'unknown')) await forgetSpaceSecret(space);
       throw error;
     }
-    await saveSpaceSecret(space, { ...secret, invite: null });
     const replaced = known?.follow?.space;
     const target = known ?? { id: Crypto.randomUUID(), name: 'name' in friend ? friend.name : '' };
     await insertFollow(target, { space, relay });
+    await saveSpaceSecret(space, { ...secret, invite: null });
     if (replaced) await queueClosing(replaced);
     friendsChanged();
     await syncFriends();
@@ -362,6 +393,11 @@ export async function followFriend(invitation: Invitation, friend: { id: string 
   } finally {
     starting.delete(space);
   }
+}
+
+/** This phone no longer has what it takes to end what it shares with this friend: only they can. */
+export async function cannotEndShare({ share }: Friend): Promise<boolean> {
+  return share !== null && share.state !== 'expired' && (await getSpaceSecret(share.space)) === null;
 }
 
 /** Ends both directions. Local at once; the promise says whether the relay has already been told. */
@@ -381,6 +417,7 @@ export async function setFriendName(id: string, name: string): Promise<void> {
 
 export async function keepFlightPrivate(flightId: string, on: boolean): Promise<void> {
   await setFlightPrivate(flightId, on);
+  useFriendsActivity.setState({ unsent: true });
   requestFriendsSync();
 }
 
@@ -398,11 +435,16 @@ export async function withFriendsPaused<T>(task: () => Promise<T>): Promise<T> {
 
 /**
  * "Erase everything": friends and their flights leave this phone whatever happens. Throws when a
- * relay could not be told; the shares then end the next time it answers.
+ * relay could not be told (the shares then end the next time it answers), or when this phone lost
+ * what it takes to end one.
  */
 export async function eraseFriendsEverywhere(): Promise<void> {
+  const stuck = await Promise.all((await listFriends()).map(cannotEndShare)).catch(() => [false]);
   await eraseFriends();
   friendsChanged();
+  // Also those the database never knew, such as an invitation being accepted.
+  for (const space of await storedSpaces()) await queueClosing(space);
   await runClosings();
   if ((await pendingClosings()).length) throw new Error('some shares are still to be ended on their relay');
+  if (stuck.includes(true)) throw new Error('some shares cannot be ended from this phone');
 }

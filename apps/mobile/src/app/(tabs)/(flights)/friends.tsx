@@ -10,6 +10,7 @@ import { useFriends } from '@/friends/use-friends';
 
 function stateKey({ ended_at, share, follow }: Friend) {
   if (ended_at !== null) return 'friends.state.ended' as const;
+  if (share?.state === 'lost') return 'friends.state.lost' as const;
   if (follow) return share?.state === 'joined' ? ('friends.state.both' as const) : ('friends.state.following' as const);
   if (share?.state === 'joined') return 'friends.state.sharing' as const;
   if (share?.state === 'invited') return 'friends.state.invited' as const;
