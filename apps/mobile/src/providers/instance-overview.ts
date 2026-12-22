@@ -21,10 +21,10 @@ const getJson = (url: string, token?: string) =>
 export async function fetchInstanceOverview({ url, token }: PlanarInstanceCredentials): Promise<InstanceOverview> {
   try {
     const info = readInstanceInfo((await getJson(`${url}/v1/instance`)).body);
-    if (!info?.backup) return { state: 'online', info, contents: null };
-    const manifest = await getJson(`${url}/v1/backup/manifest`, token);
-    if (manifest.status === 401) return { state: 'refused' };
-    return { state: 'online', info, contents: readBackupContents(manifest.body) };
+    // Always one request with the token, so a phone disconnected from the web is noticed even without backup.
+    const answer = await getJson(`${url}/v1/${info?.backup ? 'backup/manifest' : 'me'}`, token);
+    if (answer.status === 401) return { state: 'refused' };
+    return { state: 'online', info, contents: info?.backup ? readBackupContents(answer.body) : null };
   } catch {
     return { state: 'unreachable' };
   }
