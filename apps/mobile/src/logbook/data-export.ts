@@ -18,6 +18,7 @@ const EXPORTED_SETTING_KEYS = [
   'adaptiveSampling',
   'recordRaw',
   'showAirlineLogos',
+  'showAircraftPhotos',
 ] as const;
 
 export function settingsForDataExport(settings: Record<string, unknown>): Record<string, unknown> {

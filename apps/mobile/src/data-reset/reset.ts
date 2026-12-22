@@ -14,6 +14,7 @@ import { usePrepare } from '@/packs/store';
 import { clearTerrainMemoryCache } from '@/packs/terrain';
 import { withPackResetLock } from '@/packs/run';
 import { clearFlightStatusMemoryCache } from '@/providers/flight-status';
+import { clearAircraftPhotoMemoryCache } from '@/providers/aircraft-photo';
 import { clearIncomingAircraftMemoryCache } from '@/providers/incoming-aircraft';
 import { clearCurrentAircraftMemoryCache } from '@/providers/current-aircraft';
 import { resetSettingsToDefaults } from '@/settings/store';
@@ -307,6 +308,7 @@ function clearMemoryCaches(): void {
     ['airlines', clearAirlineMemoryCache],
     ['flight status', clearFlightStatusMemoryCache],
     ['incoming aircraft', clearIncomingAircraftMemoryCache],
+    ['aircraft photos', clearAircraftPhotoMemoryCache],
     ['current aircraft', clearCurrentAircraftMemoryCache],
     ['logbook map', clearLogbookMapMemoryCache],
     ['flight preparation', () => usePrepare.setState({ byFlight: {} })],

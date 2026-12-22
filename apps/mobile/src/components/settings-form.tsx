@@ -44,6 +44,8 @@ export function SettingsForm({ status }: SettingsFormProps) {
     showAirlineLogos,
     setOnboardingDone,
     setShowAirlineLogos,
+    showAircraftPhotos,
+    setShowAircraftPhotos,
   } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
   const options = <T extends Unit>(units: readonly T[]) => units.map((u) => ({ value: u, label: t(`units.${u as Unit}`) }));
@@ -81,6 +83,10 @@ export function SettingsForm({ status }: SettingsFormProps) {
 
       <SettingsSection title={t('settings.tracking')} footer={t('settings.adaptiveSamplingHint')}>
         <SettingsToggleRow label={t('settings.adaptiveSampling')} value={adaptiveSampling} onChange={setAdaptiveSampling} />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.photos')} footer={t('settings.aircraftPhotosHint')}>
+        <SettingsToggleRow label={t('settings.aircraftPhotos')} value={showAircraftPhotos} onChange={setShowAircraftPhotos} />
       </SettingsSection>
 
       <SettingsSection title={t('settings.data')}>

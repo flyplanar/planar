@@ -169,12 +169,6 @@ export function FlightDetailsSection({ flight, report }: { flight: FlightRow; re
         <SheetRow key="arr-belt" icon={{ ios: 'suitcase.rolling', fallback: '◫' }} label={at(t('flightSheet.tag.belt'), arrCode)} value={arr.baggageBelt} />
       ) : null}
       {flight.seat ? <SheetRow key="seat" icon={{ ios: 'carseat.right', fallback: '◼' }} label={t('flightSheet.seat')} value={flight.seat} /> : null}
-      {report?.aircraft?.modelName ? (
-        <SheetRow key="aircraft" icon={{ ios: 'airplane', fallback: '✈' }} label={t('flightSheet.aircraft')} value={report.aircraft.modelName} />
-      ) : null}
-      {report?.aircraft?.registration ? (
-        <SheetRow key="registration" icon={{ ios: 'number', fallback: '#' }} label={t('flightSheet.registration')} value={report.aircraft.registration} />
-      ) : null}
       <SheetRow key="distance" icon={{ ios: 'point.topleft.down.to.point.bottomright.curvepath', fallback: '↔' }} label={t('flights.distance')} value={formatKm(dist, i18n.language)} />
       <SheetRow key="duration" icon={{ ios: 'clock', fallback: '◷' }} label={t('flights.duration')} value={formatDuration(estimateBlockMinutes(dist))} />
     </SheetSection>

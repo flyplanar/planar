@@ -23,6 +23,7 @@ const SOURCES = [
   { title: 'credits.emissionsTitle', body: 'credits.emissionsBody', url: DESNZ_2026_URL },
   { title: 'credits.oglTitle', body: 'credits.oglBody', url: OGL_V3_URL },
   { title: 'credits.solarTitle', body: 'credits.solarBody', url: NOAA_SOLAR_URL },
+  { title: 'credits.photosTitle', body: 'credits.photosBody', url: 'https://www.planespotters.net/' },
   { title: 'credits.adsbTitle', body: 'credits.adsbBody', url: 'https://www.adsb.lol/docs/open-data/api' },
 ] as const;
 

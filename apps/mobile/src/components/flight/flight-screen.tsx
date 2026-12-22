@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AircraftSection } from '@/components/flight/aircraft-section';
 import { FlightHero } from '@/components/flight/flight-hero';
 import { FlightJourney, FlightSheetBar } from '@/components/flight/flight-journey';
 import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
@@ -208,6 +209,7 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
     <>
       <FlightStatusCard flight={flight} state={status} />
       <FlightDetailsSection flight={flight} report={status.report} />
+      <AircraftSection report={status.report} />
       {showWeather ? (
         <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
           <AirportWeather key="dep" ident={flight.dep_ident} label={t('status.departure')} />
