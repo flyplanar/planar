@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { acquireAppOperationLock, acquireDataResetLock, isDataResetInProgress } from './reset-guard.ts';
+import { acquireAppOperationLock, acquireDataResetLock, interruptBackup, interruptible, isDataResetInProgress, OperationInterruptedError } from './reset-guard.ts';
 
 test('tracking start stays blocked until every overlapping reset releases its lock', () => {
   const releaseFirst = acquireDataResetLock();
@@ -28,4 +28,11 @@ test('backup, tracking start and reset operations serialize through one lock', a
   const releaseSecond = await secondPromise;
   assert.equal(secondAcquired, true);
   releaseSecond();
+});
+
+test('starting to track gives up the backup request under way, and only that one', async () => {
+  const waiting = assert.rejects(interruptible(new Promise(() => {})), OperationInterruptedError);
+  interruptBackup();
+  await waiting;
+  assert.equal(await interruptible(Promise.resolve('next')), 'next');
 });

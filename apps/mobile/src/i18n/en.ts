@@ -550,7 +550,7 @@ export const en = {
     instanceBackupOffline: 'Could not reach the instance. Check your connection and try again.',
     instanceBackupTracking: 'Stop the active track before syncing.',
     instanceBackupUnsupported: 'This instance is too old or backup is not enabled on it.',
-    instanceBackupTooLarge: 'The instance refused an item that was too large. Sync stopped; earlier items may already have been sent or restored.',
+    instanceBackupQuota: 'Your account is full. Empty the trash on the instance or ask its administrator for more space.',
     instanceBackupRateLimited: 'Too many requests. Try again after {{time}}.',
     instanceBackupInvalidResponse: 'The instance returned invalid data. Earlier items may already have synced; check your data before trying again.',
     instanceBackupError: 'Sync failed. Try again from this screen.',

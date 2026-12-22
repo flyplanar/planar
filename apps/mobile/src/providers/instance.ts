@@ -206,49 +206,11 @@ export async function testPlanarInstance(url: string, token: string): Promise<'o
 export async function watchFlightOnInstance(flight: FlightRow, locale: 'en' | 'fr'): Promise<'saved' | 'not-configured' | 'not-known-yet' | 'permission-denied'> {
   const credentials = await getPlanarInstanceCredentials();
   if (!credentials || !flight.carrier || !flight.number) return 'not-configured';
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('flight-updates', {
-      name: 'Flight updates',
-      importance: AndroidImportance.DEFAULT,
-    });
-  }
+  await ensureNotificationChannel();
   let permission = await Notifications.getPermissionsAsync();
   if (permission.status !== 'granted') permission = await Notifications.requestPermissionsAsync();
   if (permission.status !== 'granted') return 'permission-denied';
-  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  if (!projectId) throw new Error('Expo project ID is missing from the app configuration');
-  const expoPushToken = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  const body = await requestWithTimeout(
-    `${credentials.url}/v1/watches`,
-    {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${credentials.token}` },
-      body: JSON.stringify({
-        number: `${flight.carrier}${flight.number}`,
-        date: flight.departure_date,
-        from: flight.dep_code,
-        to: flight.arr_code,
-        expoPushToken,
-        locale,
-      }),
-    },
-    TIMEOUT_MS,
-    async (response) => {
-      if (response.status === 404) return null;
-      if (response.status === 401) throw new InstanceRequestError(401, 'http');
-      if (!response.ok) throw new InstanceRequestError(response.status, 'http');
-      return response.json() as Promise<unknown>;
-    },
-  );
-  if (body === null) {
-    await rememberUnknownWatch(flight.id, credentials.url);
-    return 'not-known-yet';
-  }
-  if (!body || typeof body !== 'object' || typeof (body as { id?: unknown }).id !== 'string' || !(body as { id: string }).id.trim()) {
-    throw new InstanceRequestError(null, 'invalid-response');
-  }
-  await SecureStore.setItemAsync(`${WATCH_PREFIX}${flight.id}`, JSON.stringify({ id: (body as { id: string }).id, url: credentials.url }));
-  return 'saved';
+  return createFlightWatch(credentials, flight, locale);
 }
 
 /** Creates an upcoming watch only when permission has already been granted. */
@@ -273,9 +235,15 @@ export async function ensureFlightWatchOnInstance(
     }
     await SecureStore.deleteItemAsync(key);
   }
-  let permission = await Notifications.getPermissionsAsync();
+  const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== 'granted') return 'permission-denied';
   return createFlightWatch(credentials, flight, locale);
+}
+
+/** Android only asks for the permission once a channel exists. */
+async function ensureNotificationChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync('flight-updates', { name: 'Flight updates', importance: AndroidImportance.DEFAULT });
 }
 
 async function createFlightWatch(
@@ -283,12 +251,7 @@ async function createFlightWatch(
   flight: FlightRow,
   locale: 'en' | 'fr',
 ): Promise<'saved' | 'not-known-yet'> {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('flight-updates', {
-      name: 'Flight updates',
-      importance: AndroidImportance.DEFAULT,
-    });
-  }
+  await ensureNotificationChannel();
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
   if (!projectId) throw new Error('Expo project ID is missing from the app configuration');
   const expoPushToken = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
