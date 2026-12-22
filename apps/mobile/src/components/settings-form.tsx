@@ -2,6 +2,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { Alert, Linking } from 'react-native';
 import { ALTITUDE_UNITS, SPEED_UNITS, VERTICAL_SPEED_UNITS, type AltitudeUnit, type SpeedUnit, type VerticalSpeedUnit } from '@planar/shared';
 import {
   SETTINGS_ICONS,
@@ -21,6 +22,8 @@ import type { SettingsFormProps } from './settings-form.types';
 export type { DataStatus } from './settings-form.types';
 
 type Unit = SpeedUnit | AltitudeUnit | VerticalSpeedUnit;
+
+const SUPPORT_EMAIL = 'app@metrixmedia.fr';
 
 export function SettingsForm({ status }: SettingsFormProps) {
   const { t, i18n } = useTranslation();
@@ -44,6 +47,14 @@ export function SettingsForm({ status }: SettingsFormProps) {
   } = useSettings();
   const n = (v: number | null) => (v === null ? '…' : v.toLocaleString(i18n.language));
   const options = <T extends Unit>(units: readonly T[]) => units.map((u) => ({ value: u, label: t(`units.${u as Unit}`) }));
+
+  const contactSupport = () => {
+    const subject = encodeURIComponent(`Planar ${Constants.expoConfig?.version ?? ''}`.trim());
+    // Without a mail account, show the address so it can be used elsewhere.
+    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${subject}`).catch(() =>
+      Alert.alert(t('settings.supportTitle'), t('settings.supportAddress', { email: SUPPORT_EMAIL })),
+    );
+  };
 
   return (
     <SettingsList>
@@ -98,6 +109,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
         <SettingsNavRow title={t('settings.creditsTitle')} icon={SETTINGS_ICONS.credits} onPress={() => router.push('/settings/credits')} />
         <SettingsNavRow title={t('settings.myDataTitle')} icon={SETTINGS_ICONS.storage} onPress={() => router.push('/settings/data')} />
         <SettingsNavRow title={t('settings.privacyTitle')} icon={SETTINGS_ICONS.privacy} onPress={() => router.push('/settings/privacy')} />
+        <SettingsNavRow title={t('settings.supportTitle')} icon={SETTINGS_ICONS.support} onPress={contactSupport} />
       </SettingsSection>
 
       <SettingsSection title={t('settings.about')} footer={`${t('settings.disclaimer')}\n\n${t('settings.credits')}`}>

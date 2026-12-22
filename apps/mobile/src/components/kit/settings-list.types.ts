@@ -23,6 +23,7 @@ export const SETTINGS_ICONS = {
   status: { name: 'airplane', fallback: '✈', color: SETTINGS_TILE.blue },
   credits: { name: 'text.book.closed.fill', fallback: '≡', color: SETTINGS_TILE.gray },
   privacy: { name: 'hand.raised.fill', fallback: '✋', color: SETTINGS_TILE.blue },
+  support: { name: 'envelope.fill', fallback: '✉', color: SETTINGS_TILE.teal },
   location: { name: 'location.fill', fallback: '⌖', color: SETTINGS_TILE.blue },
   network: { name: 'network', fallback: '◎', color: SETTINGS_TILE.teal },
   device: { name: 'iphone', fallback: '▯', color: SETTINGS_TILE.gray },
