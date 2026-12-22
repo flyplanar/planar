@@ -12,5 +12,7 @@ export async function clearNextFlightWidget(): Promise<void> {
   } else {
     const { default: NextFlight } = await import('./next-flight');
     NextFlight.updateTimeline([{ date: new Date(), props: empty }]);
+    const { clearSharedAirlineLogos } = await import('./airline-logos');
+    clearSharedAirlineLogos();
   }
 }
