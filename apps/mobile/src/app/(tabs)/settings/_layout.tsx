@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen';
+
 export default function Layout() {
   const { t } = useTranslation();
   return (
