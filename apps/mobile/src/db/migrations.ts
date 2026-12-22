@@ -90,6 +90,29 @@ export const MIGRATIONS: readonly string[] = [
      upper(coalesce(carrier, '') || coalesce(number, '')), departure_date, created_at DESC
    );
    CREATE INDEX tracks_ended_by_started_at ON tracks (started_at DESC) WHERE ended_at IS NOT NULL;`,
+  // v8: revisions, instance identity and durable user-requested backup deletions.
+  `CREATE TABLE backup_record_state (
+     kind TEXT NOT NULL CHECK (kind IN ('flight', 'track')),
+     record_id TEXT NOT NULL,
+     revision TEXT NOT NULL,
+     fingerprint TEXT NOT NULL,
+     PRIMARY KEY (kind, record_id)
+   ) WITHOUT ROWID;
+   CREATE TABLE backup_deletion_queue (
+     kind TEXT NOT NULL CHECK (kind IN ('flight', 'track')),
+     record_id TEXT NOT NULL,
+     queued_at INTEGER NOT NULL,
+     PRIMARY KEY (kind, record_id)
+   ) WITHOUT ROWID;
+   CREATE TABLE backup_meta (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     instance_url TEXT,
+     user_id TEXT,
+     last_attempt_at INTEGER,
+     last_synced_at INTEGER,
+     retry_after INTEGER
+   );
+   INSERT INTO backup_meta (id) VALUES (1);`,
 ];
 
 export interface MigrationDatabase {

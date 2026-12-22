@@ -1,6 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { localDateString } from '@planar/shared';
+import { useBackupActivity } from '@/backup/activity';
+import { getBackupMeta } from '@/backup/storage';
 import { listFlights } from '@/db/flights';
 import { listEndedTracks } from '@/db/tracks';
 import { getPlanarInstanceCredentials, type PlanarInstanceCredentials } from '@/providers/instance';
@@ -21,6 +23,9 @@ export function useInstanceDashboard() {
   const [phone, setPhone] = useState<PhoneData | null>(null);
   const [overview, setOverview] = useState<InstanceOverview | null>(null);
   const [pings, setPings] = useState<number[]>([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  /** Each finished backup or restore reads both sides again. */
+  const runs = useBackupActivity((activity) => activity.runs);
 
   useFocusEffect(
     useCallback(() => {
@@ -36,7 +41,10 @@ export function useInstanceDashboard() {
       const watch = async () => {
         const saved = await getPlanarInstanceCredentials().catch(() => null);
         if (!active) return;
+        const meta = saved ? await getBackupMeta().catch(() => null) : null;
+        if (!active) return;
         setCredentials(saved);
+        setLastSyncedAt(meta && meta.instance_url === saved?.url ? meta.last_synced_at : null);
         if (!saved) {
           setOverview(null);
           setPings([]);
@@ -70,7 +78,8 @@ export function useInstanceDashboard() {
         active = false;
         clearTimeout(timer);
       };
-    }, []),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- `runs` is what asks for a new reading
+    }, [runs]),
   );
 
   const forget = () => {
@@ -78,5 +87,5 @@ export function useInstanceDashboard() {
     setOverview(null);
     setPings([]);
   };
-  return { credentials, phone, overview, pings, forget };
+  return { credentials, phone, overview, pings, lastSyncedAt, forget };
 }

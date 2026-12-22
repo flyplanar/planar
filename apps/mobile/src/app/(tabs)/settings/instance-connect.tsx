@@ -1,35 +1,43 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsButtonRow, SettingsList, SettingsMessageRow, SettingsSection, SettingsTextFieldRow } from '@/components/kit/settings-list';
+import { startBackup } from '@/components/instance/use-backup';
 import { hapticKnock } from '@/haptics';
-import { savePlanarInstanceCredentials, testPlanarInstance } from '@/providers/instance';
-import { useSettings } from '@/settings/store';
+import { getPlanarInstanceCredentials } from '@/providers/instance';
+import { connectErrorKey, connectWithBrowser, connectWithToken } from '@/providers/instance-connect';
 
-/** Sheet asking for the address and token of the user's own Planar server. */
+/** Sheet linking this phone to the user's own Planar server, through the browser or with a token. */
 export default function InstanceConnectScreen() {
   const { t } = useTranslation();
-  const { setStatusProvider } = useSettings();
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
+  const [withToken, setWithToken] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Reconnecting: the address is already known.
+  useEffect(() => {
+    let active = true;
+    void getPlanarInstanceCredentials()
+      .then((saved) => active && saved && setUrl((typed) => typed || saved.url))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const connect = async () => {
     setBusy(true);
     setError(null);
     try {
-      const outcome = await testPlanarInstance(url, token);
-      if (outcome !== 'ok') {
-        setError(t(outcome === 'auth' ? 'settings.instanceAuth' : 'settings.instanceUnavailable'));
-        return;
-      }
-      await savePlanarInstanceCredentials(url, token);
-      setStatusProvider('instance');
+      if (withToken) await connectWithToken(url, token);
+      else if ((await connectWithBrowser(url)) === 'cancelled') return;
       hapticKnock();
       router.back();
+      void startBackup(t);
     } catch (e) {
-      setError(t('settings.instanceSaveError', { message: e instanceof Error ? e.message : String(e) }));
+      setError(t(connectErrorKey(e)));
     } finally {
       setBusy(false);
     }
@@ -37,7 +45,7 @@ export default function InstanceConnectScreen() {
 
   return (
     <SettingsList>
-      <SettingsSection footer={t('settings.instanceHint')}>
+      <SettingsSection footer={t(withToken ? 'instance.tokenHint' : 'instance.connectHint')}>
         <SettingsTextFieldRow
           label={t('settings.instanceUrl')}
           value={url}
@@ -45,23 +53,30 @@ export default function InstanceConnectScreen() {
           placeholder={t('settings.instanceUrlPlaceholder')}
           keyboard="url"
         />
-        <SettingsTextFieldRow
-          label={t('settings.instanceToken')}
-          value={token}
-          onChange={setToken}
-          placeholder={t('settings.instanceTokenPlaceholder')}
-          secure
-        />
+        {withToken ? (
+          <SettingsTextFieldRow
+            label={t('settings.instanceToken')}
+            value={token}
+            onChange={setToken}
+            placeholder={t('settings.instanceTokenPlaceholder')}
+            secure
+          />
+        ) : null}
       </SettingsSection>
       <SettingsSection>
         <SettingsButtonRow
           label={t('settings.instanceConnect')}
-          busyLabel={busy ? t('settings.statusChecking') : null}
-          disabled={!url.trim() || !token.trim()}
+          busyLabel={busy ? t('instance.state.connecting') : null}
+          disabled={!url.trim() || (withToken && !token.trim())}
           onPress={() => void connect()}
         />
         {error ? <SettingsMessageRow tone="warning" text={error} /> : null}
       </SettingsSection>
+      {withToken ? null : (
+        <SettingsSection>
+          <SettingsButtonRow label={t('instance.useToken')} disabled={busy} onPress={() => setWithToken(true)} />
+        </SettingsSection>
+      )}
     </SettingsList>
   );
 }

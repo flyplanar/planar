@@ -1,9 +1,9 @@
 # Mobile network audit
 
-Updated: 21 December 2026
+Updated: 22 December 2026
 
 This inventory covers requests initiated by `apps/mobile`. App-owned `fetch` calls and Expo
-FileSystem downloads use the generic `Planar/0.1.0 (mobile)` User-Agent. Expo Notifications owns
+FileSystem downloads use the generic `Planar/1.0.0 (mobile)` User-Agent. Expo Notifications owns
 the token-registration requests described below and supplies its own headers. Bundled map assets
 are copied from the application bundle and do not call a remote map tile service. MapLibre renders
 the local PMTiles and glyph files.
@@ -18,6 +18,10 @@ the local PMTiles and glyph files.
 | Flight status — AirLabs | GET; flight designator and API key | Flight designator and API key in query | 20 s including JSON body; provider errors are mapped. AirLabs documents `api_key` as a required query parameter, so the app cannot move this key to a header without changing provider or proxy. [AirLabs Flight API](https://airlabs.co/docs/flight) |
 | Flight status / watch — configured Planar instance | GET status: flight number, date, departure and arrival; POST watch: the same details, locale and Expo Push token in JSON; bearer token in `Authorization` | Status query has flight number/date/airport codes in path/query. Watch details are in the POST body. | 15 s; status and response shape are checked; a failed watch is not saved locally. |
 | Instance page — configured Planar instance | GET `/health` every 2 s while the page is in front, for the response-time chart; GET instance name and version, then the list of saved flight and track identifiers with the space used, or the account of the token when the instance has no backup; bearer token in `Authorization` for the last one only | No personal data in the URL. | 10 s; any failure shows the instance as unreachable. Nothing is sent and nothing is stored; requests stop when the page is left. |
+| Instance discovery and account — configured Planar instance | Public GET `/v1/instance`; authenticated GET `/v1/me`; device revocation DELETE `/v1/me/device` | HTTPS instance host; bearer token in `Authorization` for account and revocation requests | 15 s; API and response shapes are checked. A `401` offers reconnection; it does not start a retry loop. |
+| Browser sign-in — configured Planar instance | GET `/connect` opens in `WebBrowser.openAuthSessionAsync` with the exact redirect URI, random state, S256 challenge and optional device label. POST `/v1/auth/token` sends the one-time code, verifier and redirect URI in JSON. | State and challenge are in the browser URL; the code and verifier are only in the token request body. Password and OpenID Connect credentials stay in the browser. | 15 s for app HTTP; callback state is checked before code or denial. Code and verifier stay in memory and SecureStore receives only the resulting device token and HTTPS URL. |
+| Incremental backup — configured Planar instance | GET `/v1/backup/manifest`; POST `/v1/backup/flights` with up to 200 full flight rows; PUT `/v1/backup/tracks/{id}` with one completed track’s points and battery samples; queued deletions POST `/v1/backup/deletions` | Flight IDs and track IDs are in paths or JSON; complete records and points are in HTTPS request bodies; bearer token is in `Authorization` | 30 s per request; records have SHA-256 revisions and local change fingerprints. `401` stops and requests reconnection, `413` stops with a size message, and `429` pauses until `Retry-After`. Track uploads are sequential and skipped off Wi-Fi when the Wi-Fi-only setting is enabled. |
+| Backup restore — configured Planar instance | GET `/v1/backup/flights?after={id}&limit=200`; GET `/v1/backup/tracks/{id}` | Flight IDs appear in pagination query and track IDs in paths; row and point data are in response bodies | 30 s per request; complete responses are validated before inserting each page or track. Existing local flights are never overwritten, and a track with all points is inserted in one serialized SQLite transaction. |
 | Expo Push token enrolment | Expo Notifications SDK POSTs native device push token, device ID, application ID, EAS project ID, token type and development/production mode to `exp.host`; an automatic token refresh may later send device ID, native token, app ID, type and mode to `push/updateDeviceToken`. | No flight details in the URL. | Expo Notifications controls headers, error handling and retries; this app cannot set its User-Agent or a request deadline through the public SDK method. Initial enrolment occurs only when adding a remote watch. [Expo SDK 58 Notifications](https://docs.expo.dev/versions/v58.0.0/sdk/notifications/) |
 | METAR and TAF — AviationWeather.gov | GET; four-letter airport code | Airport code in query | 15 s including JSON body; `204` means no report, malformed and HTTP errors are surfaced. Results are cached in memory for five minutes. |
 | Incoming aircraft — adsb.lol | GET; aircraft registration | Registration in path | 15 s; `204`/`404` mean no result, `429` is surfaced. Results and duplicate requests are cached in memory for 90 s. |
@@ -29,14 +33,16 @@ the local PMTiles and glyph files.
 
 ## Data and limits
 
-No app-owned request contains a passenger name, email address, account identifier, boarding pass
-contents or the live GNSS track. Flight numbers, dates, airport pairs and registrations are travel
-context and may be personal when linked to someone; provider GET APIs put these values in URL paths
-or queries. Terrain tile coordinates can also reveal coarse geographic context. These URL fields
-cannot be moved to request bodies without changing provider APIs or introducing a proxy. Airport-plan
-queries send coordinates in the POST body. A configured Planar instance receives watch details and
-the Expo Push token for remote monitoring. Providers and hosting services can see the connection IP
-address; app-owned HTTP also sends the documented User-Agent.
+No app-owned request sends boarding pass contents or the live GNSS track. `GET /v1/me` returns the
+account name and email to the phone; the request identifies the device account through its bearer
+token. When backup is enabled, the chosen instance receives complete saved flight rows and completed
+tracks, including point arrays, summaries and battery samples. Flight numbers, dates, airport pairs,
+seat values and track points are travel data and may be personal. Provider GET APIs put some values
+in URL paths or queries. Terrain tile coordinates can also reveal coarse geographic context. These
+URL fields cannot be moved to request bodies without changing provider APIs or introducing a proxy.
+Airport-plan queries send coordinates in the POST body. A configured Planar instance also receives
+watch details and the Expo Push token for remote monitoring. Providers and hosting services can see
+the connection IP address; app-owned HTTP also sends the documented User-Agent.
 
 API keys for AeroDataBox and FlightAware use headers. The AirLabs endpoint requires its API key in
 the URL query; this remains a provider-specific exception. The key is not logged by app code, but

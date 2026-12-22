@@ -49,3 +49,9 @@ test('a failed reset step is reported and later steps still run', async () => {
   assert.deepEqual(ran, RESET_STEPS[scope]);
   assert.deepEqual(failures, [{ step: 'remote-watches', message: 'offline' }]);
 });
+
+test('reset scopes never include a remote backup deletion step', () => {
+  for (const steps of Object.values(RESET_STEPS)) {
+    assert.equal(steps.includes('backup-deletions' as ResetStep), false);
+  }
+});

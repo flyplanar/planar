@@ -9,6 +9,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { listFlights } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
+import { getPlanarInstanceCredentials } from '@/providers/instance';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
 import { flightPackStatus } from './manager';
@@ -21,7 +22,15 @@ const MAX_PER_RUN = 2;
 
 TaskManager.defineTask(PREPARE_TASK, async () => {
   try {
-    const { autoPrepare, widgetBackgroundUpdates } = useSettings.getState();
+    const { autoPrepare, widgetBackgroundUpdates, autoInstanceBackup } = useSettings.getState();
+    if (autoInstanceBackup) {
+      const { runBackupSync } = await import('@/backup/sync');
+      const backup = await runBackupSync({ automatic: true });
+      if (backup.kind === 'auth-required' || backup.kind === 'offline' || backup.kind === 'error') {
+        // The next system-scheduled run can retry; no credential prompt is shown here.
+        if (!autoPrepare && !widgetBackgroundUpdates) return BackgroundTask.BackgroundTaskResult.Failed;
+      }
+    }
     if (!autoPrepare || !(await mayAutoDownload())) {
       if (widgetBackgroundUpdates) await syncNextFlightWidget();
       return BackgroundTask.BackgroundTaskResult.Success;
@@ -51,11 +60,17 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
 });
 
 /** Register or unregister the shared background worker according to its enabled features. */
-export async function syncBackgroundTasks(autoPrepare: boolean, widgetBackgroundUpdates: boolean): Promise<void> {
+export async function syncBackgroundTasks(
+  autoPrepare: boolean,
+  widgetBackgroundUpdates: boolean,
+  autoInstanceBackup = useSettings.getState().autoInstanceBackup,
+): Promise<void> {
   try {
     if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
     const registered = await TaskManager.isTaskRegisteredAsync(PREPARE_TASK);
-    const enabled = autoPrepare || widgetBackgroundUpdates;
+    // On by default, but there is nothing to back up to until an instance is connected.
+    const backsUp = autoInstanceBackup && (await getPlanarInstanceCredentials().catch(() => null)) !== null;
+    const enabled = autoPrepare || widgetBackgroundUpdates || backsUp;
     if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
     if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
   } catch (e) {
