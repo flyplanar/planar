@@ -728,6 +728,8 @@ export const fr: Translations = {
   flightSheet: {
     flightLabel: 'Vol {{number}}',
     routeLabel: 'De {{from}} à {{to}}',
+    close: 'Fermer le vol',
+    takeoff: 'Décollage {{when}}',
     phase: {
       before: 'Pas encore parti',
       enRoute: 'En route',

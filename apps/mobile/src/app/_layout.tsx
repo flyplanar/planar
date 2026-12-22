@@ -69,7 +69,7 @@ function useReminderLinks() {
       return;
     }
     if (typeof url === 'string' && url.startsWith('/flight/')) {
-      router.push({ pathname: '/flight/[id]', params: { id: url.slice('/flight/'.length) } });
+      router.push({ pathname: '/flight/[id]', params: { id: url.slice('/flight/'.length) } }, { withAnchor: true });
       // Otherwise the same tap navigates again whenever the root layout mounts again.
       Notifications.clearLastNotificationResponse();
       return;
@@ -79,7 +79,7 @@ function useReminderLinks() {
     void findFlightByNumberDate(data.number, data.date)
       .then((flight) => {
         if (!flight) return;
-        router.push({ pathname: '/flight/[id]', params: { id: flight.id } });
+        router.push({ pathname: '/flight/[id]', params: { id: flight.id } }, { withAnchor: true });
         void refreshInstanceFlightStatus(flight).catch(() => undefined).finally(() => syncNextFlightWidget());
       })
       .catch(() => undefined)

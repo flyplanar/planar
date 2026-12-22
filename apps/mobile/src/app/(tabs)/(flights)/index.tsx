@@ -1,5 +1,5 @@
 import { connectionBetween, departureInstantOf, distanceM, flightPhase, localDateString, type FlightStatusReport } from '@planar/shared';
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect, usePathname } from 'expo-router';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,19 +12,22 @@ import { ConnectionLink } from '@/components/flights/connection-link';
 import { CurrentFlightBanner } from '@/components/flights/current-flight-banner';
 import { withAlpha } from '@/components/flights/flight-meta';
 import { FlightsMap } from '@/components/flights/flights-map';
+import { FLIGHT_SHEET_REST } from '@/components/flight/sheet-detents';
 import { Glyph } from '@/components/flights/glyph';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
 import { formatKm } from '@/components/format';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, PrimaryButton } from '@/components/ui';
-import { getAirportByCode } from '@/db/airports';
+import { loadCities } from '@/db/cities';
 import { getFlightStatus } from '@/db/flight-status';
-import { listFlights, type FlightRow } from '@/db/flights';
+import { getFlight, listFlights, type FlightRow } from '@/db/flights';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { useTracking } from '@/tracking/store';
 
 const SHEET_RADIUS = 28;
+/** Settles without going past its target, like a system sheet: an overshoot would show the map under it. */
+const SHEET_SPRING = { duration: 380, dampingRatio: 1 };
 
 interface ScreenData {
   /** Flights that may still be ahead or under way: from yesterday on (overnight flights). */
@@ -33,28 +36,6 @@ interface ScreenData {
   earlier: number;
   reports: Record<string, FlightStatusReport | null>;
   cities: Record<string, string>;
-}
-
-/** City names by airport ident, kept for the session (the airports database is read-only). */
-const cityCache = new Map<string, string | null>();
-
-async function loadCities(flights: readonly FlightRow[]): Promise<Record<string, string>> {
-  const idents = [...new Set(flights.flatMap((f) => [f.dep_ident, f.arr_ident]))];
-  await Promise.all(
-    idents
-      .filter((id) => !cityCache.has(id))
-      .map((id) =>
-        getAirportByCode(id)
-          .then((a) => cityCache.set(id, a?.city ?? null))
-          .catch(() => undefined),
-      ),
-  );
-  const out: Record<string, string> = {};
-  for (const id of idents) {
-    const city = cityCache.get(id);
-    if (city) out[id] = city;
-  }
-  return out;
 }
 
 async function loadScreen(): Promise<ScreenData> {
@@ -112,6 +93,25 @@ function FlightList({ flights, reports, cities, now }: { flights: FlightRow[]; r
   });
 }
 
+/** Flight whose sheet is open over this screen (route `/flight/[id]`), read again if it is not listed. */
+function useOpenFlight(listed: readonly FlightRow[]): { id: string | null; flight: FlightRow | null } {
+  const id = /^\/flight\/([^/]+)$/.exec(usePathname())?.[1] ?? null;
+  const known = id ? listed.find((f) => f.id === id) : undefined;
+  const [fetched, setFetched] = useState<FlightRow | null>(null);
+  const missing = id && !known ? id : null;
+  useEffect(() => {
+    if (!missing) return;
+    let active = true;
+    void getFlight(missing)
+      .then((flight) => active && setFetched(flight))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [missing]);
+  return { id, flight: known ?? (fetched && fetched.id === id ? fetched : null) };
+}
+
 /** Round "+" button beside the large title, tinted with the accent like a system bordered button. */
 function AddButton({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
@@ -164,6 +164,7 @@ export default function FlightsScreen() {
   );
 
   const add = () => router.push('/add');
+  const openFlight = (id: string) => router.push({ pathname: '/flight/[id]', params: { id } });
   const heroHeight = insets.top + Math.round(Math.min(320, Math.max(210, height * 0.3)));
   const expandedTop = heroHeight;
   const collapsedTop = Math.min(height - 180, Math.max(expandedTop + 120, height * 0.68));
@@ -180,14 +181,17 @@ export default function FlightsScreen() {
     },
     onDeactivate: () => {
       const collapsed = sheetTop.get() > (expandedTop + collapsedTop) / 2;
-      sheetTop.set(withSpring(collapsed ? collapsedTop : expandedTop, { damping: 24, stiffness: 220 }));
+      sheetTop.set(withSpring(collapsed ? collapsedTop : expandedTop, SHEET_SPRING));
       runOnJS(setSheetCollapsed)(collapsed);
     },
   });
 
+  const open = useOpenFlight(data?.flights ?? []);
+  // The list steps aside while a flight is open: only its route and its sheet remain on the map.
+  const restTop = open.id ? height + SHEET_RADIUS : sheetCollapsed ? collapsedTop : expandedTop;
   useEffect(() => {
-    sheetTop.set(withSpring(sheetCollapsed ? collapsedTop : expandedTop, { damping: 24, stiffness: 220 }));
-  }, [collapsedTop, expandedTop, sheetCollapsed, sheetTop]);
+    sheetTop.set(withSpring(restTop, SHEET_SPRING));
+  }, [restTop, sheetTop]);
 
   const toggleSheet = () => setSheetCollapsed((collapsed) => !collapsed);
   // Flights leave this tab for the logbook an hour after landing, also while the screen stays open.
@@ -218,9 +222,10 @@ export default function FlightsScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <FlightsMap
         flights={mapFlights}
-        muted={!currentFlight && !active.length}
-        bottomInset={height - expandedTop}
-        style={StyleSheet.absoluteFill}
+        focused={open.flight}
+        cities={data?.cities ?? {}}
+        visibleBottom={open.id ? Math.round(insets.top + (height - insets.top) * (1 - FLIGHT_SHEET_REST)) : sheetCollapsed ? collapsedTop : expandedTop}
+        onOpen={openFlight}
       />
       <Animated.View
         style={[

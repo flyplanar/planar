@@ -1,11 +1,13 @@
 import { PACK_LIMIT_BYTES } from '@planar/shared';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlightHero } from '@/components/flight/flight-hero';
+import { FlightJourney, FlightSheetBar } from '@/components/flight/flight-journey';
 import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
-import { daysFromToday, useFlightStatus } from '@/components/flight/use-flight-status';
+import { daysFromToday, useFlightStatus, type FlightStatusState } from '@/components/flight/use-flight-status';
 import { AirportWeather } from '@/components/flight/weather-card';
 import { FlightDetailsSection, FlightStatusCard } from '@/components/flight-status-card';
 import { formatMegabytes } from '@/components/format';
@@ -13,6 +15,7 @@ import { IncomingAircraftCard } from '@/components/incoming-aircraft-card';
 import { SheetRow, SheetSection } from '@/components/kit/flight-sheet';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, PrimaryButton } from '@/components/ui';
+import { loadCities } from '@/db/cities';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { syncReminders } from '@/notifications/reminders';
 import { deleteFlightAndPacks, estimateFlight, flightPackStatus, missingAirportPlans, type PackStatus } from '@/packs/manager';
@@ -182,15 +185,14 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   );
 }
 
-function FlightSheet({ flight }: { flight: FlightRow }) {
-  const clearance = useTabBarClearance();
+/** Leave the flight; opened from a link on its own, there is nothing beneath it to go back to. */
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+/** Everything about a flight below its heading, shared by the map sheet and the Logbook page. */
+function FlightSections({ flight, status }: { flight: FlightRow; status: FlightStatusState }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
-  const status = useFlightStatus(flight);
   // Current reports say nothing about a flight that is over: weather is shown from the day before on.
   const showWeather = daysFromToday(flight.departure_date) >= -1;
-  const number = useDisplayFlightNumber(flight);
-  const title = number ?? `${flight.dep_code} → ${flight.arr_code}`;
 
   const confirmDelete = () =>
     Alert.alert(t('flights.deleteConfirm'), undefined, [
@@ -198,13 +200,48 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
       {
         text: t('flights.delete'),
         style: 'destructive',
-        onPress: () => void deleteFlightAndPacks(flight.id).then(() => (router.back(), syncReminders())),
+        onPress: () => void deleteFlightAndPacks(flight.id).then(() => (leave(), syncReminders())),
       },
     ]);
 
   return (
     <>
-      <Stack.Screen options={{ title }} />
+      <FlightStatusCard flight={flight} state={status} />
+      <FlightDetailsSection flight={flight} report={status.report} />
+      {showWeather ? (
+        <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
+          <AirportWeather key="dep" ident={flight.dep_ident} label={t('status.departure')} />
+          <AirportWeather key="arr" ident={flight.arr_ident} label={t('status.arrival')} />
+        </SheetSection>
+      ) : null}
+      <OfflineSection flight={flight} />
+      <IncomingAircraftCard flight={flight} report={status.report} />
+      <SheetSection>
+        {status.hasNumber && status.hasKey ? (
+          <SheetRow
+            key="refresh"
+            icon={{ ios: 'arrow.clockwise', fallback: '↻' }}
+            label={status.busy ? t('status.refreshing') : t('status.refresh')}
+            tone="accent"
+            busy={status.busy}
+            onPress={() => void status.refresh()}
+          />
+        ) : null}
+        <SheetRow key="delete" icon={{ ios: 'trash', fallback: '✕' }} label={t('flights.delete')} tone="destructive" onPress={confirmDelete} />
+      </SheetSection>
+    </>
+  );
+}
+
+/** Flight page of the Logbook, with its own still map. */
+function FlightPage({ flight }: { flight: FlightRow }) {
+  const clearance = useTabBarClearance();
+  const { colors } = useTheme();
+  const status = useFlightStatus(flight);
+  const number = useDisplayFlightNumber(flight);
+  return (
+    <>
+      <Stack.Screen options={{ title: number ?? `${flight.dep_code} → ${flight.arr_code}` }} />
       <ScrollView
         testID="flight-details"
         contentInsetAdjustmentBehavior="automatic"
@@ -212,39 +249,64 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
         contentContainerStyle={[styles.content, clearance]}
       >
         <FlightHero flight={flight} report={status.report} />
-        <FlightStatusCard flight={flight} state={status} />
-        <FlightDetailsSection flight={flight} report={status.report} />
-        {showWeather ? (
-          <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
-            <AirportWeather key="dep" ident={flight.dep_ident} label={t('status.departure')} />
-            <AirportWeather key="arr" ident={flight.arr_ident} label={t('status.arrival')} />
-          </SheetSection>
-        ) : null}
-        <OfflineSection flight={flight} />
-        <IncomingAircraftCard flight={flight} report={status.report} />
-        <SheetSection>
-          {status.hasNumber && status.hasKey ? (
-            <SheetRow
-              key="refresh"
-              icon={{ ios: 'arrow.clockwise', fallback: '↻' }}
-              label={status.busy ? t('status.refreshing') : t('status.refresh')}
-              tone="accent"
-              busy={status.busy}
-              onPress={() => void status.refresh()}
-            />
-          ) : null}
-          <SheetRow key="delete" icon={{ ios: 'trash', fallback: '✕' }} label={t('flights.delete')} tone="destructive" onPress={confirmDelete} />
-        </SheetSection>
+        <FlightSections flight={flight} status={status} />
       </ScrollView>
     </>
   );
 }
 
+/** Flight sheet over the Flights map, which shows the route: the sheet starts with the journey. */
+function FlightSheet({ flight }: { flight: FlightRow }) {
+  const { bottom } = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const status = useFlightStatus(flight);
+  const [cities, setCities] = useState<Record<string, string>>({});
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let active = true;
+    void loadCities([flight]).then((c) => active && setCities(c));
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [flight]);
+
+  return (
+    <ScrollView
+      testID="flight-details"
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={{ paddingBottom: bottom + spacing.xl }}
+      stickyHeaderIndices={[0]}
+    >
+      <FlightSheetBar flight={flight} onClose={leave} />
+      <View style={styles.content}>
+        <FlightJourney flight={flight} report={status.report} cities={cities} now={now} />
+        <FlightSections flight={flight} status={status} />
+      </View>
+    </ScrollView>
+  );
+}
+
+/** Close the sheet when another tab takes over (settings, in flight): it would stay on top of it. */
+function useCloseWithTab(enabled: boolean) {
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!enabled) return;
+    return navigation.addListener('blur', () => {
+      const state = navigation.getState();
+      const parentMoved = !!state && state.routes[state.index ?? 0]?.name === 'flight/[id]';
+      if (parentMoved && navigation.canGoBack()) navigation.goBack();
+    });
+  }, [enabled, navigation]);
+}
+
 /**
- * Flight sheet for the `id` route param. Mounted by the Flights stack and by the Logbook stack, so
- * it only goes back within the stack it was opened in and never links by relative path.
+ * The flight of the `id` route param: a sheet over the map in the Flights stack, a page in the
+ * Logbook stack. It only goes back within the stack it was opened in and never links by relative path.
  */
-export default function FlightScreen() {
+export default function FlightScreen({ sheet = false }: { sheet?: boolean }) {
+  useCloseWithTab(sheet);
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -269,7 +331,7 @@ export default function FlightScreen() {
       <View style={[styles.center, styles.notFound, { backgroundColor: colors.background }]}>
         <AppText variant="headline" accessibilityRole="alert">{t('flights.loadErrorBody')}</AppText>
         <PrimaryButton label={t('flights.retry')} onPress={() => setReloadIndex((value) => value + 1)} />
-        <PrimaryButton label={t('flights.backToFlights')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <PrimaryButton label={t('flights.backToFlights')} onPress={leave} />
       </View>
     );
   }
@@ -278,11 +340,11 @@ export default function FlightScreen() {
     return (
       <View style={[styles.center, styles.notFound, { backgroundColor: colors.background }]}>
         <AppText variant="headline">{t('flights.notFound')}</AppText>
-        <PrimaryButton label={t('flights.backToFlights')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <PrimaryButton label={t('flights.backToFlights')} onPress={leave} />
       </View>
     );
   }
-  return <FlightSheet flight={flight} />;
+  return sheet ? <FlightSheet flight={flight} /> : <FlightPage flight={flight} />;
 }
 
 const styles = StyleSheet.create({

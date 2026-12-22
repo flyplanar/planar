@@ -726,6 +726,8 @@ export const en = {
   flightSheet: {
     flightLabel: 'Flight {{number}}',
     routeLabel: 'From {{from}} to {{to}}',
+    close: 'Close flight',
+    takeoff: 'Takeoff {{when}}',
     phase: {
       before: 'Not departed yet',
       enRoute: 'On its way',
