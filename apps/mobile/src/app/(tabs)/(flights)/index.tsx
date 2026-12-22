@@ -143,20 +143,21 @@ export default function FlightsScreen() {
   const trackingMode = useTracking((s) => s.mode);
   const trackingFlightId = useTracking((s) => s.flightId);
   const [data, setData] = useState<ScreenData | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [failedLoad, setFailedLoad] = useState<number | null>(null);
+  const loadError = failedLoad !== null;
   const [reloadIndex, setReloadIndex] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      void reloadIndex; // "Retry" changes it, which runs this effect again.
       let active = true;
       setNow(new Date());
-      setLoadError(false);
+      setFailedLoad(null);
       loadScreen()
         .then((d) => active && setData(d))
-        .catch(() => active && setLoadError(true));
+        // "Retry" changes the number, which runs this effect again: it must be used, or the React compiler drops it.
+        .catch(() => active && setFailedLoad(reloadIndex));
       // Keep the countdowns fresh while the list is on screen.
       const timer = setInterval(() => setNow(new Date()), 60_000);
       return () => {
