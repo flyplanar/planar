@@ -115,7 +115,7 @@ docs/                    Cadrage, notes de conception
 | **Plan d'aéroport** (façon AirTrail) | OSM `aeroway` : runway, taxiway, taxilane, apron, terminal, gate, parking_position. Couche **à schéma maison**, superposée au fond | **0,2–3 Mo par aéroport** | La CI génère une couche monde (~180 Mo, z9–14, ODbL) ; l'app en extrait la bbox de chaque aéroport par Range | À l'ajout du vol |
 | **Corridor** | Protomaps **z7–10**, ±100 km autour de la route, **plafonné à 64 Mo** (D10) | **≈ 50–55 Mo** (Paris–Nice 52, Paris–NYC 54) ; au-delà de 64 Mo, réduit automatiquement | Extraction **côté client par Range** (≈ 50 requêtes) depuis les assets « monde z0–9 » (1,6 Go) et « z10 » (2 × ~1,1 Go), ou depuis l'instance | À l'ajout du vol, Wi-Fi |
 | **Relief (AGL)** | AWS Terrain Tiles terrarium z8 (open data, sans clé), décodage PNG en JS | ≈ 4–25 Mo par vol | `s3.amazonaws.com/elevation-tiles-prod` | Idem |
-| **POI** | Natural Earth (DP) + GeoNames cities15000 (CC BY) embarqués ; sommets OSM/GeoNames et résumés Wikipedia par corridor | ~3 Mo embarqués + < 1 Mo par vol | Embarqué / CI / API Wikipedia (User-Agent dédié) | Idem |
+| **POI** | Natural Earth (DP) + GeoNames cities15000 (CC BY) embarqués ; sommets OSM/GeoNames par corridor | ~3 Mo embarqués + < 1 Mo par vol | Embarqué / CI | Idem |
 | **Total** | | **≈ 65–75 Mo par vol** (en plusieurs packs, chacun ≤ 64 Mo) + 45 Mo une seule fois | | |
 
 Pourquoi ces choix :
@@ -281,7 +281,6 @@ Chaque sous-lot se termine dans sa session, avec code, tests, instructions et li
 - AWS Terrain Tiles / Mapzen (attribution de chaque source)
 - GeoNames (CC BY 4.0)
 - Natural Earth et OurAirports (domaine public)
-- Wikipedia (CC BY-SA 4.0)
 - adsb.lol (ODbL)
 - AeroDataBox (lien obligatoire en gratuit)
 - tz-lookup (CC0)

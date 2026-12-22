@@ -51,7 +51,6 @@ Ce lot suit le relief et l'AGL déjà livrés dans `feat/j1c-relief`. L’AGL co
 ## 4. POI hors ligne : « Ce que tu survoles » (J1b)
 
 - **Livré** : villes, lacs et points de relief Natural Earth et villes GeoNames cities15000 découpés en fragments par `tools/data/build-pois.ts`, pack filtré par corridor pour chaque vol, liste « Lieux près du trajet » avec côté et écart à la route, noms sur la carte, crédits dans l’app. Voir [`docs/poi-hors-ligne.md`](poi-hors-ligne.md).
-- Reste : les résumés Wikipedia du cadrage.
 
 ## 5. Module natif `planar-sensors` (J2)
 
