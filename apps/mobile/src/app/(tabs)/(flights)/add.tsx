@@ -18,7 +18,7 @@ import { createFlight, getFlight } from '@/db/flights';
 import { syncNextFlightWidget } from '@/widgets/sync';
 import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
-import { watchFlightOnInstance } from '@/providers/instance';
+import { InstanceRequestError, watchFlightOnInstance } from '@/providers/instance';
 import { findRoute } from '@/providers/route-lookup';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -168,7 +168,14 @@ export default function AddFlightScreen() {
         try {
           const result = await watchFlightOnInstance(flight, i18n.language.toLowerCase().startsWith('fr') ? 'fr' : 'en');
           if (result === 'permission-denied') Alert.alert(t('flights.instanceWatchPermission'));
-        } catch {
+        } catch (error) {
+          if (error instanceof InstanceRequestError && error.status === 401) {
+            Alert.alert(t('settings.instanceBackupAuth'), undefined, [
+              { text: t('settings.cancel'), style: 'cancel' },
+              { text: t('settings.instanceReconnect'), onPress: () => router.push('/settings/instance') },
+            ]);
+            return;
+          }
           Alert.alert(t('flights.instanceWatchError'));
         }
       });

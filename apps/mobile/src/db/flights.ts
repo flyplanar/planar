@@ -78,6 +78,7 @@ export async function createFlight(f: NewFlight): Promise<void> {
       now,
     ],
   );
+  notifyBackupChange();
 }
 
 /** Add a row from a local diary file; legs already in the app (same day, route and number) are ignored. */
@@ -117,6 +118,7 @@ export async function importLoggedFlight(flight: ImportedFlightLog, departure: A
       flight.aircraftType, flight.durationMinutes, flight.departureAt, key,
     ],
   );
+  if (result.changes > 0) notifyBackupChange();
   return result.changes > 0;
 }
 
@@ -158,7 +160,57 @@ export async function findFlightByNumberDate(number: string, date: string): Prom
 
 export async function deleteFlight(id: string): Promise<void> {
   const db = await getAppDb();
-  await db.runAsync('DELETE FROM flights WHERE id = ?', [id]);
+  await db.withTransactionAsync(async () => {
+    const flight = await db.getFirstAsync<{ id: string }>('SELECT id FROM flights WHERE id = ?', [id]);
+    if (!flight) return;
+    await db.runAsync(
+      `INSERT INTO backup_deletion_queue (kind, record_id, queued_at) VALUES ('flight', ?, ?)
+       ON CONFLICT(kind, record_id) DO UPDATE SET queued_at = MAX(excluded.queued_at, backup_deletion_queue.queued_at + 1)`,
+      [id, Date.now()],
+    );
+    await db.runAsync("DELETE FROM backup_record_state WHERE kind = 'flight' AND record_id = ?", [id]);
+    await db.runAsync('DELETE FROM flights WHERE id = ?', [id]);
+  });
+  notifyBackupChange();
+}
+
+/** Local flight rows in bounded, stable-ID pages for backup. */
+export async function listFlightsForBackup(after: string | null, limit = 200): Promise<FlightRow[]> {
+  const db = await getAppDb();
+  if (after === null) return db.getAllAsync<FlightRow>('SELECT * FROM flights ORDER BY id LIMIT ?', [limit]);
+  return db.getAllAsync<FlightRow>('SELECT * FROM flights WHERE id > ? ORDER BY id LIMIT ?', [after, limit]);
+}
+
+export async function listFlightIdentities(): Promise<{ id: string; external_key: string | null }[]> {
+  const db = await getAppDb();
+  return db.getAllAsync('SELECT id, external_key FROM flights');
+}
+
+/** Insert validated server rows without replacing any local flight. */
+export async function insertRestoredFlights(rows: readonly Record<string, unknown>[]): Promise<FlightRow[]> {
+  if (!rows.length) return [];
+  const db = await getAppDb();
+  const columns = [
+    'id', 'carrier', 'number', 'departure_date', 'dep_ident', 'dep_code', 'dep_name', 'dep_lat', 'dep_lon',
+    'arr_ident', 'arr_code', 'arr_name', 'arr_lat', 'arr_lon', 'seat', 'source', 'created_at', 'updated_at',
+    'airline_name', 'aircraft_type', 'duration_min', 'departure_at', 'external_key',
+  ] as const;
+  const inserted: FlightRow[] = [];
+  await db.withTransactionAsync(async () => {
+    const statement = await db.prepareAsync(
+      `INSERT OR IGNORE INTO flights (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+    );
+    try {
+      for (const row of rows) {
+        const result = await statement.executeAsync(columns.map((column) => row[column] as string | number | null));
+        if (result.changes > 0) inserted.push(row as unknown as FlightRow);
+      }
+    } finally {
+      await statement.finalizeAsync();
+    }
+  });
+  if (inserted.length) notifyBackupChange();
+  return inserted;
 }
 
 /** The flight to follow in the In flight tab: the nearest upcoming one, today first. */
@@ -168,4 +220,8 @@ export async function nextFlight(today: string): Promise<FlightRow | null> {
     'SELECT * FROM flights WHERE departure_date >= ? ORDER BY departure_date, created_at LIMIT 1',
     [today],
   );
+}
+
+function notifyBackupChange(): void {
+  void import('@/backup/sync').then(({ requestAutomaticBackupSync }) => requestAutomaticBackupSync()).catch(() => undefined);
 }

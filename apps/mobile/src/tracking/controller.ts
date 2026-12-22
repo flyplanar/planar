@@ -12,7 +12,7 @@ import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
 import { clearAndroidTrackingNotification } from './android-notification';
-import { isDataResetInProgress } from './reset-guard';
+import { acquireAppOperationLock, isDataResetInProgress } from './reset-guard';
 
 let releaseBarometer: (() => void) | null = null;
 let releaseGnss: (() => void) | null = null;
@@ -40,48 +40,55 @@ function dropGnss(): void {
  * Never rejects: failures end up in the store's `error`.
  */
 export async function startTracking(flightId: string | null = null): Promise<void> {
-  const { status } = useTracking.getState();
-  if (status === 'tracking' || status === 'starting') return;
-  if (isDataResetInProgress()) {
-    useTracking.setState({ error: t('inflight.resetInProgress') });
-    return;
-  }
-  useTracking.setState({ status: 'starting', error: null });
-  let createdId: string | null = null;
+  const releaseOperation = await acquireAppOperationLock();
   try {
-    const perm = await Location.requestForegroundPermissionsAsync();
-    if (perm.status !== 'granted') {
-      useTracking.setState({ status: 'error', error: t('inflight.permissionDenied') });
+    const { status } = useTracking.getState();
+    if (status === 'tracking' || status === 'starting') return;
+    if (isDataResetInProgress()) {
+      useTracking.setState({ error: t('inflight.resetInProgress') });
       return;
     }
-    await closeStaleTracks(null);
-    createdId = Crypto.randomUUID();
-    await createTrack(createdId, Date.now(), flightId);
-    useTracking.setState({
-      trackId: createdId,
-      mode: 'gnss',
-      flightId,
-      points: [],
-      last: null,
-      rejected: 0,
-      filter: initialFilter(),
-      phaseState: initialPhaseState(),
-      satellitesInView: null,
-      satellitesUsedInFix: null,
-      meanCn0DbHz: null,
-    });
-    await sampleBattery(createdId, true).catch(() => undefined);
-    releaseGnss ??= acquireGnssMonitor();
-    releaseBarometer ??= await acquireBarometer();
-    await Location.startLocationUpdatesAsync(LOCATION_TASK, locationOptions('dynamic'));
-    beginSampling('dynamic');
-    useTracking.setState({ status: 'tracking' });
+    useTracking.setState({ status: 'starting', error: null });
+    let createdId: string | null = null;
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') {
+        useTracking.setState({ status: 'error', error: t('inflight.permissionDenied') });
+        return;
+      }
+      await closeStaleTracks(null);
+      createdId = Crypto.randomUUID();
+      await createTrack(createdId, Date.now(), flightId);
+      useTracking.setState({
+        trackId: createdId,
+        mode: 'gnss',
+        flightId,
+        points: [],
+        last: null,
+        rejected: 0,
+        filter: initialFilter(),
+        phaseState: initialPhaseState(),
+        satellitesInView: null,
+        satellitesUsedInFix: null,
+        meanCn0DbHz: null,
+      });
+      await sampleBattery(createdId, true).catch(() => undefined);
+      releaseGnss ??= acquireGnssMonitor();
+      releaseBarometer ??= await acquireBarometer();
+      await Location.startLocationUpdatesAsync(LOCATION_TASK, locationOptions('dynamic'));
+      beginSampling('dynamic');
+      useTracking.setState({ status: 'tracking' });
+    } catch (e) {
+      dropBarometer();
+      dropGnss();
+      if (createdId) forgetBatteryTrack(createdId);
+      if (createdId) await deleteTrack(createdId).catch(() => undefined);
+      useTracking.setState({ status: 'error', error: message(e), trackId: null, mode: null });
+    }
   } catch (e) {
-    dropBarometer();
-    dropGnss();
-    if (createdId) forgetBatteryTrack(createdId);
-    if (createdId) await deleteTrack(createdId).catch(() => undefined);
     useTracking.setState({ status: 'error', error: message(e), trackId: null, mode: null });
+  } finally {
+    releaseOperation();
   }
 }
 
