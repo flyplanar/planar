@@ -47,6 +47,11 @@ const get = async (url: string, init: { headers: Record<string, string> }) => {
 /** Last automatic attempt per flight, successful or not, and when the next one is allowed. */
 const nextAutoAttempt = new Map<string, number>();
 
+/** Forget per-flight refresh timing after the local flight list is cleared. */
+export function clearFlightStatusMemoryCache(): void {
+  nextAutoAttempt.clear();
+}
+
 /** Whether an automatic refresh may run now for this flight (on-demand refreshes always may). */
 export function mayAutoRefresh(flightId: string, storedFetchedAt: number | null): boolean {
   const now = Date.now();

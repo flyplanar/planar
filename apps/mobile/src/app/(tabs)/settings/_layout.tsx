@@ -11,6 +11,7 @@ export default function Layout() {
       <Stack.Screen name="packs" options={{ title: t('settings.packsTitle') }} />
       <Stack.Screen name="status" options={{ title: t('settings.statusTitle') }} />
       <Stack.Screen name="credits" options={{ title: t('settings.creditsTitle') }} />
+      <Stack.Screen name="data" options={{ title: t('settings.myDataTitle') }} />
       <Stack.Screen name="privacy" options={{ title: t('settings.privacyTitle') }} />
       <Stack.Screen
         name="import-flighty"

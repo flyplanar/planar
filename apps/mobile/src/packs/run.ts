@@ -11,9 +11,31 @@ import { fetchAirportPlans, FlightDeletedError, prepareFlight, type PackStatus }
 import { setPrepare } from './store';
 
 const running = new Map<string, Promise<PackStatus>>();
+let resetLocked = false;
+let resetQueue: Promise<void> = Promise.resolve();
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Hold off new pack downloads and wait for existing downloads before deleting their files. */
+export async function withPackResetLock<T>(task: () => Promise<T>): Promise<T> {
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const previous = resetQueue;
+  resetQueue = previous.then(() => current);
+  await previous;
+  resetLocked = true;
+  try {
+    await Promise.all([...running.values(), ...runningPlans.values()].map((job) => job.catch(() => undefined)));
+    return await task();
+  } finally {
+    resetLocked = false;
+    release();
+  }
+}
+
 export function runPrepare(flight: FlightRow): Promise<PackStatus> {
+  if (resetLocked) return Promise.reject(new Error('Offline map reset is in progress'));
   const current = running.get(flight.id);
   if (current) return current;
   const job = (async () => {
@@ -21,7 +43,7 @@ export function runPrepare(flight: FlightRow): Promise<PackStatus> {
     try {
       const status = await prepareFlight(flight, (step, done, total) => setPrepare(flight.id, { step, done, total }));
       setPrepare(flight.id, { phase: 'idle', step: null });
-      void runAirportPlans(flight);
+      void runAirportPlans(flight).catch(() => undefined);
       void syncReminders();
       return status;
     } catch (e) {
@@ -39,6 +61,7 @@ const runningPlans = new Map<string, Promise<void>>();
 
 /** Fetch the airport plans a flight lacks. Started after each preparation; never throws. */
 export function runAirportPlans(flight: FlightRow): Promise<void> {
+  if (resetLocked) return Promise.resolve();
   const current = runningPlans.get(flight.id);
   if (current) return current;
   setPrepare(flight.id, { airports: true });

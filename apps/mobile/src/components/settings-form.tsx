@@ -96,6 +96,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
 
       <SettingsSection>
         <SettingsNavRow title={t('settings.creditsTitle')} icon={SETTINGS_ICONS.credits} onPress={() => router.push('/settings/credits')} />
+        <SettingsNavRow title={t('settings.myDataTitle')} icon={SETTINGS_ICONS.storage} onPress={() => router.push('/settings/data')} />
         <SettingsNavRow title={t('settings.privacyTitle')} icon={SETTINGS_ICONS.privacy} onPress={() => router.push('/settings/privacy')} />
       </SettingsSection>
 

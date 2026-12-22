@@ -21,6 +21,8 @@ const MAX_FLIGHTS = 8;
 const AFTER_DEPARTURE_MS = 60 * 60_000;
 const QUIET_STATUSES = new Set(['scheduled', 'on_time', 'unknown']);
 const DONE_STATUSES = new Set(['landed', 'arrived']);
+let updatesPaused = false;
+const activeUpdates = new Set<Promise<void>>();
 /**
  * How long an Android snapshot may stay on screen before the background task replaces it. The
  * task asks for hourly runs, but WorkManager defers them under Doze and in the rarer standby
@@ -103,6 +105,28 @@ async function propsAt(at: number, candidates: Candidate[], options: SnapshotOpt
 
 /** Rebuild the iOS timeline or refresh the Android snapshot from the flight list; never throws. */
 export async function syncNextFlightWidget(): Promise<void> {
+  if (updatesPaused) return;
+  const update = doSyncNextFlightWidget();
+  activeUpdates.add(update);
+  try {
+    await update;
+  } finally {
+    activeUpdates.delete(update);
+  }
+}
+
+/** Wait for widget writes already in flight and hold off new ones while its data is cleared. */
+export async function withWidgetUpdatesPaused<T>(task: () => Promise<T>): Promise<T> {
+  updatesPaused = true;
+  try {
+    await Promise.all([...activeUpdates]);
+    return await task();
+  } finally {
+    updatesPaused = false;
+  }
+}
+
+async function doSyncNextFlightWidget(): Promise<void> {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
   try {
     const now = Date.now();

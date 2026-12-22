@@ -8,6 +8,12 @@ const TIMEOUT_MS = 15_000;
 const aircraftCache = new Map<string, { expiresAt: number; value: IncomingAircraft | null }>();
 const aircraftRequests = new Map<string, Promise<IncomingAircraft | null>>();
 
+/** Forget transient ADS-B positions and aliases after deleting flight data. */
+export function clearIncomingAircraftMemoryCache(): void {
+  aircraftCache.clear();
+  aircraftRequests.clear();
+}
+
 const get = async (url: string, init: { headers: Record<string, string> }) => {
   return requestWithTimeout(url, init, TIMEOUT_MS, async (response) => {
     const body: unknown = response.status === 204 || response.status === 404 || response.status === 429

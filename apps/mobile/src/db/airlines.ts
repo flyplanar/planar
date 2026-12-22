@@ -31,6 +31,13 @@ const airlineCache = new Map<string, AirlineRow | null>();
 const pendingLookups = new Map<string, Promise<AirlineRow | null>>();
 let attributionsPromise: Promise<string[]> | undefined;
 
+/** Drop user/session-derived lookup results before a full local data reset. */
+export function clearAirlineMemoryCache(): void {
+  airlineCache.clear();
+  pendingLookups.clear();
+  attributionsPromise = undefined;
+}
+
 async function openAirlinesDb(): Promise<SQLite.SQLiteDatabase> {
   const asset = Asset.fromModule(AIRLINES_ASSET);
   const previous = await Storage.getItem(HASH_KEY);

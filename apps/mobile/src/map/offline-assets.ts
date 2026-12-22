@@ -58,8 +58,10 @@ function fillMissingGlyphRanges(fontsDir: Directory): void {
 }
 
 let installing: Promise<OfflineMap> | undefined;
+let resetGate: { promise: Promise<void>; release: () => void } | undefined;
 
 export function ensureOfflineMap(): Promise<OfflineMap> {
+  if (resetGate) return resetGate.promise.then(() => ensureOfflineMap());
   installing ??= (async () => {
     const legacy = LEGACY_MAP_DIR();
     if (legacy.exists) legacy.delete();
@@ -78,4 +80,23 @@ export function ensureOfflineMap(): Promise<OfflineMap> {
     throw e;
   });
   return installing;
+}
+
+/** Wait for an asset copy to finish and hold off new copies while the app cache is cleared. */
+export async function withOfflineMapReset<T>(task: () => Promise<T>): Promise<T> {
+  while (resetGate) await resetGate.promise;
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const gate = { promise, release };
+  resetGate = gate;
+  try {
+    await installing?.catch(() => undefined);
+    installing = undefined;
+    return await task();
+  } finally {
+    if (resetGate === gate) resetGate = undefined;
+    release();
+  }
 }

@@ -102,28 +102,37 @@ export async function watchFlightOnInstance(flight: FlightRow, locale: 'en' | 'f
 
 /** Stops the server watch when the user removes its flight from the app. */
 export async function stopFlightWatch(flightId: string): Promise<void> {
+  await requestFlightWatchRemoval(flightId);
+}
+
+/** Ask the saved instance to remove one watch, throwing when it cannot be contacted. */
+export async function requestFlightWatchRemoval(flightId: string): Promise<'none' | 'removed'> {
   const key = `${WATCH_PREFIX}${flightId}`;
   const raw = await SecureStore.getItemAsync(key);
-  if (!raw) return;
+  if (!raw) return 'none';
   const credentials = await getPlanarInstanceCredentials();
-  if (!credentials) return;
+  if (!credentials) throw new Error('Instance credentials are missing');
   let stored: { id?: unknown; url?: unknown };
   try {
     stored = JSON.parse(raw) as { id?: unknown; url?: unknown };
   } catch {
     await SecureStore.deleteItemAsync(key);
-    return;
+    return 'none';
   }
   if (typeof stored.id !== 'string' || typeof stored.url !== 'string') {
     await SecureStore.deleteItemAsync(key);
-    return;
+    return 'none';
   }
-  if (normalisePlanarInstanceUrl(stored.url) !== credentials.url) return;
+  if (normalisePlanarInstanceUrl(stored.url) !== credentials.url) {
+    throw new Error('The saved watch belongs to another instance');
+  }
   const response = await request(`${credentials.url}/v1/watches/${encodeURIComponent(stored.id)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${credentials.token}` },
   });
-  if (response.ok || response.status === 404) await SecureStore.deleteItemAsync(key);
+  if (!response.ok && response.status !== 404) throw new Error(`Instance watch removal failed (${response.status})`);
+  await SecureStore.deleteItemAsync(key);
+  return 'removed';
 }
 
 export function forgetFlightWatch(flightId: string): Promise<void> {

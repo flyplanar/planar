@@ -51,6 +51,28 @@ export const useTracking = create<TrackingState>()(() => ({
   meanCn0DbHz: null,
 }));
 
+/** Forget in-memory locations once the corresponding local tracks have been deleted. */
+export function resetTrackingMemory(): void {
+  useTracking.setState({
+    status: 'idle',
+    mode: null,
+    flightId: null,
+    speedup: 1,
+    error: null,
+    trackId: null,
+    points: [],
+    last: null,
+    rejected: 0,
+    filter: initialFilter(),
+    phaseState: initialPhaseState(),
+    pressureHpa: null,
+    pressureAt: null,
+    satellitesInView: null,
+    satellitesUsedInFix: null,
+    meanCn0DbHz: null,
+  });
+}
+
 export function pushPoints(points: readonly TrackPoint[]): void {
   if (!points.length) return;
   useTracking.setState((s) => {

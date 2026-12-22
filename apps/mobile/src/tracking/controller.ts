@@ -12,9 +12,14 @@ import { stopSimulation } from './simulator';
 import { MAX_POINTS_IN_MEMORY, useTracking } from './store';
 import { drainLocations, LOCATION_TASK, markTrackingStopped } from './task';
 import { clearAndroidTrackingNotification } from './android-notification';
+import { isDataResetInProgress } from './reset-guard';
 
 let releaseBarometer: (() => void) | null = null;
 let releaseGnss: (() => void) | null = null;
+let stopping = false;
+
+/** Includes the short interval after GNSS stops but buffered locations are still being saved. */
+export const isTrackingStopping = () => stopping;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -37,6 +42,10 @@ function dropGnss(): void {
 export async function startTracking(flightId: string | null = null): Promise<void> {
   const { status } = useTracking.getState();
   if (status === 'tracking' || status === 'starting') return;
+  if (isDataResetInProgress()) {
+    useTracking.setState({ error: t('inflight.resetInProgress') });
+    return;
+  }
   useTracking.setState({ status: 'starting', error: null });
   let createdId: string | null = null;
   try {
@@ -81,6 +90,16 @@ export async function startTracking(flightId: string | null = null): Promise<voi
  * failure the track stays open and the user can retry. Never rejects.
  */
 export async function stopTracking(): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  try {
+    await finishTrackingStop();
+  } finally {
+    stopping = false;
+  }
+}
+
+async function finishTrackingStop(): Promise<void> {
   const { trackId, mode } = useTracking.getState();
   if (mode === 'simulation') return stopSimulation();
   // Let a rate change in flight finish first: it would otherwise restart the updates.
