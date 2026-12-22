@@ -44,13 +44,16 @@ const OPEN_AT = 0.42;
 const TRACK_WIDTH = 108;
 
 function finish(exit: Exit): void {
-  // The root layout swaps this screen for the tabs as soon as the flag is set.
+  // The root layout mounts the tabs as soon as the flag is set; navigate once they are there.
   useSettings.getState().setOnboardingDone(true);
-  if (exit === 'explore') return;
-  setTimeout(() => router.push(exit === 'add' ? '/add' : '/settings/import-flighty'), 350);
+  setTimeout(() => {
+    // Replayed from Settings, or after erasing everything: do not land back there.
+    if (exit !== 'import') router.navigate('/');
+    if (exit !== 'explore') router.push(exit === 'add' ? '/add' : '/settings/import-flighty');
+  }, 350);
 }
 
-export default function OnboardingScreen() {
+export function Onboarding() {
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();

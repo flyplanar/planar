@@ -5,6 +5,7 @@ import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-rout
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Onboarding } from '@/components/onboarding/onboarding';
 import { useCrashNotice } from '@/crash/use-crash-notice';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
 import { findFlightByNumberDate } from '@/db/flights';
@@ -50,14 +51,8 @@ export default function RootLayout() {
           colors: { ...base.colors, background: colors.background, primary: colors.accent, card: colors.surface },
         }}
       >
-        <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
-          <Stack.Protected guard={!onboardingDone}>
-            <Stack.Screen name="onboarding" options={{ statusBarStyle: 'light' }} />
-          </Stack.Protected>
-          <Stack.Protected guard={onboardingDone}>
-            <Stack.Screen name="(tabs)" />
-          </Stack.Protected>
-        </Stack>
+        {/* Not a route: the tabs then start as on any launch, with their first screen focused. */}
+        {onboardingDone ? <Stack screenOptions={{ headerShown: false }} /> : <Onboarding />}
       </ThemeProvider>
     </GestureHandlerRootView>
   );
