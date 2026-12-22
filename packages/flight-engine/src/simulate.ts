@@ -121,6 +121,10 @@ export function simulateFlight(dep: LatLon, arr: LatLon, profile: Partial<Simula
         latitude: wobble.lat,
         longitude: wobble.lon,
         altitude: alt,
+        // The simulation profile incorporates the departure/arrival field elevations, so its
+        // modeled vertical position is an MSL estimate. This lets terrain-backed AGL use the
+        // same datum-aware path as a real fix while remaining visibly marked as a simulation.
+        mslAltitude: alt,
         altitudeAccuracy: 8,
         accuracy: 6,
         speed,
