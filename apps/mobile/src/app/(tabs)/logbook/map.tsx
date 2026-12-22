@@ -1,16 +1,27 @@
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MapSurface } from '@/components/inflight/map-chrome';
 import { LogbookSymbol, logbookIcons } from '@/components/kit/logbook-symbol';
-import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText } from '@/components/ui';
 import { loadJournal } from '@/logbook/journal';
 import { logbookMapOf, type LogbookMap } from '@/logbook/map-data';
+import { frameBounds } from '@/map/frame';
 import { useBasemap } from '@/map/use-basemap';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+
+/** Gap between the caption and the floating tab bar, which the bottom safe area already covers. */
+const CAPTION_GAP = 10;
+const HEADER = 44;
+/** Room for the caption between the routes and the tab bar. */
+const CAPTION = 76;
+const SIDE_MARGIN = 28;
+/** Closest zoom chosen for the routes; the bundled world map has no more detail beyond it. */
+const MAX_FIT_ZOOM = 6;
 
 /** Centered message with a symbol, in the spirit of the system's "content unavailable" views. */
 function Unavailable({ title, body }: { title: string; body?: string }) {
@@ -31,9 +42,10 @@ function Unavailable({ title, body }: { title: string; body?: string }) {
 }
 
 export default function LogbookMapScreen() {
-  const clearance = useTabBarClearance();
+  const { top, bottom } = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { style, error } = useBasemap();
   const [data, setData] = useState<LogbookMap | null>(null);
 
@@ -55,6 +67,13 @@ export default function LogbookMapScreen() {
     }, [colors.accent]),
   );
 
+  const bounds = data?.bounds ?? null;
+  const captionBottom = bottom + CAPTION_GAP;
+  const frame = useMemo(() => {
+    const area = { top: top + HEADER + 16, right: width - SIDE_MARGIN, bottom: height - captionBottom - CAPTION, left: SIDE_MARGIN };
+    return bounds ? frameBounds(bounds, { width, height }, area, MAX_FIT_ZOOM) : null;
+  }, [bounds, captionBottom, height, top, width]);
+
   if (!data || (data.tracks.length && !style && !error)) {
     return (
       <View style={[styles.fill, styles.center, { backgroundColor: colors.background }]}>
@@ -62,7 +81,7 @@ export default function LogbookMapScreen() {
       </View>
     );
   }
-  if (!data.tracks.length || !data.bounds) return <Unavailable title={t('logbookMap.emptyTitle')} body={t('logbookMap.emptyBodyAll')} />;
+  if (!data.tracks.length || !frame) return <Unavailable title={t('logbookMap.emptyTitle')} body={t('logbookMap.emptyBodyAll')} />;
   if (!style) return <Unavailable title={t('logbookMap.mapUnavailable')} />;
 
   const open = (properties: Record<string, unknown> | null | undefined) => {
@@ -72,26 +91,32 @@ export default function LogbookMapScreen() {
     else router.push({ pathname: '/logbook/track/[id]', params: { id } });
   };
 
+  // Light route hues (lime, amber) need a darker edge on the light basemap to stay readable.
+  const casing = scheme === 'light' ? { color: colors.text, opacity: 0.22 } : { color: colors.background, opacity: 0.8 };
+
   return (
     <View style={styles.fill}>
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution compass={false}>
-          <Camera
-            initialViewState={{
-              bounds: data.bounds,
-              // Keep the lines clear of the caption and the floating tab bar.
-              padding: { top: 40, right: 40, bottom: clearance.paddingBottom + 90, left: 40 },
-            }}
-          />
-          <GeoJSONSource id="flights" data={data.lines} onPress={(e) => open(e.nativeEvent.features[0]?.properties)}>
+        <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution attributionPosition={{ bottom: CAPTION + CAPTION_GAP, right: spacing.lg }} compass={false}>
+          <Camera initialViewState={frame} maxZoom={8} />
+          <GeoJSONSource id="flights" data={data.lines} tolerance={0.05} onPress={(e) => open(e.nativeEvent.features[0]?.properties)}>
+            <Layer
+              id="flights-casing"
+              type="line"
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': casing.color,
+                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 4, 6, 6],
+                'line-opacity': casing.opacity,
+              }}
+            />
             <Layer
               id="flights-line"
               type="line"
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
               paint={{
                 'line-color': ['get', 'color'],
-                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 6, 3],
-                'line-opacity': 0.9,
+                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 2.5, 6, 4],
               }}
             />
           </GeoJSONSource>
@@ -99,27 +124,34 @@ export default function LogbookMapScreen() {
             <Layer
               id="airports-dot"
               type="circle"
-              paint={{ 'circle-radius': 4, 'circle-color': colors.text, 'circle-stroke-color': colors.surface, 'circle-stroke-width': 1.5 }}
+              paint={{ 'circle-radius': 4, 'circle-color': colors.surface, 'circle-stroke-color': colors.text, 'circle-stroke-width': 1.75 }}
             />
             <Layer
               id="airports-label"
               type="symbol"
-              // Codes only once zoomed in a little: at world scale they would pile up.
-              minzoom={3}
-              layout={{ 'text-field': ['get', 'code'], 'text-font': ['noto-sans-medium'], 'text-size': 12, 'text-offset': [0, 1], 'text-anchor': 'top' }}
+              // Codes never pile up: when two collide, one tries another side of its dot, then hides.
+              layout={{
+                'text-field': ['get', 'code'],
+                'text-font': ['noto-sans-medium'],
+                'text-size': 12,
+                'text-variable-anchor': ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'],
+                'text-radial-offset': 0.7,
+                'text-justify': 'auto',
+                'text-padding': 3,
+              }}
               paint={{ 'text-color': colors.text, 'text-halo-color': colors.background, 'text-halo-width': 1.5 }}
             />
           </GeoJSONSource>
         </Map>
       </View>
-      <View style={[styles.caption, { bottom: clearance.paddingBottom, backgroundColor: colors.surface }]}>
+      <MapSurface style={[styles.caption, { bottom: captionBottom }]}>
         <AppText variant="headline" accessibilityRole="header">
           {`${t('logbook.flights', { count: data.tracks.length })} · ${t('logbook.airportsCount', { count: data.airports.length })}`}
         </AppText>
         <AppText variant="caption" muted>
           {t('logbookMap.tapHintAll')}
         </AppText>
-      </View>
+      </MapSurface>
     </View>
   );
 }
@@ -135,7 +167,7 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     gap: 2,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderCurve: 'continuous',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
