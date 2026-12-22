@@ -19,6 +19,15 @@ export default function Layout() {
       <Stack.Screen name="data" options={{ title: t('settings.myDataTitle') }} />
       <Stack.Screen name="privacy" options={{ title: t('settings.privacyTitle') }} />
       <Stack.Screen
+        name="instance-connect"
+        options={{
+          title: t('instance.connect'),
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.55, 1],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
         name="import-flighty"
         options={{
           title: t('settings.flightyTitle'),

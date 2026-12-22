@@ -5,6 +5,13 @@ export function formatMegabytes(bytes: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: mb < 10 ? 1 : 0 }).format(mb)} ${unit}`;
 }
 
+/** "12,4 Mo", or "2 Go" from a gibibyte up. */
+export function formatStorage(bytes: number, locale: string): string {
+  const gb = bytes / 2 ** 30;
+  if (gb < 1) return formatMegabytes(bytes, locale);
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: gb < 10 ? 1 : 0 }).format(gb)} ${locale.startsWith('fr') ? 'Go' : 'GB'}`;
+}
+
 /** "1 234 km" */
 export function formatKm(meters: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(meters / 1000)} km`;
