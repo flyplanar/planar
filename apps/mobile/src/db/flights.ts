@@ -79,7 +79,7 @@ export async function createFlight(f: NewFlight): Promise<void> {
       now,
     ],
   );
-  notifyBackupChange();
+  notifyChange();
 }
 
 /** Add a row from a local diary file; legs already in the app (same day, route and number) are ignored. */
@@ -119,7 +119,7 @@ export async function importLoggedFlight(flight: ImportedFlightLog, departure: A
       flight.aircraftType, flight.durationMinutes, flight.departureAt, key,
     ],
   );
-  if (result.changes > 0) notifyBackupChange();
+  if (result.changes > 0) notifyChange();
   return result.changes > 0;
 }
 
@@ -172,7 +172,7 @@ export async function deleteFlight(id: string): Promise<void> {
     await db.runAsync("DELETE FROM backup_record_state WHERE kind = 'flight' AND record_id = ?", [id]);
     await db.runAsync('DELETE FROM flights WHERE id = ?', [id]);
   }));
-  notifyBackupChange();
+  notifyChange();
 }
 
 /** Local flight rows in bounded, stable-ID pages for backup. */
@@ -210,7 +210,7 @@ export async function insertRestoredFlights(rows: readonly Record<string, unknow
       await statement.finalizeAsync();
     }
   }));
-  if (inserted.length) notifyBackupChange();
+  if (inserted.length) notifyChange();
   return inserted;
 }
 
@@ -223,6 +223,8 @@ export async function nextFlight(today: string): Promise<FlightRow | null> {
   );
 }
 
-function notifyBackupChange(): void {
+/** The instance and the friends who follow these flights are brought up to date. */
+function notifyChange(): void {
+  void import('@/friends/sync').then(({ requestFriendsSync }) => requestFriendsSync()).catch(() => undefined);
   void import('@/backup/sync').then(({ requestAutomaticBackupSync }) => requestAutomaticBackupSync()).catch(() => undefined);
 }

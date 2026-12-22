@@ -8,6 +8,7 @@ import { localDateString } from '@planar/shared';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { listFlights } from '@/db/flights';
+import { hasFriendWork } from '@/friends/store';
 import { syncReminders } from '@/notifications/reminders';
 import { getPlanarInstanceCredentials } from '@/providers/instance';
 import { useSettings } from '@/settings/store';
@@ -31,6 +32,8 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
         if (!autoPrepare && !widgetBackgroundUpdates) return BackgroundTask.BackgroundTaskResult.Failed;
       }
     }
+    const { syncFriends } = await import('@/friends/sync');
+    await syncFriends();
     if (!autoPrepare || !(await mayAutoDownload())) {
       if (widgetBackgroundUpdates) await syncNextFlightWidget();
       return BackgroundTask.BackgroundTaskResult.Success;
@@ -70,7 +73,7 @@ export async function syncBackgroundTasks(
     const registered = await TaskManager.isTaskRegisteredAsync(PREPARE_TASK);
     // On by default, but there is nothing to back up to until an instance is connected.
     const backsUp = autoInstanceBackup && (await getPlanarInstanceCredentials().catch(() => null)) !== null;
-    const enabled = autoPrepare || widgetBackgroundUpdates || backsUp;
+    const enabled = autoPrepare || widgetBackgroundUpdates || backsUp || (await hasFriendWork().catch(() => false));
     if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
     if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
   } catch (e) {

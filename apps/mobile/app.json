@@ -15,6 +15,7 @@
       "bundleIdentifier": "fr.metrixmedia.planar",
       "deploymentTarget": "17.0",
       "supportsTablet": false,
+      "associatedDomains": ["applinks:relay.flyplanar.app"],
       "icon": {
         "light": "./assets/images/icon.png",
         "dark": "./assets/images/icon.png",
@@ -41,7 +42,8 @@
             "github.com": { "NSIncludesSubdomains": true },
             "githubusercontent.com": { "NSIncludesSubdomains": true },
             "exp.host": { "NSIncludesSubdomains": true },
-            "expo.dev": { "NSIncludesSubdomains": true }
+            "expo.dev": { "NSIncludesSubdomains": true },
+            "flyplanar.app": { "NSIncludesSubdomains": true }
           }
         }
       },

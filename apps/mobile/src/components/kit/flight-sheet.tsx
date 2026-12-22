@@ -4,7 +4,7 @@
  */
 import type { SFSymbol, SymbolType } from 'expo-symbols';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Glyph } from '@/components/flight/glyph';
 import { AppText, Card } from '@/components/ui';
 import { spacing } from '@/theme/tokens';
@@ -91,6 +91,7 @@ export function SheetRow({
   accessibilityLabel,
   accessibilityRole,
   accessibilityHint,
+  toggle,
   children,
 }: {
   icon?: RowIcon;
@@ -105,6 +106,8 @@ export function SheetRow({
   accessibilityLabel?: string;
   accessibilityRole?: PressableProps['accessibilityRole'];
   accessibilityHint?: string;
+  /** Trailing switch, for a row that turns something on or off. */
+  toggle?: { value: boolean; onChange: (value: boolean) => void };
   /** Extra content below the label (a progress bar, a raw report…). */
   children?: ReactNode;
 }) {
@@ -136,6 +139,7 @@ export function SheetRow({
             </AppText>
           ) : null}
           {busy ? <ActivityIndicator size="small" /> : null}
+          {toggle ? <Switch value={toggle.value} onValueChange={toggle.onChange} accessibilityLabel={a11y} /> : null}
           {chevron ? <Glyph ios="chevron.right" fallback="›" size={13} color={colors.textMuted} /> : null}
         </View>
         {children}
@@ -145,7 +149,7 @@ export function SheetRow({
 
   if (!onPress) {
     return (
-      <View style={styles.row} accessible accessibilityLabel={a11y}>
+      <View style={styles.row} accessible={!toggle} accessibilityLabel={toggle ? undefined : a11y}>
         {content}
       </View>
     );

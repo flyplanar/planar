@@ -1,7 +1,7 @@
 import '@/i18n';
 
 import * as Notifications from 'expo-notifications';
-import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,6 +9,7 @@ import { Onboarding } from '@/components/onboarding/onboarding';
 import { useCrashNotice } from '@/crash/use-crash-notice';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
 import { findFlightByNumberDate } from '@/db/flights';
+import { useFriendsActivity } from '@/friends/activity';
 import { syncReminders } from '@/notifications/reminders';
 import { syncBackgroundTasks } from '@/packs/background';
 import { useSettings } from '@/settings/store';
@@ -24,6 +25,7 @@ export default function RootLayout() {
   const { scheme, colors } = useTheme();
   const onboardingDone = useSettings((s) => s.onboardingDone);
   useReminderLinks();
+  useInvitationLinks(onboardingDone);
   useCrashNotice();
   useEffect(() => {
     const restored = restoreTracking();
@@ -56,6 +58,19 @@ export default function RootLayout() {
       </ThemeProvider>
     </GestureHandlerRootView>
   );
+}
+
+/** Show the invitation the app was opened with, once there are screens to show it over. */
+function useInvitationLinks(ready: boolean) {
+  const invitation = useFriendsActivity((s) => s.invitation);
+  const pathname = usePathname();
+  const showing = pathname === '/friend-follow';
+  useEffect(() => {
+    if (!ready || !invitation || showing) return;
+    // Left to the end of the current navigation: on a cold start the tabs are only being mounted.
+    const timer = setTimeout(() => router.push('/friend-follow', { withAnchor: true }), 300);
+    return () => clearTimeout(timer);
+  }, [invitation, ready, showing]);
 }
 
 /** Open the flight when a reminder is tapped (also on cold start). */

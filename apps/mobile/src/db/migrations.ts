@@ -113,6 +113,60 @@ export const MIGRATIONS: readonly string[] = [
      retry_after INTEGER
    );
    INSERT INTO backup_meta (id) VALUES (1);`,
+  // v9: flights shared with friends. A friend's flights live apart from the user's own, so that no
+  // backup, export, widget, reminder or statistic can pick them up. Tokens and keys are in the
+  // secure store, under the space they open.
+  `CREATE TABLE friends (
+     id TEXT PRIMARY KEY NOT NULL,
+     name TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     ended_at INTEGER
+   );
+   CREATE TABLE friend_shares (
+     friend_id TEXT PRIMARY KEY NOT NULL REFERENCES friends(id) ON DELETE CASCADE,
+     space TEXT NOT NULL UNIQUE,
+     relay TEXT NOT NULL,
+     state TEXT NOT NULL CHECK (state IN ('invited', 'joined', 'expired', 'lost')),
+     reader TEXT,
+     invite_expires_at INTEGER,
+     history_revision INTEGER NOT NULL DEFAULT 0,
+     history_hash TEXT,
+     upcoming_revision INTEGER NOT NULL DEFAULT 0,
+     upcoming_hash TEXT,
+     confirmed_at INTEGER NOT NULL
+   );
+   CREATE TABLE friend_follows (
+     friend_id TEXT PRIMARY KEY NOT NULL REFERENCES friends(id) ON DELETE CASCADE,
+     space TEXT NOT NULL UNIQUE,
+     relay TEXT NOT NULL,
+     history_revision INTEGER NOT NULL DEFAULT 0,
+     upcoming_revision INTEGER NOT NULL DEFAULT 0,
+     confirmed_at INTEGER NOT NULL
+   );
+   CREATE TABLE friend_flights (
+     friend_id TEXT NOT NULL REFERENCES friends(id) ON DELETE CASCADE,
+     slot TEXT NOT NULL CHECK (slot IN ('history', 'upcoming')),
+     flight_key TEXT NOT NULL,
+     departure_date TEXT NOT NULL,
+     carrier TEXT,
+     number TEXT,
+     dep_ident TEXT NOT NULL,
+     arr_ident TEXT NOT NULL,
+     departure_at INTEGER,
+     duration_min INTEGER,
+     PRIMARY KEY (friend_id, slot, flight_key)
+   ) WITHOUT ROWID;
+   CREATE TABLE friend_flight_status (
+     friend_id TEXT NOT NULL REFERENCES friends(id) ON DELETE CASCADE,
+     flight_key TEXT NOT NULL,
+     json TEXT NOT NULL,
+     fetched_at INTEGER NOT NULL,
+     PRIMARY KEY (friend_id, flight_key)
+   ) WITHOUT ROWID;
+   -- Spaces to end on the relay as soon as it answers.
+   CREATE TABLE friend_closings (space TEXT PRIMARY KEY NOT NULL, queued_at INTEGER NOT NULL) WITHOUT ROWID;
+   -- Not tied to the flight's row: a flight restored from an instance stays private.
+   CREATE TABLE private_flights (flight_id TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID;`,
 ];
 
 export interface MigrationDatabase {

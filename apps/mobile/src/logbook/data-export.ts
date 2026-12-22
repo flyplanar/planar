@@ -9,6 +9,7 @@ const EXPORTED_SETTING_KEYS = [
   'verticalSpeedUnit',
   'dataBaseUrl',
   'overpassUrl',
+  'relayUrl',
   'autoPrepare',
   'widgetBackgroundUpdates',
   'autoInstanceBackup',
@@ -27,7 +28,7 @@ export function settingsForDataExport(settings: Record<string, unknown>): Record
   for (const key of EXPORTED_SETTING_KEYS) {
     const value = settings[key];
     if (value === undefined) continue;
-    if (key === 'dataBaseUrl' || key === 'overpassUrl') {
+    if (key === 'dataBaseUrl' || key === 'overpassUrl' || key === 'relayUrl') {
       if (value === null) {
         result[key] = null;
         continue;

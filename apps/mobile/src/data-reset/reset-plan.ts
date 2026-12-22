@@ -5,6 +5,7 @@ export type ResetStep =
   | 'pack-rows'
   | 'pack-caches'
   | 'remote-watches'
+  | 'friends'
   | 'notifications'
   | 'live-activity'
   | 'widget'
@@ -39,6 +40,7 @@ export const RESET_STEPS: Readonly<Record<ResetScope, readonly ResetStep[]>> = {
   ],
   everything: [
     'remote-watches',
+    'friends',
     'notifications',
     'live-activity',
     'widget',
