@@ -4,4 +4,5 @@
 import './src/crash/install'; // first: records errors from everything below
 import './src/tracking/task';
 import './src/packs/background';
+import './src/backup/lifecycle';
 import 'expo-router/entry';

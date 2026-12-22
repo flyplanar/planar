@@ -18,7 +18,7 @@ import { clearIncomingAircraftMemoryCache } from '@/providers/incoming-aircraft'
 import { clearCurrentAircraftMemoryCache } from '@/providers/current-aircraft';
 import { resetSettingsToDefaults } from '@/settings/store';
 import { resetTrackingMemory, useTracking } from '@/tracking/store';
-import { acquireDataResetLock } from '@/tracking/reset-guard';
+import { acquireAppOperationLock, acquireDataResetLock } from '@/tracking/reset-guard';
 import { LOCATION_TASK } from '@/tracking/task';
 import { isTrackingStopping } from '@/tracking/controller';
 import { flushRecorder } from '@/tracking/recorder';
@@ -88,7 +88,9 @@ export async function getDataSummary(): Promise<DataSummary> {
 
 export async function resetData(scope: ResetScope): Promise<ResetResult> {
   const releaseResetLock = acquireDataResetLock();
+  let releaseOperation: (() => void) | null = null;
   try {
+    releaseOperation = await acquireAppOperationLock();
     await assertTrackingInactive();
 
     const run = async () => {
@@ -102,6 +104,7 @@ export async function resetData(scope: ResetScope): Promise<ResetResult> {
     );
     return { failures };
   } finally {
+    releaseOperation?.();
     releaseResetLock();
     if (useTracking.getState().error === t('inflight.resetInProgress')) useTracking.setState({ error: null });
   }
@@ -266,6 +269,9 @@ async function deleteFlightsAndTracks(): Promise<void> {
         DELETE FROM track_battery_samples;
         DELETE FROM tracks;
         DELETE FROM flights;
+        DELETE FROM backup_record_state;
+        DELETE FROM backup_deletion_queue;
+        UPDATE backup_meta SET instance_url = NULL, user_id = NULL, last_attempt_at = NULL, last_synced_at = NULL, retry_after = NULL WHERE id = 1;
       `);
     });
   } catch (error) {

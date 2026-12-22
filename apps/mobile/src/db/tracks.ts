@@ -1,4 +1,5 @@
 import type { TrackPoint } from '@planar/shared';
+import type { TrackBackupPayload } from '@/backup/pure';
 import { getAppDb } from './app-db';
 
 /**
@@ -29,7 +30,8 @@ export function createTrack(id: string, startedAt: number, flightId: string | nu
 export function endTrack(id: string, endedAt: number): Promise<void> {
   return serialWrite(async () => {
     const db = await getAppDb();
-    await db.runAsync('UPDATE tracks SET ended_at = ? WHERE id = ? AND ended_at IS NULL', [endedAt, id]);
+    const result = await db.runAsync('UPDATE tracks SET ended_at = ? WHERE id = ? AND ended_at IS NULL', [endedAt, id]);
+    if (result.changes > 0) notifyBackupChange();
   });
 }
 
@@ -41,6 +43,27 @@ export function deleteTrack(id: string): Promise<void> {
   });
 }
 
+/** Delete a track at the user's request and queue its remote tombstone atomically. */
+export function deleteTrackForUser(id: string): Promise<void> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    await db.withTransactionAsync(async () => {
+      const track = await db.getFirstAsync<{ simulated: number }>('SELECT simulated FROM tracks WHERE id = ?', [id]);
+      if (!track) return;
+      if (track.simulated === 0) {
+        await db.runAsync(
+          `INSERT INTO backup_deletion_queue (kind, record_id, queued_at) VALUES ('track', ?, ?)
+           ON CONFLICT(kind, record_id) DO UPDATE SET queued_at = MAX(excluded.queued_at, backup_deletion_queue.queued_at + 1)`,
+          [id, Date.now()],
+        );
+      }
+      await db.runAsync("DELETE FROM backup_record_state WHERE kind = 'track' AND record_id = ?", [id]);
+      await db.runAsync('DELETE FROM tracks WHERE id = ?', [id]);
+    });
+    notifyBackupChange();
+  });
+}
+
 /**
  * Close every open track except `keepId`, at its last recorded point (or its start when it has
  * none) — not at the time the app happens to be reopened.
@@ -48,12 +71,13 @@ export function deleteTrack(id: string): Promise<void> {
 export function closeStaleTracks(keepId: string | null): Promise<void> {
   return serialWrite(async () => {
     const db = await getAppDb();
-    await db.runAsync(
+    const result = await db.runAsync(
       `UPDATE tracks
           SET ended_at = COALESCE((SELECT MAX(t) FROM track_points WHERE track_id = tracks.id), started_at)
         WHERE ended_at IS NULL AND id IS NOT ?`,
       [keepId],
     );
+    if (result.changes > 0) notifyBackupChange();
   });
 }
 
@@ -176,6 +200,72 @@ export async function listEndedTracks(): Promise<LoggedTrack[]> {
   );
 }
 
+/** Metadata read without point arrays; an unchanged ended track needs no re-read. */
+export async function listEndedTrackBackupMetadata(): Promise<{
+  id: string;
+  flight_id: string | null;
+  started_at: number;
+  ended_at: number;
+  summary: string | null;
+  simulated: number;
+}[]> {
+  const db = await getAppDb();
+  return db.getAllAsync(
+    'SELECT id, flight_id, started_at, ended_at, summary, simulated FROM tracks WHERE ended_at IS NOT NULL ORDER BY id',
+  );
+}
+
+/** Restore one validated track and its points through the shared serialized write queue. */
+export function insertRestoredTrack(payload: TrackBackupPayload): Promise<boolean> {
+  return serialWrite(async () => {
+    const db = await getAppDb();
+    let inserted = false;
+    await db.withTransactionAsync(async () => {
+      const result = await db.runAsync(
+        'INSERT OR IGNORE INTO tracks (id, flight_id, started_at, ended_at, summary, simulated) VALUES (?, ?, ?, ?, ?, 0)',
+        [payload.id, payload.track.flight_id, payload.track.started_at, payload.track.ended_at, payload.track.summary],
+      );
+      if (result.changes === 0) return;
+      inserted = true;
+      const pointStatement = await db.prepareAsync(
+        `INSERT INTO track_points
+         (track_id, t, lat, lon, alt_gnss_m, ground_speed_mps, track_deg, vertical_speed_mps,
+          pressure_hpa, h_accuracy_m, source, phase)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const batteryStatement = await db.prepareAsync(
+        'INSERT INTO track_battery_samples (track_id, t, level, charging) VALUES (?, ?, ?, ?)',
+      );
+      try {
+        for (let index = 0; index < payload.points.t.length; index++) {
+          await pointStatement.executeAsync([
+            payload.id,
+            payload.points.t[index]!,
+            payload.points.lat[index]!,
+            payload.points.lon[index]!,
+            payload.points.alt_gnss_m[index]!,
+            payload.points.ground_speed_mps[index]!,
+            payload.points.track_deg[index]!,
+            payload.points.vertical_speed_mps[index]!,
+            payload.points.pressure_hpa[index]!,
+            payload.points.h_accuracy_m[index]!,
+            payload.points.source[index]!,
+            payload.points.phase[index]!,
+          ]);
+        }
+        for (const sample of payload.battery) {
+          await batteryStatement.executeAsync([payload.id, sample.t, sample.level, sample.charging]);
+        }
+      } finally {
+        await pointStatement.finalizeAsync();
+        await batteryStatement.finalizeAsync();
+      }
+    });
+    if (inserted) notifyBackupChange();
+    return inserted;
+  });
+}
+
 export async function getLoggedTrack(id: string): Promise<LoggedTrack | null> {
   const db = await getAppDb();
   return db.getFirstAsync<LoggedTrack>(
@@ -189,8 +279,13 @@ export async function getLoggedTrack(id: string): Promise<LoggedTrack | null> {
 export function saveTrackSummary(id: string, summary: unknown): Promise<void> {
   return serialWrite(async () => {
     const db = await getAppDb();
-    await db.runAsync('UPDATE tracks SET summary = ? WHERE id = ?', [JSON.stringify(summary), id]);
+    const result = await db.runAsync('UPDATE tracks SET summary = ? WHERE id = ?', [JSON.stringify(summary), id]);
+    if (result.changes > 0) notifyBackupChange();
   });
+}
+
+function notifyBackupChange(): void {
+  void import('@/backup/sync').then(({ requestAutomaticBackupSync }) => requestAutomaticBackupSync()).catch(() => undefined);
 }
 
 export interface TrackBatterySample {

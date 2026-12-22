@@ -22,6 +22,9 @@ interface SettingsState {
   /** Refresh the Android next-flight widget with the system's background task scheduler. */
   widgetBackgroundUpdates: boolean;
   setWidgetBackgroundUpdates: (on: boolean) => void;
+  /** Upload flight rows and completed real tracks to the selected Planar instance. */
+  autoInstanceBackup: boolean;
+  setAutoInstanceBackup: (on: boolean) => void;
   /** Only download automatically on Wi-Fi (or another unmetered network). */
   wifiOnly: boolean;
   setWifiOnly: (on: boolean) => void;
@@ -66,6 +69,8 @@ export const useSettings = create<SettingsState>()(
       setAutoPrepare: (autoPrepare) => set({ autoPrepare }),
       widgetBackgroundUpdates: false,
       setWidgetBackgroundUpdates: (widgetBackgroundUpdates) => set({ widgetBackgroundUpdates }),
+      autoInstanceBackup: true,
+      setAutoInstanceBackup: (autoInstanceBackup) => set({ autoInstanceBackup }),
       wifiOnly: true,
       setWifiOnly: (wifiOnly) => set({ wifiOnly }),
       statusProvider: 'aerodatabox',
@@ -103,7 +108,7 @@ export const useSettings = create<SettingsState>()(
           overpassUrl: publicHttpsEndpointOrNull(saved.overpassUrl),
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -111,6 +116,7 @@ export const useSettings = create<SettingsState>()(
         overpassUrl,
         autoPrepare,
         widgetBackgroundUpdates,
+        autoInstanceBackup,
         wifiOnly,
         statusProvider,
         statusGateway,

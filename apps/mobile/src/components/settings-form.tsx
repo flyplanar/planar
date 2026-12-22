@@ -60,6 +60,7 @@ export function SettingsForm({ status }: SettingsFormProps) {
     <SettingsList>
       <SettingsSection>
         <SettingsNavRow title={t('settings.packs')} icon={SETTINGS_ICONS.maps} onPress={() => router.push('/settings/packs')} />
+        <SettingsNavRow title={t('settings.instanceNavTitle')} icon={SETTINGS_ICONS.network} onPress={() => router.push('/settings/instance')} />
         <SettingsNavRow title={t('settings.status')} icon={SETTINGS_ICONS.status} onPress={() => router.push('/settings/status')} />
       </SettingsSection>
 

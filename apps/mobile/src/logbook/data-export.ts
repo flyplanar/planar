@@ -11,6 +11,7 @@ const EXPORTED_SETTING_KEYS = [
   'overpassUrl',
   'autoPrepare',
   'widgetBackgroundUpdates',
+  'autoInstanceBackup',
   'wifiOnly',
   'statusProvider',
   'statusGateway',

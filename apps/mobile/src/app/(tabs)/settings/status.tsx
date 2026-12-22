@@ -1,4 +1,5 @@
 import { AERODATABOX_GATEWAYS, AERODATABOX_URL, STATUS_PROVIDER_INFO, STATUS_PROVIDERS, type AeroDataBoxGateway, type StatusProviderId } from '@planar/shared';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Linking } from 'react-native';
@@ -14,7 +15,7 @@ import {
   SettingsValueRow,
 } from '@/components/kit/settings-list';
 import { clearStatusKey, getStatusKey, setStatusKey, testStatusKey } from '@/providers/flight-status';
-import { clearPlanarInstanceCredentials, getPlanarInstanceCredentials, savePlanarInstanceCredentials, testPlanarInstance } from '@/providers/instance';
+import { getPlanarInstanceCredentials } from '@/providers/instance';
 import { useSettings } from '@/settings/store';
 
 /** Where to sign up for a key, per gateway (from the AeroDataBox API specs). */
@@ -31,8 +32,6 @@ export default function StatusSettingsScreen() {
   const [gateway, setGateway] = useState<AeroDataBoxGateway>(statusGateway);
   const [saved, setSaved] = useState<string | null>(null);
   const [key, setKey] = useState('');
-  const [instanceUrl, setInstanceUrl] = useState('');
-  const [instanceToken, setInstanceToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -43,9 +42,7 @@ export default function StatusSettingsScreen() {
       void getPlanarInstanceCredentials()
         .then((credentials) => {
           if (!active) return;
-          setInstanceUrl(credentials?.url ?? '');
-          setSaved(credentials?.token ?? null);
-          setInstanceToken('');
+          setSaved(credentials ? 'connected' : null);
           if (credentials) setStatusProvider(provider);
         })
         .catch(() => {
@@ -68,37 +65,10 @@ export default function StatusSettingsScreen() {
   }, [provider, setStatusProvider]);
 
   const name = STATUS_PROVIDER_INFO[provider].name;
-  const instanceSaveDisabled = busy || (!instanceToken.trim() && !saved) || !instanceUrl.trim();
   const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
 
   const save = async () => {
-    if (provider === 'instance') {
-      const token = instanceToken.trim() || saved;
-      if (!token || !instanceUrl.trim()) return;
-      setBusy(true);
-      setResult(null);
-      try {
-        const outcome = await testPlanarInstance(instanceUrl, token);
-        if (outcome === 'auth') {
-          setResult({ ok: false, text: t('settings.instanceAuth') });
-          return;
-        }
-        if (outcome === 'error') {
-          setResult({ ok: false, text: t('settings.instanceUnavailable') });
-          return;
-        }
-        await savePlanarInstanceCredentials(instanceUrl, token);
-        setStatusProvider(provider);
-        setSaved(token);
-        setInstanceToken('');
-        setResult({ ok: true, text: t('settings.instanceConfigured') });
-      } catch (e) {
-        setResult({ ok: false, text: t('settings.statusSaveError', { message: e instanceof Error ? e.message : String(e) }) });
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
+    if (provider === 'instance') return;
     const value = key.trim();
     if (!value) return;
     setBusy(true);
@@ -132,10 +102,8 @@ export default function StatusSettingsScreen() {
 
   const remove = async () => {
     try {
-      if (provider === 'instance') await clearPlanarInstanceCredentials();
-      else await clearStatusKey(provider);
+      await clearStatusKey(provider);
       setSaved(null);
-      setInstanceToken('');
       setResult(null);
       // The removed key was in use: fall back to another provider that still has one.
       if (useSettings.getState().statusProvider === provider) {
@@ -162,7 +130,6 @@ export default function StatusSettingsScreen() {
     setProvider(p);
     setSaved(null);
     setKey('');
-    setInstanceToken('');
     setResult(null);
   };
 
@@ -207,30 +174,9 @@ export default function StatusSettingsScreen() {
       ) : null}
 
       {provider === 'instance' ? (
-        <SettingsSection title={t('settings.instanceName')} footer={`${t('settings.instanceHint')}\n\n${t('settings.statusUsage')}`}>
-          <SettingsTextFieldRow
-            label={t('settings.instanceUrl')}
-            value={instanceUrl}
-            onChange={setInstanceUrl}
-            placeholder={t('settings.instanceUrlPlaceholder')}
-            keyboard="url"
-          />
-          {savedValue ? <SettingsValueRow label={t('settings.instanceToken')} value={savedValue} /> : null}
-          <SettingsTextFieldRow
-            label={t('settings.instanceToken')}
-            value={instanceToken}
-            onChange={setInstanceToken}
-            placeholder={t('settings.instanceTokenPlaceholder')}
-            secure
-          />
-          <SettingsButtonRow
-            label={t('settings.statusSave')}
-            busyLabel={busy ? t('settings.statusChecking') : null}
-            disabled={instanceSaveDisabled}
-            onPress={() => void save()}
-          />
+        <SettingsSection title={t('settings.instanceName')} footer={t('settings.instanceHint')}>
+          <SettingsLinkRow title={t('settings.instanceManage')} onPress={() => router.push('/settings/instance')} />
           {message}
-          {removeRow}
         </SettingsSection>
       ) : (
         <SettingsSection title={t('settings.statusKeyOf', { name })} footer={t('settings.statusUsage')}>

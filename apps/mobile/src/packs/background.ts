@@ -21,7 +21,15 @@ const MAX_PER_RUN = 2;
 
 TaskManager.defineTask(PREPARE_TASK, async () => {
   try {
-    const { autoPrepare, widgetBackgroundUpdates } = useSettings.getState();
+    const { autoPrepare, widgetBackgroundUpdates, autoInstanceBackup } = useSettings.getState();
+    if (autoInstanceBackup) {
+      const { runBackupSync } = await import('@/backup/sync');
+      const backup = await runBackupSync({ automatic: true });
+      if (backup.kind === 'auth-required' || backup.kind === 'offline' || backup.kind === 'error') {
+        // The next system-scheduled run can retry; no credential prompt is shown here.
+        if (!autoPrepare && !widgetBackgroundUpdates) return BackgroundTask.BackgroundTaskResult.Failed;
+      }
+    }
     if (!autoPrepare || !(await mayAutoDownload())) {
       if (widgetBackgroundUpdates) await syncNextFlightWidget();
       return BackgroundTask.BackgroundTaskResult.Success;
@@ -51,11 +59,15 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
 });
 
 /** Register or unregister the shared background worker according to its enabled features. */
-export async function syncBackgroundTasks(autoPrepare: boolean, widgetBackgroundUpdates: boolean): Promise<void> {
+export async function syncBackgroundTasks(
+  autoPrepare: boolean,
+  widgetBackgroundUpdates: boolean,
+  autoInstanceBackup = useSettings.getState().autoInstanceBackup,
+): Promise<void> {
   try {
     if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
     const registered = await TaskManager.isTaskRegisteredAsync(PREPARE_TASK);
-    const enabled = autoPrepare || widgetBackgroundUpdates;
+    const enabled = autoPrepare || widgetBackgroundUpdates || autoInstanceBackup;
     if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
     if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
   } catch (e) {

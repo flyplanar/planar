@@ -18,7 +18,7 @@ Textes préparés pour l’App Store et Google Play. Les champs respectent les l
 
 ### Description complète (les deux stores)
 
-Planar t’accompagne de la préparation du vol au carnet. Enregistre tes vols à venir, vérifie le trajet et prépare les cartes pour les consulter sans réseau.
+Planar t’accompagne de la préparation du vol au carnet. Enregistre tes vols à venir, vérifie le trajet et prépare les cartes pour les consulter sans réseau. Quand tu connectes une instance Planar, la sauvegarde automatique de tes vols et de tes tracés terminés est activée par défaut ; tu peux la désactiver dans les réglages de l’instance.
 
 **Pendant le vol**
 
@@ -36,7 +36,7 @@ Planar t’accompagne de la préparation du vol au carnet. Enregistre tes vols �
 
 Ajoute un vol manuellement ou importe les données d’une carte d’embarquement. Les statuts, la météo d’aéroport et l’avion entrant sont des services en ligne facultatifs, selon le fournisseur configuré.
 
-La position GNSS reste sur le téléphone. Il n’y a pas de compte Planar. Les requêtes nécessaires aux services en ligne transmettent seulement les données décrites dans l’écran **Réglages → Données et confidentialité** et dans la politique de confidentialité.
+La position GNSS en direct reste sur le téléphone. Par défaut, tes vols et tes tracés aussi. Après connexion à une instance Planar, la sauvegarde automatique de ces données est activée par défaut ; tu peux la désactiver dans **Réglages → Mon instance**. Les détails sont dans **Réglages → Données et confidentialité** et dans la politique de confidentialité.
 
 Planar est un outil d’information et de divertissement, pas un instrument de navigation ou de sécurité aérienne. Les estimations dépendent des capteurs du téléphone, des données disponibles et de leur fraîcheur.
 
@@ -56,7 +56,7 @@ Planar est un outil d’information et de divertissement, pas un instrument de n
 
 ### Full description (both stores)
 
-Planar takes you from flight preparation to your logbook. Save upcoming flights, check the route and prepare maps to use without a network.
+Planar takes you from flight preparation to your logbook. Save upcoming flights, check the route and prepare maps to use without a network. When you connect a Planar instance, automatic backup of flights and completed tracks is on by default; you can turn it off in instance settings.
 
 **During a flight**
 
@@ -74,7 +74,7 @@ Planar takes you from flight preparation to your logbook. Save upcoming flights,
 
 Add a flight manually or import boarding pass details. Flight status, airport weather and incoming aircraft are optional online services, depending on your selected provider.
 
-Your GNSS position stays on your phone. Planar has no account system. Requests needed for online services send only the data described in **Settings → Data and privacy** and in the privacy policy.
+Your live GNSS position stays on your phone. By default, your flights and tracks do too. After you connect a Planar instance, automatic backup of this data is on by default; you can turn it off in **Settings → My instance**. See **Settings → Data and privacy** and the privacy policy for details.
 
 Planar is an information and entertainment tool, not an instrument for navigation or aviation safety. Estimates depend on phone sensors, available data and how recently it was updated.
 
@@ -111,12 +111,13 @@ Cette grille prépare la vérification dans App Store Connect et Play Console ; 
 | Météo, plans et cartes | Codes d’aéroport ou coordonnées d’aéroport, requêtes de tuiles, relief et source personnalisée. | Fonctionnalité de carte et météo. | Confirmer les pratiques des hôtes utilisés et la sécurité de toute source de cartes personnalisée. Les services intégrés sont contactés en HTTPS. |
 | Position d’avion ADS-B | Immatriculation ou indicatif ICAO exact vers adsb.lol ; aucun GPS du téléphone. Positions gardées uniquement dans la mémoire de l’app, jamais enregistrées, réutilisées au plus 90 secondes. | Montrer la position ADS-B et la comparer localement à celle du téléphone. | Vérifier les journaux et la durée de conservation publiés par adsb.lol, ainsi que l’absence d’usage publicitaire ou de suivi inter-apps. La donnée peut être absente ou périmée. |
 | Surveillance de vols et push | Jeton Expo et détails du vol conservés par l’instance Planar configurée, puis transmis au service Expo Push pour acheminer la notification. | Notifications de changements de porte, terminal, retard et statut. | À traiter comme un identifiant d’installation potentiel et des détails de vol. Confirmer la durée des journaux de l’instance/Expo, les conditions d’usage et la relation de partage avant de choisir les catégories et l’option « liée à l’utilisateur ». |
+| Sauvegarde Planar | Lignes complètes des vols, traces terminées, points, résumés et échantillons de batterie envoyés à l’instance choisie ; les traces simulées et le suivi en cours sont exclus. | Sauvegarde et récupération demandées par la personne, ou sauvegarde automatique activée. | Déclarer ce transfert vers le serveur choisi par la personne, sa conservation et la corbeille configurée sur cette instance. Le reset local ne supprime pas ces sauvegardes. |
 | Publicité et analytique | Aucun SDK publicitaire ciblé ou d’analytique d’audience n’est déclaré dans le code applicatif. | Aucun. | Vérifier les dépendances natives intégrées et les politiques de tous les partenaires avant de répondre « aucun suivi ». |
 
 ### Contrôles de soumission à faire dans les consoles
 
-- Apple : ne pas cocher « aucune donnée collectée » avant d’avoir vérifié la rétention des fournisseurs et du service Expo Push. Les numéros de vol, routes, immatriculations et jetons ne correspondent pas forcément à une seule catégorie ; comparer leur traitement aux choix qui apparaissent dans App Store Connect, puis indiquer les finalités réelles (principalement fonctionnalité de l’app).
-- Google Play : déclarer les catégories et finalités correspondant aux pratiques des partenaires, l’envoi à l’instance/Expo Push, le chiffrement en transit et les moyens de suppression. Les réponses dépendent de la configuration de l’instance et de la source de données.
+- Apple : ne pas cocher « aucune donnée collectée » avant d’avoir vérifié la rétention des fournisseurs, de l’instance choisie et du service Expo Push. Les numéros de vol, routes, tracés et jetons ne correspondent pas forcément à une seule catégorie ; comparer leur traitement aux choix qui apparaissent dans App Store Connect, puis indiquer les finalités réelles (principalement fonctionnalité de l’app).
+- Google Play : déclarer les catégories et finalités correspondant aux pratiques des partenaires, l’envoi des vols et tracés à l’instance choisie et du jeton push à Expo, le chiffrement en transit et les moyens de suppression. Les réponses dépendent de la configuration de l’instance et de la source de données.
 - Dans les deux stores : confirmer l’association à l’utilisateur ou à l’appareil, la présence de collecte/partage, et la suppression effective sur chaque serveur. L’absence de compte Planar ne suffit pas à conclure qu’un jeton push ou une requête n’est pas associé à une installation.
 - Publication : ajouter l’URL publique de la politique aux fiches et un lien accessible depuis **Réglages → Données et confidentialité**. La politique a toujours besoin de la raison sociale de l’éditeur, d’un contact et d’une publication web accessible.
 
