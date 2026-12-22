@@ -126,6 +126,7 @@
       ],
       "expo-secure-store",
       "./plugins/with-widget-privacy-manifest",
+      "./plugins/with-widget-languages",
       [
         "expo-widgets",
         {
