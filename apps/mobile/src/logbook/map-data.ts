@@ -36,6 +36,12 @@ export interface LogbookMap {
  */
 const pathCache = new Map<string, LatLon[]>();
 
+/** Drop simplified route geometry after the logbook is cleared. */
+export function clearLogbookMapMemoryCache(): void {
+  pathCache.clear();
+  mapCache = null;
+}
+
 /** Forget simplified paths of tracks that no longer exist (deleted since the last load). */
 export function prunePathCache(liveTrackIds: ReadonlySet<string>): void {
   for (const id of pathCache.keys()) if (!liveTrackIds.has(id)) pathCache.delete(id);

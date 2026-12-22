@@ -19,6 +19,7 @@ const STALE_AFTER_MS = 10 * 60_000;
 
 let current: { activity: LiveActivity<FlightActivityProps>; flightId: string; flight: FlightRow; lastAt: number; phase: string | null } | null = null;
 let starting = false;
+let activityGeneration = 0;
 /** Flight whose activity could not be started (e.g. app relaunched in the background); retried when the app comes to the foreground. */
 let failedFor: string | null = null;
 
@@ -51,6 +52,7 @@ const stillTracking = (flightId: string) => {
 async function start(flightId: string): Promise<void> {
   if (starting) return;
   starting = true;
+  const generation = activityGeneration;
   try {
     const flight = await getFlight(flightId);
     if (!flight || !stillTracking(flightId)) return;
@@ -65,6 +67,10 @@ async function start(flightId: string): Promise<void> {
       return;
     }
     const props = await propsFor(flight);
+    if (generation !== activityGeneration || !stillTracking(flightId)) {
+      if (existing) await existing.end('immediate').catch(() => {});
+      return;
+    }
     const stale = new Date(Date.now() + STALE_AFTER_MS);
     let activity: LiveActivity<FlightActivityProps>;
     if (existing) {
@@ -159,4 +165,14 @@ export function watchFlightActivity(restored: Promise<unknown>): () => void {
     unsubscribe();
     appState.remove();
   };
+}
+
+/** End every remaining activity, including one left by a previous process instance. */
+export async function endAllFlightActivities(): Promise<void> {
+  activityGeneration++;
+  current = null;
+  failedFor = null;
+  if (Platform.OS !== 'ios') return;
+  const Factory = await factory();
+  await Promise.all(Factory.getInstances().map((activity) => activity.end('immediate')));
 }

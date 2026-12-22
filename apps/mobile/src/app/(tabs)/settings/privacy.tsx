@@ -7,6 +7,7 @@ const SECTIONS = [
   { title: 'privacy.networkTitle', body: 'privacy.networkBody', icon: SETTINGS_ICONS.network },
   { title: 'privacy.deviceTitle', body: 'privacy.deviceBody', icon: SETTINGS_ICONS.device },
   { title: 'privacy.retentionTitle', body: 'privacy.retentionBody', icon: SETTINGS_ICONS.storage },
+  { title: 'privacy.manageTitle', body: 'privacy.manageBody', icon: SETTINGS_ICONS.storage },
 ] as const;
 
 export default function PrivacyScreen() {

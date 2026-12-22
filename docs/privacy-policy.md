@@ -4,7 +4,7 @@ title: Planar — politique de confidentialité
 
 # Politique de confidentialité — Planar
 
-Dernière mise à jour : 21 décembre 2026
+Dernière mise à jour : 22 décembre 2026
 
 > English version below.
 
@@ -44,9 +44,13 @@ Les fournisseurs intégrés utilisent des connexions HTTPS. Si tu remplaces la s
 
 ### Conservation et suppression
 
-Les traces restent dans le Carnet jusqu’à leur suppression. Les réponses de statut de vol sont conservées au plus 7 jours et les plans d’aéroport téléchargés peuvent être réutilisés pendant 30 jours. Une surveillance sur une instance Planar est supprimée quand l’instance reçoit un statut terminal ou une demande de suppression de l’app ; sans l’un ni l’autre, elle reste au plus 24 heures après l’heure d’arrivée prévue. Si le réseau est indisponible, la demande de suppression peut attendre. L’instance effectue au plus trois contrôles complémentaires, environ 30 minutes, 90 minutes et 3 heures après l’arrivée estimée, ou prévue si l’estimation manque.
+Les traces restent dans le Carnet jusqu’à leur suppression. Les réponses de statut de vol sont conservées au plus 7 jours et les plans d’aéroport téléchargés peuvent être réutilisés pendant 30 jours. Une surveillance sur une instance Planar est supprimée quand l’instance reçoit un statut terminal ou une demande de suppression de l’app ; sans l’un ni l’autre, elle reste au plus 24 heures après l’heure d’arrivée prévue. Si le téléphone est hors ligne au moment de la suppression, Planar n’enregistre pas la demande pour plus tard : l’instance peut garder la surveillance jusqu’à son expiration, au plus 24 heures après l’arrivée prévue. L’instance effectue au plus trois contrôles complémentaires, environ 30 minutes, 90 minutes et 3 heures après l’arrivée estimée, ou prévue si l’estimation manque.
 
-Tu peux supprimer les vols, traces et données locales depuis l’application. Pour une instance auto-hébergée, l’administrateur de cette instance contrôle les sauvegardes, journaux et données qu’elle conserve. La suppression ou désinstallation de l’application ne supprime pas automatiquement les données d’une instance distante ni les sauvegardes du système d’exploitation.
+Dans Réglages → Mes données, tu peux exporter un fichier JSON lisible contenant les vols, les tracés avec leurs points, les réglages non secrets et la version du format. La feuille de partage permet de choisir une destination ; Planar supprime son fichier temporaire après le partage. Les clés des fournisseurs ne sont jamais incluses.
+
+Le même écran permet de supprimer les cartes hors ligne téléchargées sans supprimer les vols, de supprimer les vols, tracés et points sans supprimer les réglages ni la carte du monde intégrée, ou de tout effacer. L’effacement complet supprime aussi les réglages persistés, les clés du stockage sécurisé, les cartes téléchargées, les fichiers de suivi bruts et temporaires, le rapport de crash local, les notifications programmées et les données locales du widget et d’une activité en direct restante. Les bases de données de référence intégrées à l’app restent. Chaque suppression est définitive et ne peut pas commencer pendant un suivi en cours.
+
+L’effacement complet demande aussi à l’instance Planar configurée de supprimer les surveillances distantes. Si le réseau est indisponible, la demande n’est pas mise en attente et l’instance peut garder la surveillance jusqu’à son expiration, au plus 24 heures après l’arrivée prévue ; l’administrateur de l’instance contrôle ses sauvegardes et journaux. Les données déjà copiées vers une destination de partage et les sauvegardes iCloud ou Google du téléphone ne sont pas supprimées par Planar. La suppression ou désinstallation de l’application ne supprime pas automatiquement les données d’une instance distante ni les sauvegardes du système d’exploitation.
 
 ### Permissions, publicité et contact
 
@@ -91,9 +95,13 @@ Built-in providers use HTTPS connections. If you replace the map-data source wit
 
 ### Retention and deletion
 
-Tracks stay in the logbook until deleted. Flight-status responses are kept for up to 7 days, and downloaded airport diagrams may be reused for 30 days. A Planar instance deletes a watch after a terminal status or an app deletion request; without either, the watch remains for no more than 24 hours after scheduled arrival. If the network is unavailable, the deletion request may be delayed. The instance makes at most three follow-up checks, around 30 minutes, 90 minutes and 3 hours after estimated arrival, or scheduled arrival if no estimate is available.
+Tracks stay in the logbook until deleted. Flight-status responses are kept for up to 7 days, and downloaded airport diagrams may be reused for 30 days. A Planar instance deletes a watch after a terminal status or an app deletion request; without either, the watch remains for no more than 24 hours after scheduled arrival. If the phone is offline when deletion happens, Planar does not queue the request for later: the instance may keep the watch until it expires, no more than 24 hours after scheduled arrival. The instance makes at most three follow-up checks, around 30 minutes, 90 minutes and 3 hours after estimated arrival, or scheduled arrival if no estimate is available.
 
-You can delete flights, tracks and local data from the app. For a self-hosted instance, its administrator controls backups, logs and retained data. Deleting the app does not automatically delete data on a remote instance or in an operating-system backup.
+In Settings → My data, you can export a readable JSON file containing flights, tracks with their points, non-secret settings and the format version. The share sheet lets you choose a destination; Planar deletes its temporary file after sharing. Provider keys are never included.
+
+The same screen lets you delete downloaded offline maps without deleting flights, delete flights, tracks and points while keeping settings and the bundled world map, or erase everything. Full erasure also deletes persisted settings, secure-storage keys, downloaded maps, raw and temporary tracking files, the local crash report, scheduled notifications, and local widget data and any remaining Live Activity. Reference databases bundled with the app remain. Deletion is permanent and cannot start while tracking is in progress.
+
+Full erasure also asks the configured Planar instance to delete remote watches. If the network is unavailable, the request is not queued and the instance may keep a watch until it expires, no more than 24 hours after scheduled arrival; the instance administrator controls its backups and logs. Data already copied to a share destination and the phone’s iCloud or Google backups are not deleted by Planar. Deleting or uninstalling the app does not automatically delete data on a remote instance or in an operating-system backup.
 
 ### Permissions, advertising and contact
 

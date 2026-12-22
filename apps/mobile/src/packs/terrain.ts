@@ -228,6 +228,13 @@ const terrainCache = new Map<string, TerrainTile>();
 const indexCache = new Map<string, TerrainIndex | null>();
 const indexTileFiles = new Map<string, Map<string, string>>();
 
+/** Forget decoded relief tiles and indexes after the offline packs are removed. */
+export function clearTerrainMemoryCache(): void {
+  terrainCache.clear();
+  indexCache.clear();
+  indexTileFiles.clear();
+}
+
 function getCachedIndex(flightId: string): TerrainIndex | null {
   if (indexCache.has(flightId)) return indexCache.get(flightId) ?? null;
   const file = new File(packsDir(), terrainIndexFileName(flightId));

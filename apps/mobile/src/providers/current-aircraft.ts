@@ -14,7 +14,14 @@ const REFRESH_MS = 90_000;
 const CALLSIGN_CACHE_MS = 24 * 60 * 60 * 1000;
 const callsignCache = new Map<string, { expiresAt: number; values: string[] }>();
 const callsignRequests = new Map<string, Promise<string[]>>();
-const callsignTracker = createFlightCallsignTracker({ load: (callsign) => loadTrackedAircraft({ callsign }) });
+let callsignTracker = createFlightCallsignTracker({ load: (callsign) => loadTrackedAircraft({ callsign }) });
+
+/** Forget cached flight-number aliases; ADS-B positions are cleared by incoming-aircraft.ts. */
+export function clearCurrentAircraftMemoryCache(): void {
+  callsignCache.clear();
+  callsignRequests.clear();
+  callsignTracker = createFlightCallsignTracker({ load: (callsign) => loadTrackedAircraft({ callsign }) });
+}
 
 const getJson: JsonFetch = async (url) => {
   const response = await fetch(url, { headers: { Accept: 'application/json' } });

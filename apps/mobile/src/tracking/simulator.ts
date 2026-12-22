@@ -10,6 +10,8 @@ import { createTrack, endTrack } from '@/db/tracks';
 import type { FlightRow } from '@/db/flights';
 import { useTracking } from './store';
 import { drainLocations, handleLocations, markTrackingStopped } from './task';
+import { isDataResetInProgress } from './reset-guard';
+import { t } from '@/i18n';
 
 export const SPEEDUPS = [1, 10, 60] as const;
 
@@ -62,6 +64,10 @@ function tick(): void {
 export async function startSource(source: SimulationSource, flightId: string | null, speedup?: number): Promise<boolean> {
   const state = useTracking.getState();
   if (state.status === 'tracking' || state.status === 'starting') return false;
+  if (isDataResetInProgress()) {
+    useTracking.setState({ error: t('inflight.resetInProgress') });
+    return false;
+  }
   // Claim the start synchronously: a second tap during the await below is ignored.
   useTracking.setState({ status: 'starting', error: null, ...(speedup === undefined ? {} : { speedup }) });
   sim = source;

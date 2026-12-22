@@ -61,14 +61,32 @@ async function schedule(id: string, date: Date, title: string, body: string, fli
 }
 
 let chain: Promise<void> = Promise.resolve();
+let resetPauses = 0;
+
+/** Hold off reminder rescheduling until a destructive flight-data operation completes. */
+export async function withRemindersPaused<T>(task: () => Promise<T>): Promise<T> {
+  resetPauses++;
+  const pending = chain;
+  await pending.catch(() => undefined);
+  try {
+    return await task();
+  } finally {
+    resetPauses--;
+  }
+}
 
 /**
  * Replace every flight reminder with the current list of upcoming flights. Never throws. Runs
  * one at a time, so an older run cannot reschedule a flight a newer one has removed.
  */
 export function syncReminders(): Promise<void> {
+  if (resetPauses) return chain;
   // The Next flight widget follows the same flight list.
-  chain = chain.then(doSync).then(syncNextFlightWidget);
+  chain = chain.then(async () => {
+    if (resetPauses) return;
+    await doSync();
+    if (!resetPauses) await syncNextFlightWidget();
+  });
   return chain;
 }
 

@@ -113,3 +113,9 @@ export const useSettings = create<SettingsState>()(
     },
   ),
 );
+
+/** Back to a first launch: every preference at its default, the introduction included. */
+export function resetSettingsToDefaults(): void {
+  // The initial state is the one before anything was read back from storage.
+  useSettings.setState(useSettings.getInitialState(), true);
+}
