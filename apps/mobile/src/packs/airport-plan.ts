@@ -42,13 +42,13 @@ export async function ensureAirportPlan(airport: AirportRef): Promise<PackRow> {
     },
     TIMEOUT_MS,
     async (res) => {
-      if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
+      if (!res.ok) throw new Error('Airport plan source is unavailable.');
       return res.text();
     },
   );
   const body = JSON.parse(text) as { elements?: []; remark?: string };
   // Overpass reports timeouts and memory limits with HTTP 200 and a partial (or empty) result.
-  if (body.remark && /error/i.test(body.remark)) throw new Error(`Overpass: ${body.remark}`);
+  if (body.remark && /error/i.test(body.remark)) throw new Error('Airport plan source could not complete the request.');
   const plan = overpassToAirportPlan(body.elements ?? []);
   const json = JSON.stringify(plan);
   const name = `airport-${airport.ident.replace(/[^A-Za-z0-9-]/g, '_')}.geojson`;

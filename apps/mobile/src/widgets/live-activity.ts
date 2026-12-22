@@ -84,7 +84,7 @@ async function start(flightId: string): Promise<void> {
   } catch (e) {
     // Typically ActivityKit refusing a start from the background: wait for the foreground.
     failedFor = flightId;
-    console.warn('Live Activity not started', e);
+    if (__DEV__) console.warn('Live Activity not started', e);
   } finally {
     starting = false;
   }
@@ -99,7 +99,7 @@ async function end(): Promise<void> {
   try {
     await c.activity.end('default', await propsFor(c.flight));
   } catch (e) {
-    console.warn('Live Activity not ended', e);
+    if (__DEV__) console.warn('Live Activity not ended', e);
   }
 }
 
@@ -113,7 +113,9 @@ function update(force: boolean): void {
   c.phase = phase;
   void propsFor(c.flight)
     .then((props) => c.activity.update(props, new Date(now + STALE_AFTER_MS)))
-    .catch((e) => console.warn('Live Activity not updated', e));
+    .catch((e) => {
+      if (__DEV__) console.warn('Live Activity not updated', e);
+    });
 }
 
 /**

@@ -49,6 +49,7 @@ export function PrimaryButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ ...rest.accessibilityState, disabled: !!rest.disabled }}
       style={(state) => [
         styles.button,

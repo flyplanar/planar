@@ -59,6 +59,6 @@ export async function syncBackgroundTasks(autoPrepare: boolean, widgetBackground
     if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
     if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
   } catch (e) {
-    console.warn('syncBackgroundTasks failed', e);
+    if (__DEV__) console.warn('syncBackgroundTasks failed', e);
   }
 }

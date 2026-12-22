@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import type { FlightRow } from '@/db/flights';
 import { getFlightStatus } from '@/db/flight-status';
+import { requestWithTimeout } from '@/network/request';
 import { loadTrackedAircraft } from './incoming-aircraft';
 
 /** A status report older than a day may refer to a different aircraft assigned to the flight. */
@@ -23,10 +24,12 @@ export function clearCurrentAircraftMemoryCache(): void {
   callsignTracker = createFlightCallsignTracker({ load: (callsign) => loadTrackedAircraft({ callsign }) });
 }
 
-const getJson: JsonFetch = async (url) => {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
-  return { status: response.status, json: () => response.json() as Promise<unknown> };
-};
+const getJson: JsonFetch = (url) =>
+  requestWithTimeout(url, { headers: { Accept: 'application/json' } }, 15_000, async (response) => {
+    // Read the body here: the deadline no longer applies once this callback returns.
+    const text = await response.text();
+    return { status: response.status, json: async () => JSON.parse(text) as unknown };
+  });
 
 /** Normalized `carrier + number` key of a flight, or null when either part is missing. */
 function flightKey(carrier: string | null | undefined, number: string | null | undefined): string | null {

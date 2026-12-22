@@ -46,7 +46,7 @@ export function useFlightStatus(flight: FlightRow): FlightStatusState {
       if (e instanceof NoKeyError) setHasKey(false);
       else if (e instanceof ProviderError && e.kind === 'auth') setNote(t('status.badKey', { name }));
       else if (e instanceof ProviderError && e.kind === 'quota') setNote(t('status.quota', { name }));
-      else setNote(t('status.error', { message: e instanceof Error ? e.message : String(e) }));
+      else setNote(t('status.error'));
     } finally {
       setBusy(false);
     }

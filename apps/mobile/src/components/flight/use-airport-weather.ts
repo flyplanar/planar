@@ -1,5 +1,6 @@
 import { fetchAviationWeather, type AviationWeatherFetch, type AviationWeatherSnapshot, type WeatherLanguage } from '@planar/shared';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getAirportByCode } from '@/db/airports';
 import { requestWithTimeout } from '@/network/request';
 
@@ -29,6 +30,7 @@ interface AirportWeatherController {
 
 /** Resolve the airport's real ICAO code before loading reports, without exposing stale results. */
 export function useAirportWeather(airportIdent: string, language: WeatherLanguage): AirportWeatherController {
+  const { t } = useTranslation();
   const ident = airportIdent.trim().toUpperCase();
   const [attempt, setAttempt] = useState(0);
   const key = `${ident}:${language}:${attempt}`;
@@ -48,11 +50,11 @@ export function useAirportWeather(airportIdent: string, language: WeatherLanguag
 
         const report = await fetchAviationWeather(station, { language, get });
         if (active) setResult({ key, state: { status: 'ready', report } });
-      } catch (error: unknown) {
+      } catch {
         if (active) {
           setResult({
             key,
-            state: { status: 'error', message: error instanceof Error ? error.message : String(error) },
+            state: { status: 'error', message: t('weather.error') },
           });
         }
       }
@@ -63,7 +65,7 @@ export function useAirportWeather(airportIdent: string, language: WeatherLanguag
     return () => {
       active = false;
     };
-  }, [ident, key, language]);
+  }, [ident, key, language, t]);
 
   return {
     state: result?.key === key ? result.state : { status: 'loading' },

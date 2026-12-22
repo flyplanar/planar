@@ -139,9 +139,9 @@ export default function AddFlightScreen() {
           ? t('flights.routeMissingAirport')
           : t('flights.routeFound', { airline: found.route.airline?.name ?? found.route.callsign }),
       });
-    } catch (e) {
+    } catch {
       if (id !== lookupSeq.current) return;
-      setLookup({ busy: false, note: t('flights.routeError', { message: e instanceof Error ? e.message : String(e) }) });
+      setLookup({ busy: false, note: t('flights.routeError') });
     }
   };
 
