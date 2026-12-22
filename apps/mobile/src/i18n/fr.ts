@@ -535,7 +535,7 @@ export const fr: Translations = {
     statusProviderHints: {
       aerodatabox: 'Gratuit jusqu’à environ 200 statuts par mois. Porte, terminal et tapis à bagages souvent connus.',
       flightaware: 'Offre « Personal » d’AeroAPI : usage personnel seulement, 5 $ de requêtes offerts chaque mois (environ 0,5 centime par statut), carte bancaire demandée. Statut disponible à partir de 2 jours avant le vol.',
-      airlabs: 'Offre gratuite limitée. AirLabs ne donne que le vol le plus proche d’un numéro : le statut n’apparaît qu’autour du jour du vol.',
+      airlabs: 'AirLabs ne donne que le vol le plus proche d’un numéro, donc seulement autour du jour du vol. L’offre gratuite donne les horaires prévus, sans statut, retard ni porte.',
       instance: 'Connecte ton serveur Planar en HTTPS. Les statuts et notifications passent par cette instance.',
     },
     instanceNavTitle: 'Instance Planar',

@@ -5,7 +5,7 @@
  * Android only gets a single snapshot that stays on screen until the next sync, so it shows an
  * absolute date and only carries provider data that cannot outlive its 7-day limit there.
  */
-import { localDateString, STATUS_PROVIDER_INFO, type FlightStatusReport } from '@planar/shared';
+import { localDateString, statusSourceName, type FlightStatusReport } from '@planar/shared';
 import { Platform } from 'react-native';
 import { formatFlightDate } from '@/components/format';
 import { listFlights, type FlightRow } from '@/db/flights';
@@ -98,7 +98,7 @@ async function propsAt(at: number, candidates: Candidate[], options: SnapshotOpt
     departsAt: r ? next.departsAt : 0,
     gate: r?.departure.gate ? t('status.gate', { v: r.departure.gate }) : '',
     status: r?.mayBeCancelled ? t('status.mayBeCancelled') : r && !QUIET_STATUSES.has(r.status) ? t(`status.values.${r.status}`) : '',
-    source: r ? (STATUS_PROVIDER_INFO[r.provider]?.name ?? '') : '',
+    source: r ? statusSourceName(r) : '',
     ...empty,
   };
 }

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { ProviderError } from './aerodatabox.ts';
 import { fetchPlanarInstanceStatus, isPrivateHost, normalisePlanarInstanceUrl, planarInstanceUrls } from './instance.ts';
 import type { StatusFetch } from './aerodatabox.ts';
+import { allowsOtherLiveSources, statusSourceName } from './status-provider.ts';
 
 const report = {
   provider: 'aerodatabox',
@@ -65,6 +66,20 @@ test('instance status sends a bearer token and keeps backend attribution', async
   assert.equal(auth, 'Bearer secret-token');
   assert.equal(result?.provider, 'instance');
   assert.deepEqual(result?.attribution, { name: 'AeroDataBox', url: 'https://aerodatabox.com' });
+  assert.equal(statusSourceName(result!), 'AeroDataBox');
+  assert.equal(allowsOtherLiveSources(result), true);
+});
+
+test('FlightAware data stays apart from other live sources, even through an instance', async () => {
+  const get: StatusFetch = async () =>
+    response(200, { report: { ...report, provider: 'flightaware' }, attribution: { name: 'FlightAware', url: 'https://www.flightaware.com' } });
+  const result = await fetchPlanarInstanceStatus({ instanceUrl: 'https://flight.example', key: 't', flightNumber: 'AF6', date: '2026-12-21', from: 'CDG', to: 'JFK' }, get);
+  assert.equal(result?.provider, 'instance');
+  assert.equal(allowsOtherLiveSources(result), false);
+  assert.equal(allowsOtherLiveSources({ provider: 'flightaware' }), false);
+  assert.equal(allowsOtherLiveSources({ provider: 'airlabs' }), true);
+  assert.equal(allowsOtherLiveSources(null), true);
+  assert.equal(statusSourceName({ provider: 'airlabs' }), 'AirLabs');
 });
 
 test('instance status maps not found, authentication, rate limiting, and invalid reports', async () => {
