@@ -11,6 +11,7 @@ import {
   type AeroDataBoxGateway,
   type FlightStatusReport,
   type StatusProviderId,
+  STATUS_PROVIDERS,
 } from '@planar/shared';
 import * as SecureStore from 'expo-secure-store';
 import type { FlightRow } from '@/db/flights';
@@ -31,6 +32,17 @@ const QUOTA_BACKOFF_MS = 60 * 60_000;
 export const getStatusKey = (provider: StatusProviderId = current()) => SecureStore.getItemAsync(keyName(provider));
 export const setStatusKey = (key: string, provider: StatusProviderId = current()) => SecureStore.setItemAsync(keyName(provider), key.trim());
 export const clearStatusKey = (provider: StatusProviderId = current()) => SecureStore.deleteItemAsync(keyName(provider));
+
+/** The provider's key was removed: when it was the one in use, switch to another that still has a key. */
+export async function leaveStatusProvider(removed: StatusProviderId): Promise<void> {
+  if (current() !== removed) return;
+  for (const provider of STATUS_PROVIDERS) {
+    if (provider !== removed && (await getStatusKey(provider).catch(() => null))) {
+      useSettings.getState().setStatusProvider(provider);
+      return;
+    }
+  }
+}
 
 export class NoKeyError extends Error {
   override name = 'NoKeyError';

@@ -16,7 +16,7 @@ Les champs transmis aux services externes et leurs limites sont décrits dans l�
 
 ## Instance auto-hébergée
 
-Le serveur optionnel fournit un proxy de statut et des notifications de surveillance de vol. Le guide de déploiement, les variables de configuration et les règles de licence sont dans [apps/backend/README.md](apps/backend/README.md). Il faut publier l’instance derrière HTTPS et la configurer dans **Réglages → Statut des vols**.
+Le serveur optionnel fournit un proxy de statut et des notifications de surveillance de vol. Le guide de déploiement, les variables de configuration et les règles de licence sont dans [apps/backend/README.md](apps/backend/README.md). Il faut publier l’instance derrière HTTPS et la configurer dans **Réglages → Instance Planar**.
 
 ## Captures
 

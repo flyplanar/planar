@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform } from 'react-native';
 import { DEFAULT_DATA_BASE_URL, DEFAULT_OVERPASS_URL, publicHttpsEndpointOrNull } from '@planar/shared';
@@ -15,6 +15,8 @@ import {
   SettingsToggleRow,
   SettingsValueRow,
 } from '@/components/kit/settings-list';
+import { getAirportStats } from '@/db/airports';
+import { ensureOfflineMap } from '@/map/offline-assets';
 import { syncReminders } from '@/notifications/reminders';
 import { syncBackgroundTasks } from '@/packs/background';
 import { deletePack, listDownloadedPacks, resetManifest, type PackListItem } from '@/packs/manager';
@@ -42,6 +44,13 @@ export default function PacksScreen() {
   const [check, setCheck] = useState<Message>(null);
   const [overpassInput, setOverpassInput] = useState(customOverpassUrl ?? '');
   const [overpassMessage, setOverpassMessage] = useState<Message>(null);
+  const [airports, setAirports] = useState<Awaited<ReturnType<typeof getAirportStats>> | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  useEffect(() => {
+    getAirportStats().then(setAirports).catch(() => undefined);
+    ensureOfflineMap().then(() => setMapReady(true)).catch(() => undefined);
+  }, []);
+  const count = (v: number | undefined) => (v === undefined ? '…' : v.toLocaleString(i18n.language));
   const mb = (b: number) => formatMegabytes(b, i18n.language);
 
   const reload = useCallback(() => {
@@ -137,6 +146,12 @@ export default function PacksScreen() {
             onDelete={() => confirmDelete(p)}
           />
         ))}
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.packsIncluded')}>
+        <SettingsValueRow label={t('settings.map')} value={mapReady ? t('settings.mapReady') : t('settings.mapPending')} />
+        <SettingsValueRow label={t('settings.airports')} value={count(airports?.airports)} />
+        <SettingsValueRow label={t('settings.runways')} value={count(airports?.runways)} />
       </SettingsSection>
 
       <SettingsSection title={t('settings.dataSource')} footer={t('settings.dataSourceHint')}>
