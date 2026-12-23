@@ -118,7 +118,7 @@ function FriendSettings({ friend }: { friend: Friend }) {
           <SettingsButtonRow label={t('friends.gotLink')} onPress={() => router.push({ pathname: '/friend-follow', params: { friend: friend.id } })} />
         )}
       </SettingsSection>
-      <SettingsSection footer={t('friends.removeHint')}>
+      <SettingsSection footer={share?.state === 'lost' ? undefined : t('friends.removeHint')}>
         <SettingsButtonRow label={t('friends.remove')} destructive onPress={() => void confirmRemoval()} />
       </SettingsSection>
     </>
