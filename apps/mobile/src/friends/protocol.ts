@@ -1,5 +1,5 @@
 /**
- * What two phones exchange through the relay, version 1 (planarair/relay, docs/protocol.md).
+ * What two phones exchange through the relay, version 1 (flyplanar/relay, docs/protocol.md).
  * Pure: the encryption itself comes from the platform, see crypto.ts. Everything read here was
  * written by someone else's phone, so nothing is trusted before it has been checked.
  */

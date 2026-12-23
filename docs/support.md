@@ -26,7 +26,7 @@ Dans Vols, touche le bouton Amis, puis envoie un lien. Il marche une seule fois,
 
 Dans Réglages → Mes données, tu peux exporter tes vols, puis tout effacer de ton téléphone. Cela termine aussi tes partages entre amis. Si tu as connecté une instance Planar, ses sauvegardes restent : supprime-les sur l’instance ou demande à la personne qui l’héberge.
 
-[Politique de confidentialité](https://planarair.github.io/data/privacy/)
+[Politique de confidentialité](https://flyplanar.github.io/data/privacy/)
 
 ## English
 
@@ -48,4 +48,4 @@ In Flights, tap the Friends button, then send a link. It works once, for 7 days.
 
 In Settings → My data, you can export your flights, then erase everything from your phone. This also ends your shares with friends. If you connected a Planar instance, its backups stay: delete them on the instance or ask whoever hosts it.
 
-[Privacy policy](https://planarair.github.io/data/privacy/)
+[Privacy policy](https://flyplanar.github.io/data/privacy/)

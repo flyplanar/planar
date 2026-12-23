@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Requests to a self-hosted Planar instance whose certificate the user accepted'
   s.license        = 'MIT'
   s.author         = 'hugofnm'
-  s.homepage       = 'https://github.com/planarair/planar'
+  s.homepage       = 'https://github.com/flyplanar/planar'
   s.platforms      = { :ios => '17.0' }
   s.swift_version  = '5.9'
   s.source         = { git: '' }
