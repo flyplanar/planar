@@ -6,7 +6,7 @@ const CACHE_MS = 12 * 3_600_000;
 const CACHE_MAX_ENTRIES = 32;
 const TIMEOUT_MS = 15_000;
 /** It also requires apps to say who they are and how to reach their publisher. */
-const USER_AGENT = `${APP_USER_AGENT} (+mailto:planarair@metrixmedia.fr)`;
+const USER_AGENT = `${APP_USER_AGENT} (+mailto:flyplanar@metrixmedia.fr)`;
 
 const cache = new Map<string, { expiresAt: number; photo: AircraftPhoto | null }>();
 
