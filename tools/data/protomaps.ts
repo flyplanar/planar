@@ -7,7 +7,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Compression, type Codec } from '@planar/tiles';
 
-export const USER_AGENT = { 'User-Agent': 'planar-data-build (+https://github.com/planarair/planar)' };
+export const USER_AGENT = { 'User-Agent': 'planar-data-build (+https://github.com/flyplanar/planar)' };
 
 export const gzip: Codec = {
   compression: Compression.Gzip,

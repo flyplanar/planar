@@ -10,7 +10,7 @@
  * which is exactly GitHub Releases' `releases/download/<tag>/<asset>` scheme.
  */
 
-export const DEFAULT_DATA_BASE_URL = 'https://github.com/planarair/data/releases/download';
+export const DEFAULT_DATA_BASE_URL = 'https://github.com/flyplanar/data/releases/download';
 export const LATEST_DATA_TAG = 'data-latest';
 export const MANIFEST_NAME = 'manifest.json';
 export const DATA_MANIFEST_VERSION = 1;
