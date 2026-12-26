@@ -79,6 +79,20 @@ test('an invitation is read back from its link, even inside a message', () => {
   assert.equal(looksLikeInvitation('planar://flight/123'), false);
 });
 
+test('the button of the relay page gives the same invitation', () => {
+  for (const relay of ['https://relay.flyplanar.app', 'https://relay.example.com:8443']) {
+    const invitation = { relay, ...secrets() };
+    const button = invitationLink(invitation).replace('https://', 'planar://');
+    assert.equal(looksLikeInvitation(button), true);
+    assert.deepEqual(parseInvitation(button), invitation);
+    assert.equal(parseInvitation(button.slice(0, -1)), null);
+  }
+  const button = invitationLink({ relay: 'planar://relay.example.com', ...secrets() });
+  for (const host of ['10.0.0.1', 'localhost:8080', 'nas.local', 'a:b@relay.example.com', 'http://relay.example.com', '']) {
+    assert.equal(parseInvitation(button.replace('relay.example.com', host)), null, host);
+  }
+});
+
 test('a packet only opens with its key, space, slot and revision', async () => {
   const { space, key } = secrets();
   const json = packFlights('upcoming', [flight()]);

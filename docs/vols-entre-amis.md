@@ -1,12 +1,13 @@
 # Vols entre amis
 
-Mis à jour le 22 décembre 2026. L’étude de départ (CloudKit, Firebase, SharePlay…) est dans l’historique Git de ce fichier.
+Mis à jour le 26 décembre 2026. L’étude de départ (CloudKit, Firebase, SharePlay…) est dans l’historique Git de ce fichier.
 
 ## Ce qui est en place
 
 - Pas de compte. **Un lien par ami, à usage unique**, valable 7 jours. Chaque sens est un partage à part : Léa peut suivre Hugo sans que Hugo suive Léa.
 - L’app partage les vols passés et à venir, chiffrés sur le téléphone (AES-256-GCM, `expo-crypto`). La clé est après le `#` du lien : ni le relais ni Cloudflare ne la reçoivent.
 - Le relais (`relay.flyplanar.app` par défaut) garde le paquet chiffré et des empreintes de jetons. Son adresse se change dans **Réglages → Partage entre amis** ; elle voyage dans le lien, donc l’ami n’a rien à régler.
+- Toucher le lien dans un message ouvre l’app. Collé dans la barre d’adresse de Safari, il affiche la page du relais (règle d’iOS) : son bouton « Ouvrir dans Planar » passe le même lien à l’app, sous la forme `planar://RELAIS/share/#…`.
 - Retirer un ami coupe les deux sens. Hors ligne, la demande est gardée et répétée.
 
 ## Ce qui est partagé
