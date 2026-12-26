@@ -89,12 +89,16 @@ const LINK = /^(.+)\/share\/?#1\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})\.([A-Z
 
 export const invitationLink = ({ relay, space, invite, key }: Invitation) => `${relay}/share/#1.${space}.${invite}.${key}`;
 
-/** Reads an invitation, alone or inside the message it came with. */
+/**
+ * Reads an invitation, alone or inside the message it came with. The button of the relay's page gives
+ * the same link under the app's own scheme, `planar://RELAY/share/#…`: Safari does not open an app for
+ * an address typed or pasted in its bar.
+ */
 export function parseInvitation(text: string, allowLocal = false): Invitation | null {
   for (const word of text.split(/\s+/)) {
     const match = LINK.exec(word);
     if (!match) continue;
-    const relay = relayOrigin(match[1]!, allowLocal);
+    const relay = relayOrigin(match[1]!.replace(/^planar:\/\//i, 'https://'), allowLocal);
     if (!relay) continue;
     const [, , space, invite, key] = match as unknown as [string, string, string, string, string];
     try {
