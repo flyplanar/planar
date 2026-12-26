@@ -43,7 +43,8 @@ import {
   textInputAutocapitalization,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
-import { useEffect } from 'react';
+import { requireOptionalNativeModule } from 'expo';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTheme } from '@/theme/use-theme';
 import type {
   SettingsButtonRowProps,
@@ -65,6 +66,8 @@ import type {
 } from './settings-list.types';
 
 export * from './settings-list.types';
+
+const TextFocus = requireOptionalNativeModule<{ release(): Promise<void> }>('TextFocus');
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 
@@ -231,6 +234,18 @@ export function SettingsTextFieldRow({ label, value, onChange, placeholder, secu
   useEffect(() => {
     if (text.get() !== value) text.set(value);
   }, [text, value]);
+  // iOS aborts when a field is removed while it still has the focus, and the blur of @expo/ui comes too late when
+  // the main thread is busy. Asked for here, the release is queued before React removes the views.
+  const focused = useRef(false);
+  const onFocusChange = (value: boolean) => {
+    focused.current = value;
+  };
+  useLayoutEffect(
+    () => () => {
+      if (focused.current) void TextFocus?.release().catch(() => undefined);
+    },
+    [],
+  );
   const modifiers = [
     row,
     accessibilityLabel(label),
@@ -239,9 +254,9 @@ export function SettingsTextFieldRow({ label, value, onChange, placeholder, secu
     ...(keyboard === 'url' ? [keyboardType('url'), textContentType('URL')] : []),
   ];
   return secure ? (
-    <SecureField text={text} placeholder={placeholder} onTextChange={onChange} modifiers={modifiers} />
+    <SecureField text={text} placeholder={placeholder} onTextChange={onChange} onFocusChange={onFocusChange} modifiers={modifiers} />
   ) : (
-    <TextField text={text} placeholder={placeholder} onTextChange={onChange} modifiers={modifiers} />
+    <TextField text={text} placeholder={placeholder} onTextChange={onChange} onFocusChange={onFocusChange} modifiers={modifiers} />
   );
 }
 
