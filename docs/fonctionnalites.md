@@ -125,6 +125,7 @@ Détails : [carnet-imports-stats.md](carnet-imports-stats.md).
 - iOS, Live Activity et Dynamic Island pendant le suivi (20 déc.), redessinées autour du temps restant (22 déc.)
 - iOS, Live Activity avant le départ : compte à rebours, porte, retard et siège, à partir de l’ouverture de l’app dans les 5 h qui précèdent (27 déc.)
 - Vols du jour actualisés en arrière-plan, pour le widget et la Dynamic Island, au moment choisi par le système (27 déc.)
+- Android, icônes Material à la place des caractères de texte, dans toute l’app (27 déc.)
 - Android, widget « Prochain vol » et notification de progression du vol (21 déc.)
 
 ## Dans toute l’app

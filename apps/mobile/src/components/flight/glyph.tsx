@@ -1,8 +1,9 @@
 import { SymbolView, type SFSymbol, type SymbolType, type SymbolWeight } from 'expo-symbols';
 import { Platform, Text } from 'react-native';
+import { symbolName } from '../android-symbols';
 
 /**
- * A small decorative icon: an SF Symbol on iOS, a text glyph elsewhere. Always hidden from
+ * A small decorative icon: an SF Symbol on iOS, the matching Material Symbol on Android, else a text glyph. Always hidden from
  * screen readers — the surrounding element carries the label.
  */
 export function Glyph({
@@ -33,15 +34,14 @@ export function Glyph({
       {fallback}
     </Text>
   );
-  if (Platform.OS !== 'ios') return text;
   return (
     <SymbolView
-      name={{ ios }}
+      name={symbolName(ios)}
       fallback={text}
       size={size}
       type={palette ? 'palette' : type}
       colors={palette}
-      tintColor={palette || type === 'multicolor' ? undefined : color}
+      tintColor={Platform.OS === 'ios' && (palette || type === 'multicolor') ? undefined : color}
       weight={weight}
       resizeMode="scaleAspectFit"
       accessibilityElementsHidden

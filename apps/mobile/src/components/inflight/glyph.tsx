@@ -1,7 +1,8 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Text, type ColorValue } from 'react-native';
+import { symbolName } from '../android-symbols';
 
-/** An SF Symbol on iOS, a plain text glyph elsewhere. Decorative: hidden from screen readers. */
+/** An SF Symbol on iOS, the matching Material Symbol on Android, else a plain text glyph. Decorative: hidden from screen readers. */
 export function InflightGlyph({
   name,
   fallback,
@@ -15,7 +16,7 @@ export function InflightGlyph({
 }) {
   return (
     <SymbolView
-      name={{ ios: name }}
+      name={symbolName(name)}
       size={size}
       tintColor={color}
       weight="semibold"
