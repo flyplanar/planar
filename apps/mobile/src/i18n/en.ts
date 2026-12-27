@@ -635,7 +635,7 @@ export const en = {
       requests_other: '{{value}} requests',
       blocked: 'Limit reached: no more requests are sent to {{name}} this month.',
       limit: 'Monthly limit',
-      limitHint: 'Once the limit is reached, Planar blocks every request until the next month.',
+      limitHint: 'Once the limit is reached, Planar blocks every request until the count resets.',
       how: {
         flightaware: 'Worked out from AeroAPI’s public prices, and corrected with your account’s total when FlightAware gives it. The first 5 dollars of each month are free.',
         aerodatabox: 'A request counts as 2 units; the free plan has 400 a month. With RapidAPI, the count is corrected with your real quota.',
