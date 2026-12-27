@@ -190,6 +190,16 @@ export async function deleteFlight(id: string): Promise<void> {
     );
     await db.runAsync("DELETE FROM backup_record_state WHERE kind = 'flight' AND record_id = ?", [id]);
     await db.runAsync('DELETE FROM flights WHERE id = ?', [id]);
+    // The path fetched for this flight goes with it; one the user recorded stays in the logbook.
+    const path = `flown-${id}`;
+    if (!(await db.getFirstAsync('SELECT 1 FROM tracks WHERE id = ?', [path]))) return;
+    await db.runAsync(
+      `INSERT INTO backup_deletion_queue (kind, record_id, queued_at) VALUES ('track', ?, ?)
+       ON CONFLICT(kind, record_id) DO UPDATE SET queued_at = MAX(excluded.queued_at, backup_deletion_queue.queued_at + 1)`,
+      [path, Date.now()],
+    );
+    await db.runAsync("DELETE FROM backup_record_state WHERE kind = 'track' AND record_id = ?", [path]);
+    await db.runAsync('DELETE FROM tracks WHERE id = ?', [path]);
   }));
   notifyChange();
 }
