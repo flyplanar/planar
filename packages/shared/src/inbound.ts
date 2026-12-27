@@ -10,6 +10,8 @@ export interface InboundFlight {
   report: FlightStatusReport;
   /** Last known position while it is flying. */
   position: AircraftPosition | null;
+  /** Set when the position comes from elsewhere than the provider of the report. */
+  positionSource?: 'adsb.lol';
 }
 
 const ms = (iso: string | null | undefined): number | null => {
@@ -33,7 +35,7 @@ export async function fetchInbound(
     const id = report.refs?.inbound;
     const previous = id ? await fetchFlightAwareById(options.key, id, get, now) : null;
     if (!id || !previous) return null;
-    return { report: previous, position: FLYING.has(previous.status) ? await fetchFlightAwarePosition(options.key, id, get) : null };
+    return { report: previous, position: FLYING.has(previous.status) ? await fetchFlightAwarePosition(options.key, id, get).catch(() => null) : null };
   }
   const registration = report.aircraft?.registration;
   if (report.provider !== 'aerodatabox' || !registration) return null;
