@@ -353,6 +353,18 @@ export async function pendingInvitationLink(share: ShareRow): Promise<string | n
   return secret?.invite ? invitationLink({ relay: secret.relay, space: share.space, invite: secret.invite, key: secret.key }) : null;
 }
 
+/** Asks only whether this invitation has just been used, for the screen that shows it. The usual exchange follows when it has. */
+export async function checkInvitation(share: ShareRow): Promise<void> {
+  if (paused || running || waiting(share.relay)) return;
+  const secret = await getSpaceSecret(share.space);
+  if (!secret) return;
+  try {
+    if ((await readSpace(share.relay, share.space, secret.token)).reader) await syncFriends();
+  } catch (error) {
+    noteWait(share.relay, error);
+  }
+}
+
 export class OwnInvitationError extends Error {
   override name = 'OwnInvitationError';
 }

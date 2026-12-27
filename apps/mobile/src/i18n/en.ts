@@ -1006,6 +1006,7 @@ export const en = {
     scan: 'Have {{name}} scan this code with their phone’s camera.',
     scanA11y: 'Invitation QR code for {{name}}',
     sendLink: 'Share the link',
+    scanned: 'All done!',
     linkOnce: 'The code and the link work only once, for 7 days, and {{name}} needs Planar.',
     linkHint: 'Send it to one person only: the first to open it in Planar follows your flights, and the link then stops working. It expires after 7 days.',
     sharedTitle: 'What your friend sees',

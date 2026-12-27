@@ -1008,6 +1008,7 @@ export const fr: Translations = {
     scan: 'Fais scanner ce code à {{name}} avec l’appareil photo de son téléphone.',
     scanA11y: 'QR code de l’invitation pour {{name}}',
     sendLink: 'Partager le lien',
+    scanned: 'C’est fait !',
     linkOnce: 'Le code et le lien ne servent qu’une fois, pendant 7 jours, et {{name}} doit avoir Planar.',
     linkHint: 'Envoie-le à une seule personne : la première qui l’ouvre dans Planar suit tes vols, et le lien ne marche plus ensuite. Il expire au bout de 7 jours.',
     sharedTitle: 'Ce que ton ami voit',
