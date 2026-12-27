@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { AirportPicker } from '@/components/airport-picker';
 import { Glyph } from '@/components/flights/glyph';
+import { RouteFlightsStep } from '@/components/flights/route-flights-step';
 import { FORM_LEADING, FormRow, FormSection } from '@/components/kit/add-flight-form';
 import { SheetHeaderActions } from '@/components/kit/add-flight-sheet';
 import { AppText } from '@/components/ui';
@@ -20,6 +21,7 @@ import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { InstanceRequestError, watchFlightOnInstance } from '@/providers/instance';
 import { findRoute } from '@/providers/route-lookup';
+import { routeSearchers } from '@/providers/route-search';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -119,6 +121,22 @@ export default function AddFlightScreen() {
   const sameAirport = departure && arrival && departure.id === arrival.id ? t('flights.sameAirport') : null;
   const canSave = !!departure && !!arrival && !numberError && !dateError && !sameAirport && !saving;
 
+  // Without a number, a second step looks for the flight, when a provider with a key can.
+  const [canSearch, setCanSearch] = useState(false);
+  const [step, setStep] = useState<'form' | 'flights'>('form');
+  const [found, setFound] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isDateString(date)) return;
+    let active = true;
+    void routeSearchers(date)
+      .then((providers) => active && setCanSearch(providers.length > 0))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [date]);
+  const searchNext = canSearch && !number.trim();
+
   // Each lookup gets a number; editing the flight number or a newer lookup makes older answers stale.
   const lookupSeq = useRef(0);
 
@@ -145,7 +163,9 @@ export default function AddFlightScreen() {
     }
   };
 
-  const save = async () => {
+  /** `chosen`: number found in the second step, if any. */
+  const save = async (chosen: string | null = null) => {
+    const flightNumber = chosen ? parseFlightNumber(chosen) : parsedNumber;
     if (!departure || !arrival || !canSave) return;
     setSaving(true);
     setError(null);
@@ -153,8 +173,8 @@ export default function AddFlightScreen() {
       const id = Crypto.randomUUID();
       await createFlight({
         id,
-        carrier: parsedNumber?.carrier ?? null,
-        number: parsedNumber?.number ?? null,
+        carrier: flightNumber?.carrier ?? null,
+        number: flightNumber?.number ?? null,
         departureDate: date,
         departure,
         arrival,
@@ -182,14 +202,40 @@ export default function AddFlightScreen() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
+      setStep('form');
     }
   };
+
+  if (step === 'flights' && departure && arrival) {
+    return (
+      <>
+        <SheetHeaderActions
+          cancelLabel={t('flights.search.back')}
+          onCancel={() => setStep('form')}
+          confirm={{ label: t('flights.addConfirm'), onPress: () => void save(found), disabled: !found || saving, testID: 'save-flight' }}
+        />
+        <RouteFlightsStep departure={departure} arrival={arrival} date={date} selected={found} onSelect={setFound} onSkip={() => void save()} />
+      </>
+    );
+  }
 
   return (
     <>
       <SheetHeaderActions
         cancelLabel={t('flights.cancel')}
-        confirm={{ label: t('flights.addConfirm'), onPress: () => void save(), disabled: !canSave, testID: 'save-flight' }}
+        confirm={
+          searchNext
+            ? {
+                label: t('flights.search.next'),
+                onPress: () => {
+                  setFound(null);
+                  setStep('flights');
+                },
+                disabled: !canSave,
+                testID: 'search-flight',
+              }
+            : { label: t('flights.addConfirm'), onPress: () => void save(), disabled: !canSave, testID: 'save-flight' }
+        }
       />
       <ScrollView
         style={{ backgroundColor: colors.background }}
@@ -215,7 +261,7 @@ export default function AddFlightScreen() {
 
         <FormSection
           title={t('flights.flightNumber')}
-          footer={numberError ?? lookup.note}
+          footer={numberError ?? lookup.note ?? (searchNext ? t('flights.search.hint') : null)}
           footerTone={numberError ? 'danger' : 'muted'}
         >
           <FormRow>

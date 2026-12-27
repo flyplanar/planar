@@ -1,10 +1,11 @@
-import { PACK_LIMIT_BYTES } from '@planar/shared';
+import { isFlightOver, PACK_LIMIT_BYTES } from '@planar/shared';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AircraftSection } from '@/components/flight/aircraft-section';
+import { FlownSection } from '@/components/flight/flown-section';
 import { FlightHero } from '@/components/flight/flight-hero';
 import { FlightJourney, FlightSheetBar } from '@/components/flight/flight-journey';
 import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
@@ -12,12 +13,13 @@ import { daysFromToday, useFlightStatus, type FlightStatusState } from '@/compon
 import { AirportWeather } from '@/components/flight/weather-card';
 import { FlightDetailsSection, FlightStatusCard } from '@/components/flight-status-card';
 import { formatMegabytes } from '@/components/format';
-import { IncomingAircraftCard } from '@/components/incoming-aircraft-card';
+import { InboundSection } from '@/components/flight/inbound-section';
 import { SheetRow, SheetSection } from '@/components/kit/flight-sheet';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlight, type FlightRow } from '@/db/flights';
+import { useFlightsActivity } from '@/flights/activity';
 import { isFlightPrivate, listFriends } from '@/friends/store';
 import { useFriendsActivity } from '@/friends/activity';
 import { keepFlightPrivate } from '@/friends/sync';
@@ -197,6 +199,8 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
   const { t } = useTranslation();
   // Current reports say nothing about a flight that is over: weather is shown from the day before on.
   const showWeather = daysFromToday(flight.departure_date) >= -1;
+  const [openedAt] = useState(() => new Date());
+  const over = isFlightOver(flight, status.report, openedAt);
 
   const confirmDelete = () =>
     Alert.alert(t('flights.deleteConfirm'), undefined, [
@@ -210,7 +214,10 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
 
   return (
     <>
-      <FlightStatusCard flight={flight} state={status} />
+      {/* Once the real times are saved, they replace the status, which is only kept a few days. */}
+      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} />}
+      {over ? <FlownSection flight={flight} /> : null}
+      {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
       <FlightDetailsSection flight={flight} report={status.report} />
       <AircraftSection report={status.report} />
       {showWeather ? (
@@ -219,15 +226,14 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
           <AirportWeather key="arr" ident={flight.arr_ident} label={t('status.arrival')} />
         </SheetSection>
       ) : null}
-      <OfflineSection flight={flight} />
-      <IncomingAircraftCard flight={flight} report={status.report} />
+      {over || flight.cancelled_at !== null ? null : <OfflineSection flight={flight} />}
       <SharingSection flight={flight} />
       <SheetSection>
         {status.hasNumber && status.hasKey ? (
           <SheetRow
             key="refresh"
             icon={{ ios: 'arrow.clockwise', fallback: '↻' }}
-            label={status.busy ? t('status.refreshing') : t('status.refresh')}
+            label={status.busy ? t('status.refreshing') : t(over ? 'flown.fetch' : 'status.refresh')}
             tone="accent"
             busy={status.busy}
             onPress={() => void status.refresh()}
@@ -347,16 +353,18 @@ export default function FlightScreen({ sheet = false }: { sheet?: boolean }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [result, setResult] = useState<{ id: string; flight: FlightRow | null; error: boolean } | null>(null);
   const [reloadIndex, setReloadIndex] = useState(0);
+  const version = useFlightsActivity((s) => s.version);
 
   useEffect(() => {
-    let active = true;
+    // Read again when real times or a cancellation are saved: the version must be used, or the React compiler drops it.
+    let active = version >= 0;
     void getFlight(id)
       .then((flight) => active && setResult({ id, flight, error: false }))
       .catch(() => active && setResult({ id, flight: null, error: true }));
     return () => {
       active = false;
     };
-  }, [id, reloadIndex]);
+  }, [id, reloadIndex, version]);
 
   const current = result?.id === id ? result : null;
   const flight = current?.flight;

@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatFlightDate, formatKm } from '@/components/format';
+import { FriendAvatar } from '@/components/friends/avatar';
 import { AppText } from '@/components/ui';
 import { shortCity } from '@/db/cities';
 import type { FlightRow } from '@/db/flights';
@@ -26,13 +27,16 @@ export function FlightCard({
   cities,
   now,
   link = true,
+  friend,
 }: {
   flight: FlightRow;
   report: FlightStatusReport | null | undefined;
   cities: Record<string, string>;
   now: Date;
-  /** False for a friend's flight: the card says all there is to know. */
+  /** False on a friend's page: the card says all there is to know. */
   link?: boolean;
+  /** Whose flight this is, when it is not the user's: named on the card, which opens their page. */
+  friend?: { id: string; name: string };
 }) {
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
@@ -53,6 +57,7 @@ export function FlightCard({
   const movedColor = tone && status && status.tone !== 'air' ? tone : colors.text;
 
   const label = [
+    friend?.name,
     t('flights.routeLabel', { from: `${depCity} ${flight.dep_code}`, to: `${arrCity} ${flight.arr_code}` }),
     number,
     date,
@@ -67,9 +72,9 @@ export function FlightCard({
   const card = (pressed: boolean) => (
     <View style={[styles.card, { backgroundColor: pressed ? colors.surfaceMuted : colors.surface, borderColor: colors.border }]}>
       <View style={styles.header}>
-        <AirlineLogo code={number ? flight.carrier : null} />
+        {friend ? <FriendAvatar id={friend.id} name={friend.name} size={28} /> : <AirlineLogo code={number ? flight.carrier : null} />}
         <AppText variant="headline" numberOfLines={1} style={styles.flex}>
-          {number ?? t('flights.noNumber')}
+          {friend?.name ?? number ?? t('flights.noNumber')}
         </AppText>
         {countdown ? (
           <AppText variant="callout" numberOfLines={1} style={[styles.countdown, tabular, { color: colors.textMuted }]}>
@@ -90,7 +95,7 @@ export function FlightCard({
 
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
         <AppText variant="callout" muted numberOfLines={1} style={[styles.flex, tabular]}>
-          {date} · {km}
+          {friend && number ? `${number} · ${date}` : `${date} · ${km}`}
         </AppText>
         {status && tone ? (
           <View style={[styles.status, { backgroundColor: withAlpha(tone, scheme === 'dark' ? 0.2 : 0.12) }]}>
@@ -110,8 +115,8 @@ export function FlightCard({
     );
   }
   return (
-    <Link href={{ pathname: '/flight/[id]', params: { id: flight.id } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('flights.openHint')}>
+    <Link href={friend ? { pathname: '/friends/[id]', params: { id: friend.id } } : { pathname: '/flight/[id]', params: { id: flight.id } }} asChild>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={friend ? undefined : t('flights.openHint')}>
         {({ pressed }) => card(pressed)}
       </Pressable>
     </Link>

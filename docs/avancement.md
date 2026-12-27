@@ -1,6 +1,6 @@
 # Avancement
 
-> Mis à jour le 2026-12-21. Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
+> La liste à jour des fonctionnalités est dans [`fonctionnalites.md`](fonctionnalites.md). Cette page suit les jalons, mis à jour le 2026-12-21. Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
 
 | Jalon | État | Contenu livré |
 |---|---|---|
@@ -27,7 +27,7 @@ Deux revues de code avec vérification adverse de chaque point (décembre 2026).
 
 ## Modules natifs ajoutés depuis le dernier build de développement
 
-`expo-sharing`, `expo-notifications`, `expo-background-task`, `expo-network`, `expo-camera`, `expo-image-picker`, `expo-secure-store`, `expo-widgets` (nouvelle extension iOS et App Group `group.fr.metrixmedia.planar` à créer dans le compte Apple), `@shopify/react-native-skia` (globe du Carnet), module local `planar-sensors` : il faut un nouveau build de développement (`eas build --profile development`) pour les clients personnalisés.
+`expo-sharing`, `expo-notifications`, `expo-background-task`, `expo-network`, `expo-camera`, `expo-image-picker`, `expo-secure-store`, `expo-widgets` (nouvelle extension iOS et App Group `group.fr.metrixmedia.planar` à créer dans le compte Apple), `@shopify/react-native-skia` (globe du Carnet), modules locaux `planar-sensors` et `background-refresh` : il faut un nouveau build de développement (`eas build --profile development`) pour les clients personnalisés.
 
 ## À vérifier sur appareil
 
@@ -35,7 +35,12 @@ Rien de ce qui suit n'a encore été testé sur un vrai téléphone :
 - le rendu MapLibre des PMTiles locaux ;
 - le suivi en arrière-plan prolongé ;
 - l'extraction du corridor par requêtes Range sur le réseau mobile ;
-- les redirections de GitHub Releases.
-- le rendu et la rotation du nouveau globe Skia.
+- les redirections de GitHub Releases ;
+- le rendu et la rotation du nouveau globe Skia ;
+- la mise à jour des vols en arrière-plan sur iOS (impossible à essayer dans le simulateur) ;
+- FlightAware avec une vraie clé, dont le total de `/account/usage` ;
+- la notification d’un vol annulé ;
+- les widgets d’écran verrouillé ;
+- le vol précédent de l’avion et le vrai tracé d’un vol terminé, sur un vol réel.
 
 **Données publiques** : le code reste privé, mais les releases de données sont publiées dans le dépôt public [`flyplanar/data`](https://github.com/flyplanar/data), que l'app lit sans authentification. Le workflow mensuel y publie avec le secret `DATA_RELEASE_TOKEN` (token à droits limités au dépôt de données).

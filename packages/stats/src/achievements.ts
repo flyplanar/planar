@@ -22,7 +22,12 @@ export interface LoggedFlight {
   departureCountry?: string | null;
   arrivalCountry?: string | null;
   countriesFlown?: readonly string[];
+  /** Minutes late on arrival (negative: early), when the real times are known. */
+  delayMin?: number | null;
 }
+
+/** Airlines and airports count a flight as on time up to this delay. */
+export const ON_TIME_MIN = 15;
 
 export type BadgeId =
   | 'first-flight'
@@ -150,6 +155,8 @@ export interface YearRecap {
   aircraftTypes: string[];
   shortest: LoggedFlight | null;
   favoriteAirport: { code: string; count: number } | null;
+  /** Time lost to delays; flights that arrive early do not make up for the late ones. Null without any real time. */
+  delays: { flights: number; lostMin: number; onTime: number; worst: LoggedFlight | null } | null;
 }
 
 export function yearsWithFlights(flights: readonly LoggedFlight[]): number[] {
@@ -192,6 +199,8 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
   for (const [code, count] of visited) {
     if (!favoriteAirport || count > favoriteAirport.count || (count === favoriteAirport.count && code < favoriteAirport.code)) favoriteAirport = { code, count };
   }
+  const timed = mine.filter((f) => typeof f.delayMin === 'number');
+  const late = (f: LoggedFlight | null) => Math.max(0, f?.delayMin ?? 0);
   // Badges are earned across all years: keep those whose earning flight is in this year.
   const inYear = new Set(mine.map((f) => f.startedAt));
   const badges = computeBadges(flights)
@@ -214,5 +223,13 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
     aircraftTypes: [...aircraftTypes].sort((a, b) => a.localeCompare(b)),
     shortest,
     favoriteAirport,
+    delays: timed.length
+      ? {
+          flights: timed.length,
+          lostMin: timed.reduce((sum, f) => sum + late(f), 0),
+          onTime: timed.filter((f) => late(f) < ON_TIME_MIN).length,
+          worst: timed.reduce<LoggedFlight | null>((worst, f) => (late(f) > late(worst) ? f : worst), null),
+        }
+      : null,
   };
 }

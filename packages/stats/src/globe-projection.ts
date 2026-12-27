@@ -1,12 +1,10 @@
 /**
- * Orthographic projection of the logbook globe, and screen-space hit-testing of its routes.
- * The projection functions are worklets: the mobile globe draws with them on the UI thread and the
- * hit test runs them on the JS thread, so both always agree on where a route is on screen.
+ * Orthographic projection of the logbook globe. The functions are worklets: the mobile globe draws
+ * with them on the UI thread.
  */
 
 /** Sphere radius as a share of the canvas's shorter side. */
 export const GLOBE_RADIUS_RATIO = 0.405;
-export const DEFAULT_GLOBE_HIT_RADIUS_PX = 18;
 
 export interface GlobeUnitVector {
   x: number;
@@ -30,18 +28,6 @@ export interface GlobeProjectionTransform {
   cosCenterLon: number;
   sinCenterLat: number;
   cosCenterLat: number;
-}
-
-export interface GlobeHitRoute {
-  id: string;
-  points: readonly GlobeUnitVector[];
-}
-
-export interface GlobeHitViewport {
-  width: number;
-  height: number;
-  centerLonRad: number;
-  centerLatRad: number;
 }
 
 /** Converts geographic degrees into a 3D unit vector on the unit sphere. */
@@ -103,63 +89,4 @@ export function globeHorizonPoint(
   const dy = a.y + (b.y - a.y) * t - transform.cy;
   const length = Math.sqrt(dx * dx + dy * dy) || 1;
   return { x: transform.cx + (dx * transform.radius) / length, y: transform.cy + (dy * transform.radius) / length };
-}
-
-function pointToSegmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const vx = bx - ax;
-  const vy = by - ay;
-  const lenSq = vx * vx + vy * vy;
-  if (lenSq <= 1e-9) return Math.hypot(px - ax, py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq));
-  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
-}
-
-/**
- * Returns the id of the closest visible route segment within maxDistancePx of (tapX, tapY),
- * clipped at the horizon exactly as the globe draws it. Returns null when no route is within range.
- * On a tie (routes drawn on top of each other) the earliest route in the list wins.
- */
-export function findNearestGlobeRoute(
-  tapX: number,
-  tapY: number,
-  viewport: GlobeHitViewport,
-  routes: readonly GlobeHitRoute[],
-  maxDistancePx = DEFAULT_GLOBE_HIT_RADIUS_PX,
-): string | null {
-  const { width, height, centerLonRad, centerLatRad } = viewport;
-  const radius = globeRadius(width, height);
-  if (!(radius > 0) || !(maxDistancePx >= 0)) return null;
-  const transform = createGlobeProjection(centerLonRad, centerLatRad, width / 2, height / 2, radius);
-
-  let bestId: string | null = null;
-  let bestDistance = Number.POSITIVE_INFINITY;
-
-  for (const route of routes) {
-    if (route.points.length < 2) continue;
-    let prev = projectGlobeVector(route.points[0]!, transform);
-    for (let i = 1; i < route.points.length; i++) {
-      const curr = projectGlobeVector(route.points[i]!, transform);
-      let start: { x: number; y: number } | null = null;
-      let end: { x: number; y: number } | null = null;
-      if (prev.depth >= 0 && curr.depth >= 0) {
-        start = prev;
-        end = curr;
-      } else if (prev.depth >= 0) {
-        start = prev;
-        end = globeHorizonPoint(prev, curr, transform);
-      } else if (curr.depth >= 0) {
-        start = globeHorizonPoint(prev, curr, transform);
-        end = curr;
-      }
-      if (start && end) {
-        const d = pointToSegmentDistance(tapX, tapY, start.x, start.y, end.x, end.y);
-        if (d < bestDistance) {
-          bestDistance = d;
-          bestId = route.id;
-        }
-      }
-      prev = curr;
-    }
-  }
-  return bestDistance <= maxDistancePx ? bestId : null;
 }

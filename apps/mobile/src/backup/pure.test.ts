@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS } from '../db/migrations.ts';
-import { canonicalJson, classifyApiStatus, deletionBatch, FLIGHT_REVISION_FIELDS, flightRevisionInput, mapRemoteFlightIds, needsUpload, parseFlightPage, parseManifest, parseTrackBackup, retryAfterTimestamp, selectRestorableFlights, shouldSendTrack, shouldSkipForegroundSync, stableTrackFingerprint } from './pure.ts';
+import { canonicalJson, classifyApiStatus, deletionBatch, FLIGHT_REVISION_FIELDS, flightRevisionInput, mapRemoteFlightIds, needsFlightUpload, needsUpload, parseFlightPage, parseManifest, parseTrackBackup, retryAfterTimestamp, selectRestorableFlights, shouldSendTrack, shouldSkipForegroundSync, stableTrackFingerprint } from './pure.ts';
 
 const row = (id: string, external_key: string | null) => ({ id, external_key });
 
@@ -27,6 +27,20 @@ test('upload plan includes missing and changed records, and leaves deleted ones 
   assert.equal(needsUpload('r1', { id: 'a', revision: 'r1', deleted: true }), false);
   assert.equal(needsUpload('r2', { id: 'a', revision: 'r1', deleted: true }), true);
   assert.equal(shouldSendTrack('r1', { id: 'a', revision: 'r1', deleted: true }, true), false);
+});
+
+test('a flight completed on its own does not bring back one deleted elsewhere, nor overwrite another phone', () => {
+  const row = { id: 'f1', seat: '12A', updated_at: 1 };
+  const synced = flightRevisionInput(row);
+  const completed = { revision: 'r2', fingerprint: flightRevisionInput({ ...row, updated_at: 2, arr_actual_at: 5, registration: 'F-TEST' }) };
+  const edited = { revision: 'r3', fingerprint: flightRevisionInput({ ...row, updated_at: 2, seat: '14C' }) };
+  const deleted = { id: 'f1', revision: 'r1', deleted: true };
+  assert.equal(needsFlightUpload(completed, deleted, synced), false);
+  assert.equal(needsFlightUpload(edited, deleted, synced), true);
+  assert.equal(needsFlightUpload(completed, { ...deleted, deleted: false }, synced), true);
+  // Unchanged here since the last synchronisation: the other phone's version stays.
+  assert.equal(needsFlightUpload({ revision: 'r1', fingerprint: synced }, { id: 'f1', revision: 'other', deleted: false }, synced), false);
+  assert.equal(needsFlightUpload({ revision: 'r1', fingerprint: synced }, undefined, synced), true);
 });
 
 test('foreground synchronization is suppressed within its cooldown window', () => {

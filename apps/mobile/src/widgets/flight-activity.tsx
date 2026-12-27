@@ -49,6 +49,24 @@ export type FlightActivityProps = {
   toGo: string;
   /** Terminal and baggage belt at the destination when known, else empty. */
   arrivalInfo: string;
+  /** Shown before the departure: the system switches to the arrival countdown once `departsAt` has passed. */
+  before: boolean;
+  /** Best known departure (ms). */
+  departsAt: number;
+  /** "11:00", at the departure airport. */
+  departLocal: string;
+  /** "before departure". */
+  beforeLabel: string;
+  /** "Gate" and "C9", empty when unknown. */
+  gateLabel: string;
+  gate: string;
+  /** "On time", "25 min late"… and its colour. */
+  status: string;
+  statusColor: string;
+  /** The aircraft on its way here, or else terminal and seat. */
+  note: string;
+  /** SF Symbol of the note. */
+  noteIcon: 'airplane.arrival' | 'figure.walk';
 };
 
 const FlightActivity = (props: FlightActivityProps, environment: LiveActivityEnvironment) => {
@@ -57,7 +75,9 @@ const FlightActivity = (props: FlightActivityProps, environment: LiveActivityEnv
   const soft = foregroundStyle('#FFFFFFB8');
   const warm = foregroundStyle('#FFB166');
   // The system says when the last position is too old to be trusted.
-  const trust = environment.isStale ? [opacity(0.55)] : [];
+  const trust = environment.isStale && !props.before ? [opacity(0.55)] : [];
+  // An activity shown before the departure goes stale at the departure itself.
+  const waiting = props.before && !environment.isStale;
   const progress = Math.max(0, Math.min(1, props.progress));
   const known = props.etaAt > 0;
   const night = '#0E1A33';
@@ -68,7 +88,11 @@ const FlightActivity = (props: FlightActivityProps, environment: LiveActivityEnv
     startPoint: { x: 0, y: 0.5 },
     endPoint: { x: 1, y: 0.5 },
   };
-  const spoken = [props.number, props.from + ' – ' + props.to, props.phase, props.etaLocal ? props.etaLabel + ' ' + props.etaLocal : '', props.toGo]
+  const spoken = (
+    waiting
+      ? [props.number, props.from + ' – ' + props.to, props.departLocal, props.gate ? props.gateLabel + ' ' + props.gate : '', props.status, props.note]
+      : [props.number, props.from + ' – ' + props.to, props.phase, props.etaLocal ? props.etaLabel + ' ' + props.etaLocal : '', props.toGo]
+  )
     .filter((s) => s)
     .join(', ');
 
@@ -96,6 +120,103 @@ const FlightActivity = (props: FlightActivityProps, environment: LiveActivityEnv
       <Image systemName="airplane" modifiers={[font({ size: 9, weight: 'bold' }), white]} />
     </ZStack>
   );
+
+  if (waiting) {
+    const tone = foregroundStyle(props.statusColor);
+    const countdown = (size: number) => (
+      <Text
+        date={new Date(props.departsAt)}
+        dateStyle="relative"
+        modifiers={[font({ size, weight: 'bold', design: 'rounded' }), monospacedDigit(), white, lineLimit(1), minimumScaleFactor(0.6)]}
+      />
+    );
+    const airport = (code: string, time: string, alignment: 'leading' | 'trailing') => (
+      <VStack alignment={alignment} spacing={0} modifiers={[layoutPriority(1)]}>
+        <Text modifiers={[font({ size: 17, weight: 'bold', design: 'rounded' }), white]}>{code}</Text>
+        <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), monospacedDigit(), alignment === 'leading' ? tone : soft, lineLimit(1)]}>{time || ' '}</Text>
+      </VStack>
+    );
+    const gate = (size: number) => (
+      <VStack alignment="trailing" spacing={0} modifiers={[layoutPriority(1)]}>
+        <Text modifiers={[font({ size, weight: 'bold', design: 'rounded' }), monospacedDigit(), warm, lineLimit(1)]}>{props.gate || props.departLocal}</Text>
+        <Text modifiers={[font({ textStyle: 'subheadline', weight: 'medium' }), soft, lineLimit(1)]}>{props.gate ? props.gateLabel : props.number}</Text>
+      </VStack>
+    );
+    const news = (
+      <HStack spacing={6}>
+        <Circle modifiers={[tone, frame({ width: 7, height: 7 })]} />
+        <Text modifiers={[font({ textStyle: 'footnote', weight: 'semibold' }), tone, lineLimit(1), layoutPriority(1)]}>{props.status}</Text>
+        <Spacer />
+        {props.note ? <Image systemName={props.noteIcon} modifiers={[font({ size: 11, weight: 'semibold' }), soft]} /> : null}
+        <Text modifiers={[font({ textStyle: 'footnote', weight: 'medium' }), monospacedDigit(), soft, lineLimit(1), minimumScaleFactor(0.8)]}>{props.note || props.number}</Text>
+      </HStack>
+    );
+    const plane = <Image systemName="airplane.departure" modifiers={[font({ size: 14, weight: 'bold' }), foregroundStyle(orange)]} />;
+    return {
+      banner: (
+        <VStack
+          alignment="leading"
+          spacing={10}
+          modifiers={[padding({ horizontal: 18, vertical: 14 }), activityBackgroundTint(night), accessibilityElement('ignore'), accessibilityLabel(spoken)]}
+        >
+          <HStack alignment="firstTextBaseline" spacing={12}>
+            <VStack alignment="leading" spacing={0}>
+              {countdown(32)}
+              <Text modifiers={[font({ textStyle: 'subheadline', weight: 'medium' }), soft, lineLimit(1)]}>{props.beforeLabel}</Text>
+            </VStack>
+            <Spacer />
+            {gate(32)}
+          </HStack>
+          <HStack spacing={10}>
+            {airport(props.from, props.departLocal, 'leading')}
+            {line(props.trackWidth)}
+            {airport(props.to, props.etaLocal, 'trailing')}
+          </HStack>
+          {news}
+        </VStack>
+      ),
+      bannerSmall: (
+        <VStack alignment="leading" spacing={4} modifiers={[padding({ all: 10 }), background(night)]}>
+          <HStack spacing={6}>
+            <Text modifiers={[font({ size: 15, weight: 'bold', design: 'rounded' }), white]}>{props.from + ' – ' + props.to}</Text>
+            <Spacer />
+            <Text modifiers={[font({ size: 15, weight: 'bold', design: 'rounded' }), warm]}>{props.gate || props.departLocal}</Text>
+          </HStack>
+          {countdown(20)}
+          <Text modifiers={[font({ textStyle: 'caption', weight: 'semibold' }), tone, lineLimit(1)]}>{props.status}</Text>
+        </VStack>
+      ),
+      compactLeading: (
+        <HStack spacing={5} modifiers={[padding({ leading: 2 })]}>
+          {plane}
+          <Text modifiers={[font({ size: 14, weight: 'bold', design: 'rounded' }), white, lineLimit(1)]}>{props.to}</Text>
+        </HStack>
+      ),
+      compactTrailing: (
+        <Text modifiers={[font({ size: 14, weight: 'semibold', design: 'rounded' }), monospacedDigit(), props.gate ? warm : tone, lineLimit(1)]}>
+          {props.gate || props.departLocal}
+        </Text>
+      ),
+      minimal: plane,
+      expandedLeading: (
+        <VStack alignment="leading" spacing={0} modifiers={[padding({ leading: 6 })]}>
+          {countdown(24)}
+          <Text modifiers={[font({ textStyle: 'caption', weight: 'medium' }), soft, lineLimit(1)]}>{props.beforeLabel}</Text>
+        </VStack>
+      ),
+      expandedTrailing: <VStack modifiers={[padding({ trailing: 6 })]}>{gate(24)}</VStack>,
+      expandedBottom: (
+        <VStack spacing={8} modifiers={[padding({ horizontal: 6, top: 6 })]}>
+          <HStack spacing={10}>
+            {airport(props.from, props.departLocal, 'leading')}
+            {line(props.trackWidth)}
+            {airport(props.to, props.etaLocal, 'trailing')}
+          </HStack>
+          {news}
+        </VStack>
+      ),
+    };
+  }
 
   return {
     banner: (

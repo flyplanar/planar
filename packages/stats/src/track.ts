@@ -29,7 +29,8 @@ export interface TrackSummary {
   timeDilationS: number;
 }
 
-export function summarizeTrack(points: readonly TrackPoint[]): TrackSummary {
+/** `maxGapS`: Infinity for a path known to be one whole flight, whose gaps (over an ocean) were flown too. */
+export function summarizeTrack(points: readonly TrackPoint[], { maxGapS = MAX_GAP_S }: { maxGapS?: number } = {}): TrackSummary {
   let distance = 0;
   let airborneS = 0;
   let maxAlt: number | null = null;
@@ -44,7 +45,7 @@ export function summarizeTrack(points: readonly TrackPoint[]): TrackSummary {
     if (i === 0) continue;
     const prev = points[i - 1]!;
     const dt = (p.t - prev.t) / 1000;
-    if (dt <= 0 || dt > MAX_GAP_S) continue;
+    if (dt <= 0 || dt > maxGapS) continue;
     const d = distanceM(prev, p);
     const still = (p.groundSpeedMps ?? Infinity) < STILL_SPEED_MPS && (prev.groundSpeedMps ?? Infinity) < STILL_SPEED_MPS;
     // A segment shorter than the fixes' own uncertainty is noise too (walking at the gate).

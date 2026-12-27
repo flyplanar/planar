@@ -3,7 +3,7 @@ import type { FlightStatusReport } from '@planar/shared';
 import { getAirportByCode, type AirportRow } from '@/db/airports';
 import { getAppDb } from '@/db/app-db';
 import { STATUS_MAX_AGE_MS } from '@/db/flight-status';
-import { airportCode, type FlightRow } from '@/db/flights';
+import { airportCode, NO_OUTCOME, type FlightRow } from '@/db/flights';
 import { serialWrite } from '@/db/serial-write';
 import { flightKeys, type SharedFlight, type Slot } from './protocol';
 
@@ -228,9 +228,11 @@ export async function setFlightPrivate(flightId: string, on: boolean): Promise<v
 export async function flightsToShare(before: string): Promise<Record<Slot, SharedFlight[]>> {
   const db = await getAppDb();
   // Named columns: a field added to flights later is not shared by accident.
+  // A cancelled flight stays among the upcoming ones, whose status friends ask for, then disappears.
   const rows = await db.getAllAsync<Pick<FlightRow, 'departure_date' | 'carrier' | 'number' | 'dep_ident' | 'arr_ident' | 'departure_at' | 'duration_min'>>(
     `SELECT departure_date, carrier, number, dep_ident, arr_ident, departure_at, duration_min FROM flights
-      WHERE id NOT IN (SELECT flight_id FROM private_flights)`,
+      WHERE id NOT IN (SELECT flight_id FROM private_flights) AND (cancelled_at IS NULL OR departure_date >= ?)`,
+    [before],
   );
   const result: Record<Slot, SharedFlight[]> = { history: [], upcoming: [] };
   for (const row of rows) {
@@ -312,6 +314,7 @@ export async function listFriendFlights(filter: { friendId?: string; from?: stri
         airline_name: null,
         aircraft_type: null,
         external_key: null,
+        ...NO_OUTCOME,
       };
     }),
   );

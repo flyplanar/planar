@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Onboarding } from '@/components/onboarding/onboarding';
 import { useCrashNotice } from '@/crash/use-crash-notice';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
+import { purgeStatusAttempts } from '@/db/refresh-state';
 import { findFlightByNumberDate } from '@/db/flights';
 import { useFriendsActivity } from '@/friends/activity';
 import { syncReminders } from '@/notifications/reminders';
@@ -31,6 +32,7 @@ export default function RootLayout() {
     const restored = restoreTracking();
     void syncReminders();
     void purgeOldFlightStatuses().catch(() => {});
+    void purgeStatusAttempts().catch(() => {});
     const settings = useSettings.getState();
     void syncBackgroundTasks(settings.autoPrepare, settings.widgetBackgroundUpdates);
     const stopActivity = watchFlightActivity(restored);
@@ -64,11 +66,11 @@ export default function RootLayout() {
 function useInvitationLinks(ready: boolean) {
   const invitation = useFriendsActivity((s) => s.invitation);
   const pathname = usePathname();
-  const showing = pathname === '/friend-follow';
+  const showing = pathname === '/friends/follow';
   useEffect(() => {
     if (!ready || !invitation || showing) return;
     // Left to the end of the current navigation: on a cold start the tabs are only being mounted.
-    const timer = setTimeout(() => router.push('/friend-follow', { withAnchor: true }), 300);
+    const timer = setTimeout(() => router.push('/friends/follow', { withAnchor: true }), 300);
     return () => clearTimeout(timer);
   }, [invitation, ready, showing]);
 }

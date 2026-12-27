@@ -1,5 +1,5 @@
 /**
- * Background retry of offline map downloads (expo-background-task: BGTaskScheduler on iOS,
+ * Background upkeep: status of today's flights, then backup, friends and offline map downloads (expo-background-task: BGTaskScheduler on iOS,
  * WorkManager on Android). The system decides when it runs (often at night, on Wi-Fi and
  * charging on iOS); each run prepares the soonest upcoming flights that are not ready.
  * Must be imported from the entry file so the task exists on a headless launch.
@@ -10,8 +10,12 @@ import * as TaskManager from 'expo-task-manager';
 import { listFlights } from '@/db/flights';
 import { hasFriendWork } from '@/friends/store';
 import { syncReminders } from '@/notifications/reminders';
+import { isBriefRun, scheduleNextRefresh } from '@/flights/background';
+import { refreshOwnFlights } from '@/flights/refresh';
+import { providersWithKey } from '@/providers/flight-status';
 import { getPlanarInstanceCredentials } from '@/providers/instance';
 import { useSettings } from '@/settings/store';
+import { syncDepartureActivity } from '@/widgets/departure-activity';
 import { syncNextFlightWidget } from '@/widgets/sync';
 import { flightPackStatus } from './manager';
 import { mayAutoDownload, runAirportPlans, runPrepare } from './run';
@@ -23,6 +27,14 @@ const MAX_PER_RUN = 2;
 
 TaskManager.defineTask(PREPARE_TASK, async () => {
   try {
+    const brief = isBriefRun();
+    // The request that started this run is used up: ask for the next one before anything can cut it short.
+    await scheduleNextRefresh().catch(() => undefined);
+    // Then, as the system may cut the run short: today's flights, with their widget and Live Activity.
+    await refreshOwnFlights(1);
+    await Promise.all([syncNextFlightWidget(), syncDepartureActivity()]);
+    await scheduleNextRefresh().catch(() => undefined);
+    if (brief) return BackgroundTask.BackgroundTaskResult.Success;
     const { autoPrepare, widgetBackgroundUpdates, autoInstanceBackup } = useSettings.getState();
     if (autoInstanceBackup) {
       const { runBackupSync } = await import('@/backup/sync');
@@ -73,7 +85,7 @@ export async function syncBackgroundTasks(
     const registered = await TaskManager.isTaskRegisteredAsync(PREPARE_TASK);
     // On by default, but there is nothing to back up to until an instance is connected.
     const backsUp = autoInstanceBackup && (await getPlanarInstanceCredentials().catch(() => null)) !== null;
-    const enabled = autoPrepare || widgetBackgroundUpdates || backsUp || (await hasFriendWork().catch(() => false));
+    const enabled = autoPrepare || widgetBackgroundUpdates || backsUp || (await hasFriendWork().catch(() => false)) || (await providersWithKey().catch(() => [])).length > 0;
     if (enabled && !registered) await BackgroundTask.registerTaskAsync(PREPARE_TASK, { minimumInterval: 60 });
     if (!enabled && registered) await BackgroundTask.unregisterTaskAsync(PREPARE_TASK);
   } catch (e) {

@@ -40,7 +40,7 @@ import {
   deletionBatch,
   flightRevisionInput,
   mapRemoteFlightIds,
-  needsUpload,
+  needsFlightUpload,
   parseFlightPage,
   parseManifest,
   parseTrackBackup,
@@ -257,8 +257,9 @@ async function syncFlights(
       const state = await getBackupRecordState('flight', row.id);
       const revision = state?.fingerprint === fingerprint ? state.revision : await sha256(fingerprint);
       if (refusedRevisions.has(refusalKey(credentials, 'flight', row.id, revision))) refused++;
-      else if (needsUpload(revision, remote.get(row.id))) items.push({ id: row.id, revision, data, fingerprint });
-      else await setBackupRecordState('flight', row.id, revision, fingerprint);
+      else if (needsFlightUpload({ revision, fingerprint }, remote.get(row.id), state?.fingerprint ?? null)) items.push({ id: row.id, revision, data, fingerprint });
+      // Otherwise the instance has another version: what was last synced here stays the reference.
+      else if (remote.get(row.id)?.revision === revision) await setBackupRecordState('flight', row.id, revision, fingerprint);
     }
     const accepted = await uploadFlights(credentials, items);
     sent += accepted;

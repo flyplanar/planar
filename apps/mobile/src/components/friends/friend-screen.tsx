@@ -85,7 +85,7 @@ export function FriendScreen() {
         <Stack.Toolbar.Button
           icon="ellipsis"
           accessibilityLabel={t('friends.manage')}
-          onPress={() => router.push({ pathname: '/friend-settings', params: { id } })}
+          onPress={() => router.push({ pathname: '/friends/settings', params: { id } })}
         />
       </Stack.Toolbar>
       <FlightsMap flights={mapFlights} focused={null} cities={cities} visibleBottom={top} onOpen={() => undefined} />
@@ -123,7 +123,7 @@ export function FriendScreen() {
                       icon="square.and.arrow.up"
                       fallback="↑"
                       label={t('friends.shareBack', { name: friend.name })}
-                      onPress={() => router.push({ pathname: '/friend-settings', params: { id } })}
+                      onPress={() => router.push({ pathname: '/friends/settings', params: { id } })}
                       last
                     />
                   </InsetGroup>

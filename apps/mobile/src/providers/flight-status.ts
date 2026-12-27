@@ -5,33 +5,49 @@
  * AeroDataBox itself).
  */
 import {
+  BudgetError,
+  daysAhead,
   fetchFlightStatus,
+  FLIGHTAWARE_BASE,
+  LAUNCH_INTERVAL_MS,
   localDateString,
   ProviderError,
+  providersFor,
+  refreshInterval,
   type AeroDataBoxGateway,
   type FlightStatusReport,
+  type StatusFetch,
   type StatusProviderId,
   STATUS_PROVIDERS,
 } from '@planar/shared';
 import * as SecureStore from 'expo-secure-store';
 import type { FlightRow } from '@/db/flights';
 import { saveFlightStatus } from '@/db/flight-status';
+import { lastStatusAttempt, noteStatusAttempt, retryUnknownHistory } from '@/db/refresh-state';
+import { flightsChanged } from '@/flights/activity';
 import { getPlanarInstanceCredentials } from './instance';
+import { correctUsage, forgetUsage, isOverBudget, refund, spend, syncFlightAwareUsage } from './usage';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
-import { requestWithTimeout } from '@/network/request';
+import { NetworkRequestError, requestWithTimeout } from '@/network/request';
 
 /** One secure-store entry per provider, so switching provider keeps the other keys. */
 const keyName = (provider: StatusProviderId) => `planar.${provider}.key`;
 const current = () => useSettings.getState().statusProvider;
 const TIMEOUT_MS = 20_000;
-/** Automatic refreshes per flight: at most one attempt this often, longer after a quota error. */
-export const AUTO_REFRESH_MS = 15 * 60_000;
-const QUOTA_BACKOFF_MS = 60 * 60_000;
 
 export const getStatusKey = (provider: StatusProviderId = current()) => SecureStore.getItemAsync(keyName(provider));
-export const setStatusKey = (key: string, provider: StatusProviderId = current()) => SecureStore.setItemAsync(keyName(provider), key.trim());
-export const clearStatusKey = (provider: StatusProviderId = current()) => SecureStore.deleteItemAsync(keyName(provider));
+export async function setStatusKey(key: string, provider: StatusProviderId = current()): Promise<void> {
+  const previous = await getStatusKey(provider).catch(() => null);
+  await SecureStore.setItemAsync(keyName(provider), key.trim());
+  if (provider !== 'instance' && previous && previous !== key.trim()) forgetUsage(provider);
+  restingUntil.delete(provider);
+  await retryUnknownHistory().catch(() => undefined);
+}
+export async function clearStatusKey(provider: StatusProviderId = current()): Promise<void> {
+  await SecureStore.deleteItemAsync(keyName(provider));
+  if (provider !== 'instance') forgetUsage(provider);
+}
 
 /** The provider's key was removed: when it was the one in use, switch to another that still has a key. */
 export async function leaveStatusProvider(removed: StatusProviderId): Promise<void> {
@@ -49,88 +65,177 @@ export class NoKeyError extends Error {
 }
 
 /** GET with a timeout that also covers reading the body; an error body is kept when it is JSON. */
-const get = async (url: string, init: { headers: Record<string, string> }) => {
+const request = (url: string, init: { headers: Record<string, string> }) =>
   // A redirect would carry the key to another host.
-  return requestWithTimeout(url, { headers: init.headers, redirect: 'error' }, TIMEOUT_MS, async (res) => {
+  requestWithTimeout(url, { headers: init.headers, redirect: 'error' }, TIMEOUT_MS, async (res) => {
     const body: unknown = res.status === 204 ? null : res.ok ? await res.json() : await res.json().catch(() => null);
-    return { status: res.status, json: async () => body };
+    return { status: res.status, headers: res.headers, json: async () => body };
   });
-};
 
-/** Last automatic attempt per flight, successful or not, and when the next one is allowed. */
-const nextAutoAttempt = new Map<string, number>();
+const UNBILLED = new Set([401, 403, 429]);
 
-/** Forget per-flight refresh timing after the local flight list is cleared. */
-export function clearFlightStatusMemoryCache(): void {
-  nextAutoAttempt.clear();
-}
-
-/** Whether an automatic refresh may run now for this flight (on-demand refreshes always may). */
-export function mayAutoRefresh(flightId: string, storedFetchedAt: number | null): boolean {
+/** The free AeroDataBox plan answers one request a second, whoever asks: the others wait for their turn. */
+const AERODATABOX_GAP_MS = 1_100;
+let nextAeroDataBoxAt = 0;
+async function aeroDataBoxTurn(): Promise<void> {
   const now = Date.now();
-  if (storedFetchedAt !== null && now - storedFetchedAt < AUTO_REFRESH_MS) return false;
-  return now >= (nextAutoAttempt.get(flightId) ?? 0);
+  const at = Math.max(now, nextAeroDataBoxAt);
+  nextAeroDataBoxAt = at + AERODATABOX_GAP_MS;
+  if (at > now) await new Promise<void>((resolve) => setTimeout(resolve, at - now));
 }
 
-/** Fetch and store the status of a flight; null when the provider does not know it that day. */
-export async function refreshFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
-  if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
-  const { statusProvider: provider, statusGateway: gateway } = useSettings.getState();
-  return refreshFromProvider(flight, provider, gateway);
+/** Requests with the user's key, counted against the month's limit: past it, none leaves. */
+const meteredGet = (provider: StatusProviderId): StatusFetch =>
+  provider === 'instance'
+    ? request
+    : async (url, init) => {
+        if (provider === 'aerodatabox') await aeroDataBoxTurn();
+        const cost = spend(provider, url);
+        let res: Awaited<ReturnType<typeof request>>;
+        try {
+          res = await request(url, init);
+        } catch (error) {
+          // No connection at all; after a timeout the provider may well have answered, and billed.
+          if (error instanceof NetworkRequestError && error.kind === 'unavailable') refund(provider, cost);
+          throw error;
+        }
+        if (UNBILLED.has(res.status)) refund(provider, cost);
+        correctUsage(provider, cost, res.headers, await res.json());
+        return res;
+      };
+
+/** Providers that refused their key or ran out of quota are left alone for a while. */
+const restingUntil = new Map<StatusProviderId, number>();
+const REST_MS = { quota: 15 * 60_000, auth: 60 * 60_000 };
+
+/** Forget provider pauses after the local flight list or a key is cleared. */
+export function clearFlightStatusMemoryCache(): void {
+  restingUntil.clear();
 }
 
-/** Refreshes a watched flight through its configured instance after a push notification. */
-export function refreshInstanceFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
-  return refreshFromProvider(flight, 'instance', useSettings.getState().statusGateway);
+/** Every provider that can answer: a key, and the address too for an instance. */
+export async function providersWithKey(): Promise<StatusProviderId[]> {
+  const found = await Promise.all(
+    STATUS_PROVIDERS.map(async (provider) => {
+      const usable = provider === 'instance' ? await getPlanarInstanceCredentials() : await getStatusKey(provider);
+      return usable ? [provider] : [];
+    }),
+  );
+  return found.flat();
 }
 
-async function refreshFromProvider(flight: FlightRow, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<FlightStatusReport | null> {
-  const report = await askProvider(flight, provider, gateway);
-  if (report) {
-    await saveFlightStatus(flight.id, report);
-    void syncNextFlightWidget();
-  }
+/** Who is asked about a flight, best first. */
+export async function statusSources(flight: Pick<FlightRow, 'departure_date'>, now = new Date()): Promise<StatusProviderId[]> {
+  return providersFor(current(), await providersWithKey(), daysAhead(flight.departure_date, now));
+}
+
+/** Not to be asked for now: it refused its key, has no quota left, or the user's monthly limit is reached. */
+export const isResting = (provider: StatusProviderId): boolean => Date.now() < (restingUntil.get(provider) ?? 0) || isOverBudget(provider);
+
+/** Whether the stored status of a flight is old enough to spend a request on it; asking on demand is always allowed. */
+export async function isRefreshDue(flight: FlightRow, report: FlightStatusReport | null): Promise<boolean> {
+  if (!flight.carrier || !flight.number) return false;
+  const now = new Date();
+  const source = (await statusSources(flight, now)).find((provider) => !isResting(provider));
+  if (!source) return false;
+  const interval = refreshInterval(source, flight, report, now);
+  const last = Math.max(report?.fetchedAt ?? 0, await lastStatusAttempt(flight.id));
+  // A flight nobody knows is not asked about every few minutes.
+  return now.getTime() - last >= (report ? interval : Math.max(interval, LAUNCH_INTERVAL_MS));
+}
+
+/** Fetch and store the status of a flight; null when no provider knows it that day. */
+export async function refreshFlightStatus(flight: FlightRow, options: { automatic?: boolean } = {}): Promise<FlightStatusReport | null> {
+  const report = await fetchStatusOf(flight, options);
+  if (report) await storeReport(flight, report);
   return report;
 }
 
-/** Status of a flight that is not the user's own: asked in the same way, but not stored with their flights. */
-export function fetchStatusOf(flight: FlightRow): Promise<FlightStatusReport | null> {
-  const { statusProvider: provider, statusGateway: gateway } = useSettings.getState();
-  return askProvider(flight, provider, gateway);
+/** Refreshes a watched flight through its configured instance after a push notification. */
+export async function refreshInstanceFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
+  const report = await askProvider(flight, 'instance');
+  if (report) await storeReport(flight, report);
+  return report;
 }
 
-async function askProvider(flight: FlightRow, provider: StatusProviderId, gateway: AeroDataBoxGateway): Promise<FlightStatusReport | null> {
+export async function storeReport(flight: FlightRow, report: FlightStatusReport): Promise<void> {
+  await saveFlightStatus(flight.id, report);
+  const { followCancellation } = await import('@/flights/cancellation');
+  await followCancellation(flight.id, report);
+  flightsChanged();
+  void syncNextFlightWidget();
+  void import('@/widgets/departure-activity').then(({ syncDepartureActivity }) => syncDepartureActivity()).catch(() => undefined);
+}
+
+/**
+ * Status of any flight, a friend's included, without storing it. The first provider that knows the
+ * flight answers alone: reports are never merged.
+ */
+export async function fetchStatusOf(flight: FlightRow, { automatic = false }: { automatic?: boolean } = {}): Promise<FlightStatusReport | null> {
   if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
-  const [key, instance] = await Promise.all([
-    getStatusKey(provider),
-    provider === 'instance' ? getPlanarInstanceCredentials() : Promise.resolve(null),
-  ]);
-  if (!key || (provider === 'instance' && !instance)) throw new NoKeyError(`no ${provider} key`);
-  nextAutoAttempt.set(flight.id, Date.now() + AUTO_REFRESH_MS);
-  try {
-    return await fetchFlightStatus(
-      provider,
-      {
-        gateway,
-        key,
-        flightNumber: `${flight.carrier}${flight.number}`,
-        date: flight.departure_date,
-        from: flight.dep_code,
-        to: flight.arr_code,
-        instanceUrl: instance?.url,
-      },
-      get,
-    );
-  } catch (e) {
-    if (e instanceof ProviderError && e.kind === 'quota') nextAutoAttempt.set(flight.id, Date.now() + QUOTA_BACKOFF_MS);
-    throw e;
+  const sources = await statusSources(flight);
+  if (!sources.length) throw new NoKeyError(`no ${current()} key`);
+  await noteStatusAttempt(flight.id);
+  let failure: unknown = null;
+  let answered = false;
+  for (const provider of sources) {
+    if (automatic && isResting(provider)) continue;
+    try {
+      const report = await askProvider(flight, provider);
+      if (report) return report;
+      answered = true;
+    } catch (error) {
+      failure ??= error;
+    }
   }
+  if (failure && !answered) throw failure;
+  return null;
+}
+
+/** Runs one request with a provider's key, and leaves the provider alone if it refuses it. */
+export async function withProvider<T>(
+  provider: StatusProviderId,
+  run: (access: { key: string; gateway: AeroDataBoxGateway; instanceUrl?: string; get: StatusFetch }) => Promise<T>,
+): Promise<T> {
+  const [key, instance] = await Promise.all([getStatusKey(provider), provider === 'instance' ? getPlanarInstanceCredentials() : Promise.resolve(null)]);
+  if (!key || (provider === 'instance' && !instance)) throw new NoKeyError(`no ${provider} key`);
+  try {
+    const answer = await run({ key, gateway: useSettings.getState().statusGateway, instanceUrl: instance?.url, get: meteredGet(provider) });
+    restingUntil.delete(provider);
+    return answer;
+  } catch (error) {
+    // Our own limit is checked on every request: raising it takes effect at once.
+    if (error instanceof ProviderError && !(error instanceof BudgetError) && (error.kind === 'quota' || error.kind === 'auth')) restingUntil.set(provider, Date.now() + REST_MS[error.kind]);
+    throw error;
+  }
+}
+
+const askProvider = (flight: FlightRow, provider: StatusProviderId): Promise<FlightStatusReport | null> =>
+  withProvider(provider, ({ get: fetcher, ...access }) => fetchFlightStatus(provider, { ...access, ...statusQueryOf(flight) }, fetcher));
+
+/** How a flight is named to a provider. */
+export const statusQueryOf = (flight: FlightRow) => ({
+  flightNumber: `${flight.carrier ?? ''}${flight.number ?? ''}`,
+  date: flight.departure_date,
+  from: flight.dep_code,
+  to: flight.arr_code,
+});
+
+/** Bring FlightAware's own total of the month in; what this phone counted is kept if that fails. */
+export async function refreshAccountUsage(force = false): Promise<void> {
+  const key = await getStatusKey('flightaware').catch(() => null);
+  if (!key) return;
+  // Free, so also allowed once the limit is reached.
+  await syncFlightAwareUsage(async (path) => {
+    const res = await request(`${FLIGHTAWARE_BASE}${path}`, { headers: { Accept: 'application/json', 'x-apikey': key.trim() } });
+    return res.status === 200 ? res.json() : null;
+  }, force).catch(() => undefined);
 }
 
 /** Check a key against a well-known flight number on today's date (any answer but auth is fine). */
 export async function testStatusKey(key: string, provider: Exclude<StatusProviderId, 'instance'>, gateway: AeroDataBoxGateway): Promise<'ok' | 'auth' | 'quota' | 'error'> {
   try {
-    await fetchFlightStatus(provider, { gateway, key, flightNumber: 'AF6', date: localDateString(new Date()) }, get);
+    await fetchFlightStatus(provider, { gateway, key, flightNumber: 'AF6', date: localDateString(new Date()) }, meteredGet(provider));
     return 'ok';
   } catch (e) {
     if (e instanceof ProviderError && (e.kind === 'auth' || e.kind === 'quota')) return e.kind;

@@ -46,16 +46,16 @@ export default function FriendsListScreen() {
               value={t(stateKey(friend))}
               onPress={() =>
                 friend.follow
-                  ? router.push({ pathname: '/friend/[id]', params: { id: friend.id } })
-                  : router.push({ pathname: '/friend-settings', params: { id: friend.id } })
+                  ? router.push({ pathname: '/friends/[id]', params: { id: friend.id } })
+                  : router.push({ pathname: '/friends/settings', params: { id: friend.id } })
               }
             />
           ))}
         </SettingsSection>
       ) : null}
       <SettingsSection footer={t('friends.intro')}>
-        <SettingsNavRow title={t('friends.shareMine')} icon={SETTINGS_ICONS.share} onPress={() => router.push('/friend-invite')} />
-        <SettingsNavRow title={t('friends.gotLink')} icon={SETTINGS_ICONS.link} onPress={() => router.push('/friend-follow')} />
+        <SettingsNavRow title={t('friends.shareMine')} icon={SETTINGS_ICONS.share} onPress={() => router.push('/friends/invite')} />
+        <SettingsNavRow title={t('friends.gotLink')} icon={SETTINGS_ICONS.link} onPress={() => router.push('/friends/follow')} />
       </SettingsSection>
     </SettingsList>
   );

@@ -9,6 +9,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{t('tabs.flights')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="airplane.departure" md="flight_takeoff" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="friends" testID="tab-friends" accessibilityLabel={t('tabs.friends')}>
+        <NativeTabs.Trigger.Label>{t('tabs.friends')}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} md="group" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="inflight" testID="tab-inflight" accessibilityLabel={t('tabs.inflight')}>
         <NativeTabs.Trigger.Label>{t('tabs.inflight')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'map', selected: 'map.fill' }} md="map" />

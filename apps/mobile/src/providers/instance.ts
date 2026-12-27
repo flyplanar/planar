@@ -278,6 +278,12 @@ async function rememberUnknownWatch(flightId: string, url: string): Promise<void
   );
 }
 
+/** Whether the connected instance watches this flight, and so notifies about it itself. */
+export async function hasFlightWatch(flightId: string): Promise<boolean> {
+  const saved = await SecureStore.getItemAsync(`${WATCH_PREFIX}${flightId}`);
+  return !!saved && typeof (JSON.parse(saved) as { id?: unknown }).id === 'string';
+}
+
 /** Stops the server watch when the user removes its flight from the app. */
 export async function stopFlightWatch(flightId: string): Promise<void> {
   await requestFlightWatchRemoval(flightId);
