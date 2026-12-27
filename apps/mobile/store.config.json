@@ -28,43 +28,56 @@
     "info": {
       "fr-FR": {
         "title": "Planar Air",
-        "subtitle": "Cartes hors ligne et carnet",
+        "subtitle": "Suivi de vol hors ligne",
         "keywords": [
+          "avion",
           "aviation",
-          "vol",
-          "horsligne",
+          "aéroport",
+          "GPS",
           "carte",
           "carnet",
-          "GNSS",
-          "AGL",
-          "suivi",
-          "aéroport"
+          "altitude",
+          "retard",
+          "porte",
+          "globe",
+          "voyage",
+          "météo",
+          "METAR",
+          "hublot"
         ],
-        "description": "Planar t’accompagne de la préparation du vol au carnet. Enregistre tes vols à venir, vérifie le trajet et prépare des cartes pour les consulter sans réseau.\n\nPENDANT LE VOL\nAffiche ta route, ta position GNSS, la distance restante et l’heure d’arrivée estimée. Consulte tes cartes et plans d’aéroport enregistrés sur le téléphone, même en mode avion. Suis vitesse, altitude et vitesse verticale dans une vue instruments. L’AGL s’affiche lorsque la hauteur GNSS et le relief utilisent un référentiel vertical compatible.\n\nDANS LE CARNET\nRetrouve tes traces et tes vols importés sur un globe hors ligne. Consulte distances, durées, aéroports, pays et statistiques annuelles. Importe des fichiers GPX, KML ou CSV et partage un récapitulatif annuel en texte ou en image.\n\nAVANT LE DÉPART\nAjoute un vol manuellement ou importe les données d’une carte d’embarquement. Les statuts, la météo d’aéroport et l’avion entrant sont des services en ligne facultatifs, selon le fournisseur configuré. L’app reste utile sans clé API.\n\nTa position GNSS en direct reste sur ton téléphone. Par défaut, tes vols et tes tracés aussi. Si tu connectes une instance Planar, leur sauvegarde automatique est activée par défaut ; tu peux la couper dans les réglages. Planar ne demande pas de compte. Les requêtes nécessaires aux services en ligne transmettent seulement les données décrites dans Réglages → Données et confidentialité et dans la politique de confidentialité.\n\nPlanar est un outil d’information et de divertissement, pas un instrument de navigation ou de sécurité aérienne. Les estimations dépendent des capteurs du téléphone, des données disponibles et de leur fraîcheur.",
-        "releaseNotes": "Première version de Planar. Prépare des vols, consulte tes cartes hors ligne, suis ta trace GNSS et retrouve tes vols dans le Carnet.",
+        "description": "Planar suit ton vol avec le GPS de ton téléphone. Où tu es, à quelle altitude, ce que tu survoles : tu vois tout, même en mode avion. Sans compte et sans pub.\n\nAVANT LE DÉPART\n• Ajoute un vol avec son numéro, ta carte d’embarquement ou un pass Wallet.\n• Planar télécharge la carte du trajet, le relief et les lieux survolés, pour t’en servir sans réseau.\n• La météo des deux aéroports est traduite en une phrase claire.\n• Porte, terminal, retard et tapis à bagages s’affichent dès qu’ils sont connus.*\n\nEN VOL\n• Ton avion sur la carte, la distance qui reste et l’heure d’arrivée estimée.\n• « Ce que tu survoles » : les villes, les lacs et les sommets, à gauche ou à droite.\n• Une vue cockpit avec vitesse, altitude, cap et vitesse verticale.\n• Si le GPS se perd, Planar estime ta position et affiche la marge d’erreur.\n• Le temps restant sur l’écran verrouillé et dans la Dynamic Island.\n\nDANS TON CARNET\n• Tous tes vols sur un globe à faire tourner, même hors ligne.\n• Distance, temps en l’air, pays, aéroports et records, année par année.\n• Un sticker par type d’avion et 15 badges à décrocher.\n• Import depuis Flighty, AirTrail, myFlightradar24, OpenFlights et App in the Air, et de tracés GPX, KML ou CSV.\n• Un bilan de l’année à partager.\n\nAVEC TES AMIS\n• Partage tes vols avec un lien ou un QR code, un par ami.\n• Tout est chiffré sur ton téléphone. Tes amis ne voient ni ton siège ni ta position.\n\nTES DONNÉES\nTa position en direct ne quitte pas ton téléphone. Tes vols et tes tracés y restent aussi, sauf si tu les partages ou si tu connectes ton propre serveur Planar : il les sauvegarde alors automatiquement, et tu peux couper cette sauvegarde. Planar est open source.\n\n* Le statut des vols demande une connexion et ta propre clé chez un fournisseur (AeroDataBox, FlightAware ou AirLabs), ou un serveur Planar. Le suivi, les cartes, la météo, le carnet et les amis marchent sans clé.\n\nPlanar est un outil d’information et de divertissement, pas un instrument de navigation. Les estimations dépendent des capteurs du téléphone et des données disponibles. Suis toujours les consignes de l’équipage.\n\nConfidentialité : https://flyplanar.app/privacy/",
+        "releaseNotes": "Bienvenue à bord ! Voici la première version de Planar : le suivi de ton vol en mode avion, les cartes hors ligne, la vue cockpit, ton carnet sur un globe et les vols de tes amis.",
         "supportUrl": "https://flyplanar.app/support/",
         "privacyPolicyUrl": "https://flyplanar.app/privacy/",
-        "promoText": "Prépare ton prochain vol, suis ta trace sans réseau et retrouve l’année sur un globe hors ligne."
+        "promoText": "Place côté hublot : suis ton avion sur la carte, même en mode avion. Position, altitude, villes survolées, et tous tes vols sur un globe.",
+        "marketingUrl": "https://flyplanar.app/"
       },
       "en-US": {
         "title": "Planar Air",
-        "subtitle": "Offline maps and flight log",
+        "subtitle": "Offline flight tracker",
         "keywords": [
+          "plane",
           "aviation",
-          "flight",
-          "offline",
+          "airport",
+          "GPS",
           "map",
           "logbook",
-          "GNSS",
-          "AGL",
-          "tracker",
-          "airport"
+          "altitude",
+          "delay",
+          "gate",
+          "globe",
+          "travel",
+          "weather",
+          "METAR",
+          "window",
+          "friends"
         ],
-        "description": "Planar takes you from flight preparation to your logbook. Save upcoming flights, check the route and prepare maps to use without a network.\n\nDURING A FLIGHT\nSee your route, GNSS position, remaining distance and estimated arrival time. Open saved maps and airport diagrams on your phone, including in airplane mode. Follow speed, altitude and vertical speed in an instrument view. AGL appears when GNSS height and terrain use compatible vertical references.\n\nIN YOUR LOGBOOK\nExplore recorded tracks and imported flights on an offline globe. Review distances, durations, airports, countries and yearly statistics. Import GPX, KML or CSV files and share a yearly recap as text or an image.\n\nBEFORE DEPARTURE\nAdd a flight manually or import boarding pass details. Flight status, airport weather and incoming aircraft are optional online services, depending on your selected provider. The app remains useful without an API key.\n\nYour live GNSS position stays on your phone. By default, your flights and tracks do too. If you connect a Planar instance, their automatic backup is on by default; you can turn it off in the settings. Planar has no account system. Requests needed for online services send only the data described in Settings → Data and privacy and in the privacy policy.\n\nPlanar is an information and entertainment tool, not an instrument for navigation or aviation safety. Estimates depend on phone sensors, available data and how recently it was updated.",
-        "releaseNotes": "The first version of Planar. Prepare flights, use offline maps, follow your GNSS track and revisit your flights in the Logbook.",
+        "description": "Planar follows your flight with your phone’s GPS. Where you are, how high, what you are flying over: you see it all, even in airplane mode. No account, no ads.\n\nBEFORE DEPARTURE\n• Add a flight with its number, your boarding pass or a Wallet pass.\n• Planar downloads the map of your route, the terrain and the places below, ready to use without a network.\n• The weather at both airports, translated into one plain sentence.\n• Gate, terminal, delay and baggage belt appear as soon as they are known.*\n\nIN FLIGHT\n• Your plane on the map, the distance left and the estimated arrival time.\n• “What you’re flying over”: towns, lakes and peaks, on your left or on your right.\n• A cockpit view with speed, altitude, heading and vertical speed.\n• If GPS drops out, Planar estimates your position and shows the margin of error.\n• Time remaining on the Lock Screen and in the Dynamic Island.\n\nIN YOUR LOGBOOK\n• Every flight on a globe you can spin, even offline.\n• Distance, time in the air, countries, airports and records, year by year.\n• One sticker per aircraft type and 15 badges to earn.\n• Import from Flighty, AirTrail, myFlightradar24, OpenFlights and App in the Air, plus GPX, KML or CSV tracks.\n• A yearly recap to share.\n\nWITH FRIENDS\n• Share your flights with a link or a QR code, one per friend.\n• Everything is encrypted on your phone. Friends never see your seat or your position.\n\nYOUR DATA\nYour live position never leaves your phone. Your flights and tracks stay there too, unless you share them or connect your own Planar server: it then backs them up automatically, and you can turn that off. Planar is open source.\n\n* Flight status needs a connection and your own key from a provider (AeroDataBox, FlightAware or AirLabs), or a Planar server. Tracking, maps, weather, the logbook and friends work without a key.\n\nPlanar is for information and entertainment, not a navigation instrument. Estimates depend on your phone’s sensors and the data available. Always follow the crew’s instructions.\n\nPrivacy: https://flyplanar.app/en/privacy/",
+        "releaseNotes": "Welcome aboard! This is the first version of Planar: flight tracking in airplane mode, offline maps, a cockpit view, your logbook on a globe and your friends’ flights.",
         "supportUrl": "https://flyplanar.app/en/support/",
         "privacyPolicyUrl": "https://flyplanar.app/en/privacy/",
-        "promoText": "Plan your next flight, record your route without a network, then revisit the year on an offline globe."
+        "promoText": "Take the window seat: follow your plane on the map, even in airplane mode. Position, altitude, the towns below, and every flight on a globe.",
+        "marketingUrl": "https://flyplanar.app/en/"
       }
     },
     "review": {
