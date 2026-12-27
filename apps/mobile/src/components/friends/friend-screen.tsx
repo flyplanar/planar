@@ -2,12 +2,13 @@ import { distanceM, flightPhase } from '@planar/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AirlineLogo } from '@/components/flights/airline-logo';
 import { FlightCard } from '@/components/flights/flight-card';
 import { withAlpha } from '@/components/flights/flight-meta';
 import { FlightsMap } from '@/components/flights/flights-map';
+import { Glyph } from '@/components/flights/glyph';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
 import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
 import { formatFlightDate, formatKm } from '@/components/format';
@@ -17,7 +18,7 @@ import { loadCities } from '@/db/cities';
 import { refreshFriendStatuses } from '@/friends/status';
 import type { FriendFlight } from '@/friends/store';
 import { refreshFriends } from '@/friends/sync';
-import { useFriendFlights } from '@/friends/use-friends';
+import { openFriendFlight, useFriendFlights, useOpenFriendFlight } from '@/friends/use-friends';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { FriendAvatar } from './avatar';
@@ -76,6 +77,7 @@ export function FriendScreen() {
   }, [ahead]);
 
   const top = insets.top + Math.round(Math.min(320, Math.max(210, height * 0.3)));
+  const { focused } = useOpenFriendFlight(data?.flights ?? []);
   const mapFlights = ahead.length ? ahead : (years[0]?.data ?? []);
 
   return (
@@ -88,7 +90,7 @@ export function FriendScreen() {
           onPress={() => router.push({ pathname: '/friends/settings', params: { id } })}
         />
       </Stack.Toolbar>
-      <FlightsMap flights={mapFlights} focused={null} cities={cities} visibleBottom={top} onOpen={() => undefined} />
+      <FlightsMap flights={mapFlights} focused={focused} cities={cities} visibleBottom={top} onOpen={openFriendFlight} />
       <View style={[styles.sheet, { top, backgroundColor: colors.background, boxShadow: `0 -4px 20px ${withAlpha('#000000', scheme === 'dark' ? 0.5 : 0.12)}` }]}>
         <SectionList
           sections={years}
@@ -132,7 +134,7 @@ export function FriendScreen() {
                   <View style={styles.section}>
                     <SectionHeader title={t('flights.upcoming')} count={ahead.length} />
                     {ahead.map((flight) => (
-                      <FlightCard key={flight.id} flight={flight} report={data?.statuses[flight.id]} cities={cities} now={now} link={false} />
+                      <FlightCard key={flight.id} flight={flight} report={data?.statuses[flight.id]} cities={cities} now={now} />
                     ))}
                   </View>
                 ) : null}
@@ -151,10 +153,12 @@ function PastFlight({ flight, first, last }: { flight: FriendFlight; first: bool
   const number = useDisplayFlightNumber(flight);
   const date = formatFlightDate(flight.departure_date, i18n.language);
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={t('flights.openHint')}
+      onPress={() => openFriendFlight(flight.id)}
       accessibilityLabel={[t('flights.routeLabel', { from: flight.dep_code, to: flight.arr_code }), number, date].filter(Boolean).join(', ')}
-      style={[styles.past, { backgroundColor: colors.surface }, first && styles.first, last && styles.last]}
+      style={({ pressed }) => [styles.past, { backgroundColor: pressed ? colors.surfaceMuted : colors.surface }, first && styles.first, last && styles.last]}
     >
       <AirlineLogo code={number ? flight.carrier : null} size={28} />
       <View style={[styles.pastMain, !last && { borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth }]}>
@@ -171,8 +175,9 @@ function PastFlight({ flight, first, last }: { flight: FriendFlight; first: bool
         <AppText variant="callout" muted style={styles.tabular}>
           {date}
         </AppText>
+        <Glyph ios="chevron.right" fallback="›" size={12} color={colors.textMuted} />
       </View>
-    </View>
+    </Pressable>
   );
 }
 

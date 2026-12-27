@@ -255,6 +255,24 @@ async function pass(all: boolean): Promise<void> {
   }
 }
 
+/** What a provider says of a past flight, without storing it: a friend's. Throws when none could answer. */
+export async function askPastFlight(flight: FlightRow): Promise<FlightStatusReport | null> {
+  const now = new Date();
+  let failure: unknown = null;
+  let answered = false;
+  for (const provider of historyProviders(useSettings.getState().statusProvider, await providersWithKey(), Math.max(0, daysAgo(flight, now)))) {
+    try {
+      const report = await askHistory(provider, flight, now);
+      if (report) return report;
+      answered ||= report === null;
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure && !answered) throw failure;
+  return null;
+}
+
 /** Asks about one past flight at the user's request, whatever was answered before. */
 export async function completeFlight(flight: FlightRow): Promise<Outcome> {
   const now = new Date();

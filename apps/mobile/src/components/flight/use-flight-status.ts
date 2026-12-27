@@ -6,6 +6,7 @@ import type { FlightRow } from '@/db/flights';
 import { getFlightStatus } from '@/db/flight-status';
 import { useFlightsActivity } from '@/flights/activity';
 import { completeFlight } from '@/flights/history';
+import { useFriendsActivity } from '@/friends/activity';
 import { isRefreshDue, NoKeyError, refreshFlightStatus, statusSources } from '@/providers/flight-status';
 import { useSettings } from '@/settings/store';
 
@@ -26,39 +27,56 @@ export interface FlightStatusState {
   refresh: () => Promise<void>;
 }
 
-/** Status of a flight: the stored report, who can be asked and an on-demand refresh, which completes a flight that is over. */
-export function useFlightStatus(flight: FlightRow): FlightStatusState {
+/** Where the status of a flight is kept, and how it is asked for on demand. Must keep the same identity between renders. */
+export interface StatusSource<F extends FlightRow> {
+  read: (flight: F) => Promise<FlightStatusReport | null>;
+  refresh: (flight: F) => Promise<{ report?: FlightStatusReport | null; problem?: 'notFound' | 'unknown' }>;
+}
+
+/** The user's own flights: a flight that is over is completed with its real times. */
+const OWN: StatusSource<FlightRow> = {
+  read: (flight) => getFlightStatus(flight.id),
+  refresh: async (flight) => {
+    const stored = await getFlightStatus(flight.id);
+    const now = new Date();
+    if (isFlightOver(flight, stored, now) && !isReportOutdated(flight, stored, now)) {
+      const outcome = await completeFlight(flight);
+      if (outcome === 'live') return { report: await getFlightStatus(flight.id) };
+      return outcome === 'unknown' ? { problem: 'unknown' } : {};
+    }
+    const report = await refreshFlightStatus(flight);
+    if (!report) return { problem: 'notFound' };
+    // Its status is stored by now: real times that cannot be saved yet are asked for later.
+    if (isFlightOver(flight, report, new Date())) await completeFlight(flight).catch(() => undefined);
+    return { report };
+  },
+};
+
+export const useFlightStatus = (flight: FlightRow): FlightStatusState => useStatusFrom(OWN, flight);
+
+/** Status of a flight: the stored report, who can be asked and an on-demand refresh. */
+export function useStatusFrom<F extends FlightRow>(source: StatusSource<F>, flight: F): FlightStatusState {
   const { t } = useTranslation();
   const [report, setReport] = useState<FlightStatusReport | null | undefined>(undefined);
-  const [source, setSource] = useState<StatusProviderId | null | undefined>(undefined);
+  const [provider, setProvider] = useState<StatusProviderId | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const hasNumber = !!flight.carrier && !!flight.number;
   const chosen = useSettings((s) => s.statusProvider);
-  const version = useFlightsActivity((s) => s.version);
-  const name = STATUS_PROVIDER_INFO[source ?? chosen].name;
+  const own = useFlightsActivity((s) => s.version);
+  const friends = useFriendsActivity((s) => s.version);
+  const version = own + friends;
+  const name = STATUS_PROVIDER_INFO[provider ?? chosen].name;
 
   const refresh = useCallback(async () => {
     setBusy(true);
     setNote(null);
     try {
-      const stored = await getFlightStatus(flight.id);
-      const now = new Date();
-      if (isFlightOver(flight, stored, now) && !isReportOutdated(flight, stored, now)) {
-        const outcome = await completeFlight(flight);
-        if (outcome === 'live') setReport(await getFlightStatus(flight.id));
-        else if (outcome === 'unknown') setNote(t('flown.unknown'));
-        return;
-      }
-      const r = await refreshFlightStatus(flight);
-      if (!r) {
-        setNote(t('status.notFound', { name }));
-        return;
-      }
-      setReport(r);
-      if (isFlightOver(flight, r, new Date())) await completeFlight(flight);
+      const { report: found, problem } = await source.refresh(flight);
+      if (found) setReport(found);
+      if (problem) setNote(problem === 'unknown' ? t('flown.unknown') : t('status.notFound', { name }));
     } catch (e) {
-      if (e instanceof NoKeyError) setSource(null);
+      if (e instanceof NoKeyError) setProvider(null);
       else if (e instanceof BudgetError) setNote(t('status.budget', { name }));
       else if (e instanceof ProviderError && e.kind === 'auth') setNote(t('status.badKey', { name }));
       else if (e instanceof ProviderError && e.kind === 'quota') setNote(t('status.quota', { name }));
@@ -66,7 +84,7 @@ export function useFlightStatus(flight: FlightRow): FlightStatusState {
     } finally {
       setBusy(false);
     }
-  }, [flight, name, t]);
+  }, [source, flight, name, t]);
 
   // Read again on focus, as a key may have changed in Settings, and when a refresh elsewhere stored something.
   // The version must really be used, or the React compiler drops it.
@@ -74,18 +92,18 @@ export function useFlightStatus(flight: FlightRow): FlightStatusState {
     useCallback(() => {
       let active = version >= 0;
       void (async () => {
-        const [stored, sources] = await Promise.all([getFlightStatus(flight.id), statusSources(flight).catch(() => [])]);
+        const [stored, sources] = await Promise.all([source.read(flight), statusSources(flight).catch(() => [])]);
         if (!active) return;
         setReport(stored);
-        setSource(sources[0] ?? null);
+        setProvider(sources[0] ?? null);
         if (!sources.length) setNote(null);
         else if (await isRefreshDue(flight, stored).catch(() => false)) if (active) void refresh();
       })();
       return () => {
         active = false;
       };
-    }, [flight, version, refresh]),
+    }, [source, flight, version, refresh]),
   );
 
-  return { report, hasKey: source === undefined ? null : source !== null, hasNumber, busy, note, refresh };
+  return { report, hasKey: provider === undefined ? null : provider !== null, hasNumber, busy, note, refresh };
 }
