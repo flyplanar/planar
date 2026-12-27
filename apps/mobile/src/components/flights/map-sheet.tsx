@@ -98,7 +98,7 @@ export function MapSheet({
       <FlightsMap
         flights={flights}
         focused={focused}
-        waiting={waiting}
+        waiting={shown !== tab}
         cities={cities}
         visibleBottom={open ? Math.round(insets.top + (height - insets.top) * (1 - FLIGHT_SHEET_REST)) : listTop}
         onOpen={onOpen}

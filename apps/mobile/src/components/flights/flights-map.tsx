@@ -116,9 +116,18 @@ export function FlightsMap({
   const [loaded, setLoaded] = useState(false);
   const ready = mapStyle !== null;
   const empty = flights.length === 0;
+  const sharedCamera = useMapSheetState((s) => s.camera);
+  // Before the effect below, which then glides from here.
+  useEffect(() => {
+    if (!loaded || !sharedCamera || waiting === undefined || (!waiting && shownKey.current !== null)) return;
+    shownKey.current = '';
+    cameraRef.current?.jumpTo(sharedCamera);
+  }, [loaded, sharedCamera, waiting]);
   useEffect(() => {
     if (!ready || waiting || shownKey.current === key) return;
     const first = shownKey.current === null;
+    // The other tab was shown before this map was loaded: its camera comes first.
+    if (first && sharedCamera && waiting === false) return;
     // Nothing to show: no reason to leave the place the other tab was showing.
     if (!first && empty) return;
     shownKey.current = key;
@@ -126,14 +135,7 @@ export function FlightsMap({
     if (first) return; // `initialViewState` already shows it.
     if (reduceMotion) cameraRef.current?.jumpTo(frame);
     else cameraRef.current?.easeTo({ ...frame, duration: 650, easing: 'ease' });
-  }, [empty, frame, key, ready, reduceMotion, waiting]);
-
-  const sharedCamera = useMapSheetState((s) => s.camera);
-  useEffect(() => {
-    if (!loaded || !waiting || !sharedCamera) return;
-    shownKey.current = '';
-    cameraRef.current?.jumpTo(sharedCamera);
-  }, [loaded, sharedCamera, waiting]);
+  }, [empty, frame, key, ready, reduceMotion, sharedCamera, waiting]);
 
   // The narrow edges left around a floating sheet below the map look like open sea.
   const sea = useMemo(() => {
