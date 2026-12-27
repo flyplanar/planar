@@ -84,17 +84,23 @@ export function flightPhase(flight: FlightTiming, report: FlightStatusReport | n
   return departure !== null && departure <= now.getTime() ? 'current' : 'upcoming';
 }
 
+const plannedDeparture = (flight: FlightTiming, report: FlightStatusReport | null | undefined): number | null =>
+  parse(report?.departure.gateTime.scheduled) ?? flight.departure_at;
+
+const plannedArrival = (flight: FlightTiming, report: FlightStatusReport | null | undefined): number | null =>
+  parse(report?.arrival.gateTime.scheduled) ?? arrivalInstant(flight, null);
+
 export interface Connection {
   /** Airport ident where the traveller changes planes. */
   airport: string;
-  /** Time on the ground in minutes, when both times are known. */
+  /** Time on the ground in minutes, when both times are known. Zero or less: the first flight now lands too late. */
   minutes: number | null;
 }
 
 /**
  * The connection from `first` to `next`, or null: the next flight leaves from the airport where the
  * first one lands (and does not fly back to the first one's origin), within 24 h of its arrival. Without times, flights on the same or the next day
- * still connect, without a duration.
+ * still connect, without a duration. A connection that was planned stays one when a delay eats it up.
  */
 export function connectionBetween(
   first: FlightLeg,
@@ -108,7 +114,9 @@ export function connectionBetween(
   const departure = departureInstantOf(next, nextReport);
   if (arrival !== null && departure !== null) {
     const gap = departure - arrival;
-    return gap > 0 && gap <= CONNECTION_MAX_MS ? { airport: first.arr_ident, minutes: Math.round(gap / 60_000) } : null;
+    const planned = (plannedDeparture(next, nextReport) ?? departure) - (plannedArrival(first, firstReport) ?? arrival);
+    const connects = gap > 0 ? gap <= CONNECTION_MAX_MS : planned > 0 && planned <= CONNECTION_MAX_MS;
+    return connects ? { airport: first.arr_ident, minutes: Math.round(gap / 60_000) } : null;
   }
   const dayGap = (Date.parse(`${next.departure_date}T00:00:00Z`) - Date.parse(`${first.departure_date}T00:00:00Z`)) / 86_400_000;
   return dayGap === 0 || dayGap === 1 ? { airport: first.arr_ident, minutes: null } : null;

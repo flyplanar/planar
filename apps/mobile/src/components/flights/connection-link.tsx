@@ -13,6 +13,7 @@ const LINE_INSET = spacing.lg + 8;
 /** What a connection says, and whether it is a tight one. */
 export function connectionText(connection: Connection, code: string, t: TFunction): { label: string; tight: boolean } {
   const tight = connection.minutes !== null && connection.minutes < SHORT_CONNECTION_MIN;
+  if (connection.minutes !== null && connection.minutes <= 0) return { label: t('flights.connectionMissed', { airport: code }), tight };
   const duration = connection.minutes !== null ? formatDuration(connection.minutes) : null;
   const label = duration
     ? t(tight ? 'flights.connectionShort' : 'flights.connectionFor', { airport: code, duration })

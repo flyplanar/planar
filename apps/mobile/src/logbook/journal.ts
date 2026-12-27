@@ -132,17 +132,13 @@ async function trackItem(entry: LogbookEntry): Promise<JournalItem> {
   };
 }
 
+const plannedLegOf = ({ departure_date, dep_ident, arr_ident, departure_at, duration_min }: FlightRow): FlightLeg => ({ departure_date, dep_ident, arr_ident, departure_at, duration_min });
+
 /** The flight's real times when they are known, else the ones it was saved with. */
 function legOf(flight: FlightRow): FlightLeg {
-  const { dep_actual_at: left, arr_actual_at: landed, departure_date, dep_ident, arr_ident } = flight;
-  const real = left !== null && landed !== null && landed > left;
-  return {
-    departure_date,
-    dep_ident,
-    arr_ident,
-    departure_at: real ? left : flight.departure_at,
-    duration_min: real ? (landed - left) / 60_000 : flight.duration_min,
-  };
+  const { dep_actual_at: left, arr_actual_at: landed } = flight;
+  const planned = plannedLegOf(flight);
+  return left !== null && landed !== null && landed > left ? { ...planned, departure_at: left, duration_min: (landed - left) / 60_000 } : planned;
 }
 
 async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promise<JournalItem> {
@@ -174,6 +170,7 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
     distanceM: base.distanceM,
     simulated: false,
     leg: legOf(flight),
+    planned: plannedLegOf(flight),
     connection: null,
     logged: { ...base, airborneS, year, date, airline, registration: flight.registration, seat: flight.seat, delayMin: recordedDelay(flight) },
     path: recorded.length > 1 ? thin(recorded, GLOBE_POINTS) : ends,

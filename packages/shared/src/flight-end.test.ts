@@ -70,3 +70,13 @@ test('a return to the origin is not a connection, and flights without times conn
   assert.deepEqual(connectionBetween(leg('LFPG', 'LFMN', '2026-12-21'), null, leg('LFMN', 'LPPT', '2026-12-22'), null), { airport: 'LFMN', minutes: null });
   assert.equal(connectionBetween(leg('LFPG', 'LFMN', '2026-12-21'), null, leg('LFMN', 'LPPT', '2026-12-25'), null), null);
 });
+
+test('a delay that eats up a connection does not hide it', () => {
+  const leg = (from: string, to: string, at: string): FlightLeg => ({ dep_ident: from, arr_ident: to, departure_date: '2026-12-21', departure_at: T(at), duration_min: 90 });
+  const first = leg('LFPG', 'LFMN', '2026-12-21T09:00:00Z');
+  const next = leg('LFMN', 'LPPT', '2026-12-21T11:30:00Z');
+  const late = report('airborne', { gate: triple('2026-12-21T10:30:00Z', '2026-12-21T11:50:00Z') });
+  assert.deepEqual(connectionBetween(first, late, next, null), { airport: 'LFMN', minutes: -20 });
+  // Never a connection: the second flight was planned before the first one lands.
+  assert.equal(connectionBetween(first, null, leg('LFMN', 'LPPT', '2026-12-21T08:00:00Z'), null), null);
+});

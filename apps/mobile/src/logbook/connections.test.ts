@@ -29,3 +29,10 @@ test('a return trip or a flight days later is not a connection', () => {
   assert.deepEqual(shape([flight('MAD', 'NCE', '2024-05-02'), flight('NCE', 'MAD', '2024-05-02')]).map(([, link]) => link), [null, null]);
   assert.deepEqual(shape([flight('MAD', 'VGO', '2024-05-09'), flight('NCE', 'MAD', '2024-05-02')]).map(([, link]) => link), [null, null]);
 });
+
+test('a real landing later than the next planned departure keeps the link, without a duration', () => {
+  const first = Date.parse('2024-05-02T08:00:00Z');
+  const late = { ...flight('NCE', 'MAD', '2024-05-02', first, 230), planned: flight('NCE', 'MAD', '2024-05-02', first, 120).leg };
+  const next = flight('MAD', 'VGO', '2024-05-02', first + 200 * 60_000, 75);
+  assert.deepEqual(linkConnections([{ ...next, planned: next.leg }, late])[0]!.connection, { airport: 'MAD', minutes: null });
+});

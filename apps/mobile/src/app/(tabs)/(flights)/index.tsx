@@ -66,7 +66,7 @@ function splitFlights(flights: readonly FlightRow[], reports: Reports, now: Date
     .sort((a, b) => byDeparture(reports)(a.flight, b.flight));
   for (const { flight, phase } of active) {
     const previous = current.at(-1);
-    const continues = !upcoming.length && previous && connectionBetween(previous, reports[previous.id], flight, reports[flight.id]);
+    const continues = !upcoming.length && previous?.cancelled_at === null && flight.cancelled_at === null && connectionBetween(previous, reports[previous.id], flight, reports[flight.id]);
     (phase === 'current' || continues ? current : upcoming).push(flight);
   }
   return { current, upcoming };
@@ -83,7 +83,8 @@ function FlightList({ flights, reports, cities, now, onDelete }: {
   const { t } = useTranslation();
   return flights.map((flight, index) => {
     const previous = index ? flights[index - 1]! : null;
-    const connection = previous ? connectionBetween(previous, reports[previous.id], flight, reports[flight.id]) : null;
+    const flown = previous?.cancelled_at === null && flight.cancelled_at === null;
+    const connection = previous && flown ? connectionBetween(previous, reports[previous.id], flight, reports[flight.id]) : null;
     return (
       <View key={flight.id} style={styles.section}>
         {connection ? <ConnectionLink connection={connection} code={previous!.arr_code} /> : null}
