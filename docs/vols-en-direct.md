@@ -28,7 +28,7 @@ Limites connues : hors RapidAPI, AeroDataBox et AirLabs ne sont comptés que sur
 
 ## Vols annulés
 
-Une réponse « annulé » date l’annulation sur le vol (`cancelled_at`), envoie une notification (sauf si l’instance surveille déjà ce vol) et retire le vol du carnet, des statistiques, des rappels et du partage. Il reste visible dans Vols. Une réponse contraire le rétablit. Un vol importé d’un autre carnet ou qui a une trace n’est jamais marqué annulé après coup.
+Une réponse « annulé » date l’annulation sur le vol (`cancelled_at`), envoie une notification (sauf si l’instance surveille déjà ce vol) et retire le vol du carnet, des statistiques, des rappels et du partage. Il reste visible dans Vols. Une réponse contraire le rétablit. Après coup, seul un vol prévu dans l’app et parti la veille au plus peut encore être marqué annulé : un vol importé, ajouté après son départ, plus ancien ou qui a une trace reste dans le carnet.
 
 ## Vols terminés
 

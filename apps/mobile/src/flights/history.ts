@@ -25,13 +25,13 @@ import {
 } from '@planar/shared';
 import { getAppDb } from '@/db/app-db';
 import { getFlightStatus } from '@/db/flight-status';
-import { saveFlightRecord, setFlightCancelled, type FlightRow } from '@/db/flights';
+import { saveFlightRecord, type FlightRow } from '@/db/flights';
 import { historyState, setHistoryState } from '@/db/refresh-state';
 import { hasTrack, saveFlownTrack } from '@/db/tracks';
 import { flownSummary, type FlownSource } from '@/logbook/summaries';
 import { requestWithTimeout } from '@/network/request';
 import { hasRoom } from '@/providers/usage';
-import { isResting, providersWithKey, statusQueryOf, withProvider } from '@/providers/flight-status';
+import { isResting, providersWithKey, statusQueryOf, storeReport, withProvider } from '@/providers/flight-status';
 import { useSettings } from '@/settings/store';
 import { flightsChanged, useFlightsActivity } from './activity';
 import { pause } from './refresh';
@@ -58,9 +58,10 @@ let noFlightAwareHistory = false;
 const recordName = (report: FlightStatusReport) => report.source ?? report.provider;
 const daysAgo = (flight: FlightRow, now: Date) => -daysAhead(flight.departure_date, now);
 
-async function askHistory(provider: StatusProviderId, flight: FlightRow, now: Date): Promise<FlightStatusReport | null> {
+/** Null when the provider does not know the flight, undefined when its plan cannot tell. */
+async function askHistory(provider: StatusProviderId, flight: FlightRow, now: Date): Promise<FlightStatusReport | null | undefined> {
   const old = provider === 'flightaware' && daysAgo(flight, now) > FLIGHTAWARE_RECENT_DAYS;
-  if (old && noFlightAwareHistory) return null;
+  if (old && noFlightAwareHistory) return undefined;
   const query = statusQueryOf(flight);
   return withProvider(provider, async ({ get, ...access }) => {
     if (!old) return fetchFlightStatus(provider, { ...access, ...query }, get);
@@ -69,7 +70,7 @@ async function askHistory(provider: StatusProviderId, flight: FlightRow, now: Da
     } catch (error) {
       if (!(error instanceof ProviderError) || error.kind !== 'auth') throw error;
       noFlightAwareHistory = true;
-      return null;
+      return undefined;
     }
   });
 }
@@ -113,45 +114,68 @@ async function saveFlownPath(flight: FlightRow, report: FlightStatusReport, now:
   await saveFlownTrack(flight.id, points, flownSummary(points, path.source));
 }
 
-type Outcome = 'done' | 'unknown';
+/** `live`: it is not over after all, and its new status is stored. */
+type Outcome = 'done' | 'live' | 'unknown';
+
+/** The last status already has the final times: asking again would only cost a request. */
+function finalReport(report: FlightStatusReport | null): FlightStatusReport | null {
+  const final = report?.status === 'arrived' && report.departure.gateTime.actual && report.arrival.gateTime.actual;
+  return final && flightRecordOf(report) ? report : null;
+}
+
+async function saveOutcome(flight: FlightRow, report: FlightStatusReport, now: Date): Promise<Outcome | null> {
+  if (report.status === 'cancelled') {
+    // Only a flight planned here and seen in time: an older one would leave the logbook without a word,
+    // and a diary or a path says the user flew it.
+    const planned = !flight.source.startsWith('import:') && localDateString(new Date(flight.created_at)) <= flight.departure_date;
+    if (planned && daysAgo(flight, now) <= 1 && !(await hasTrack(flight.id))) await storeReport(flight, report);
+    return 'done';
+  }
+  const record = flightRecordOf(report);
+  if (!record) {
+    if (report.status === 'unknown' || daysAgo(flight, now) > 1 || isFlightOver(flight, report, now)) return null;
+    await storeReport(flight, report);
+    return 'live';
+  }
+  await saveFlightRecord(flight.id, {
+    ...record,
+    registration: report.aircraft?.registration ?? null,
+    aircraft_type: report.aircraft?.modelName ?? null,
+    record_source: recordName(report),
+  });
+  // The times are kept even when the path cannot be read.
+  await saveFlownPath(flight, report, now).catch(() => undefined);
+  return 'done';
+}
 
 /** Asks about one flight that is over. Throws when no provider could answer. */
 async function complete(flight: FlightRow, sources: readonly StatusProviderId[], now: Date, share = 1): Promise<Outcome> {
+  const known = finalReport(await getFlightStatus(flight.id));
+  if (known) return (await saveOutcome(flight, known, now)) ?? 'unknown';
   let failure: unknown = null;
+  let answered = false;
   for (const provider of sources) {
     if (isResting(provider) || !hasRoom(provider, share)) {
       failure ??= new ProviderError('quota', `${provider} is resting`);
       continue;
     }
-    let report: FlightStatusReport | null;
+    let report: FlightStatusReport | null | undefined;
     try {
       report = await askHistory(provider, flight, now);
     } catch (error) {
       failure ??= error;
       continue;
     }
-    if (report?.status === 'cancelled') {
-      // A diary says the user flew it: their word counts more than a flight number.
-      if (!flight.source.startsWith('import:') && !(await hasTrack(flight.id))) await setFlightCancelled(flight.id, Date.now());
-      return 'done';
-    }
-    const record = report && flightRecordOf(report);
-    if (!report || !record) continue;
-    await saveFlightRecord(flight.id, {
-      ...record,
-      registration: report.aircraft?.registration ?? null,
-      aircraft_type: report.aircraft?.modelName ?? null,
-      record_source: recordName(report),
-    });
-    // The times are kept even when the path cannot be read.
-    await saveFlownPath(flight, report, now).catch(() => undefined);
-    return 'done';
+    answered ||= report !== undefined;
+    const outcome = report ? await saveOutcome(flight, report, now) : null;
+    if (outcome) return outcome;
   }
-  if (failure) throw failure;
+  if (failure && !answered) throw failure;
   return 'unknown';
 }
 
 async function settle(flight: FlightRow, outcome: Outcome, now: Date): Promise<void> {
+  if (outcome === 'live') return;
   const tries = ((await historyState(flight.id))?.tries ?? 0) + 1;
   // A provider may close a flight late: soon again for a recent one, much later for an old one.
   const wait = daysAgo(flight, now) <= 2 ? 6 * HOUR : 30 * DAY;
@@ -185,13 +209,16 @@ async function pendingFlights(now: Date): Promise<{ flight: FlightRow; sources: 
 export const countPendingFlights = async (): Promise<number> => (await pendingFlights(new Date())).length;
 
 let running: Promise<void> | null = null;
+let runningAll = false;
 let lastPass = 0;
 
 /** `all`: the user asked for every past flight, rather than a few at a time. */
 export function completePastFlights({ all = false } = {}): Promise<void> {
-  if (running) return running;
+  // Asked for during an automatic pass: every flight comes right after it.
+  if (running) return all && !runningAll ? running.then(() => completePastFlights({ all })) : running;
   if (!all && (!useSettings.getState().completeFlights || Date.now() - lastPass < PASS_INTERVAL_MS)) return Promise.resolve();
   lastPass = Date.now();
+  runningAll = all;
   running = pass(all)
     .catch(() => undefined)
     .finally(() => {
@@ -206,6 +233,7 @@ async function pass(all: boolean): Promise<void> {
   const pending = await pendingFlights(now);
   const wanted = all ? pending : pending.slice(0, AUTOMATIC_FLIGHTS);
   let changed = false;
+  let errors = 0;
   try {
     for (const [index, { flight, sources }] of wanted.entries()) {
       if (all) useFlightsActivity.setState({ completing: wanted.length - index });
@@ -214,9 +242,12 @@ async function pass(all: boolean): Promise<void> {
         const outcome = await complete(flight, sources, now, all ? ALL_SHARE : AUTOMATIC_SHARE);
         await settle(flight, outcome, now);
         changed ||= outcome === 'done';
-      } catch {
-        // Offline, or no quota left: the others would fail as well. This one is taken again next time.
-        return;
+        errors = 0;
+      } catch (error) {
+        // Offline, no quota left or a provider that is down: the others would fail as well. This one is taken again next time.
+        if (!(error instanceof ProviderError) || (error.kind !== 'http' && error.kind !== 'format') || ++errors > 1) return;
+        // Only this flight is refused: it must not keep the older ones waiting.
+        await settle(flight, 'unknown', now);
       }
     }
   } finally {

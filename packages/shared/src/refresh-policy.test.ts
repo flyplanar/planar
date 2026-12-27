@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FlightStatusReport } from './aerodatabox.ts';
-import { daysAhead, LAUNCH_INTERVAL_MS, providersFor, refreshInterval } from './refresh-policy.ts';
+import { daysAhead, LAUNCH_INTERVAL_MS, isReportOutdated, providersFor, refreshInterval } from './refresh-policy.ts';
 
 const HOUR = 3_600_000;
 const now = new Date(2026, 5, 10, 12, 0);
@@ -47,4 +47,18 @@ test('days ahead count calendar days', () => {
   assert.equal(daysAhead('2026-06-10', now), 0);
   assert.equal(daysAhead('2026-06-13', now), 3);
   assert.equal(daysAhead('2026-06-09', now), -1);
+});
+
+test('a flight that only looks over by an old report is asked about again', () => {
+  const late = flight(-4);
+  const at = (ms: number) => new Date(ms).toISOString();
+  const times = (ms: number) => ({ gateTime: { scheduled: at(ms), estimated: null, actual: null }, runwayTime: { scheduled: null, estimated: null, actual: null } });
+  const report = (status: string, fetchedHoursAgo: number) =>
+    ({ status, fetchedAt: now.getTime() - fetchedHoursAgo * HOUR, departure: times(now.getTime() - 4 * HOUR), arrival: times(now.getTime() - 2.5 * HOUR) }) as unknown as FlightStatusReport;
+  assert.equal(isReportOutdated(late, report('scheduled', 14), now), true);
+  assert.equal(refreshInterval('aerodatabox', late, report('scheduled', 14), now), LAUNCH_INTERVAL_MS);
+  // Asked since the expected landing, or final: nothing more to learn here.
+  assert.equal(refreshInterval('aerodatabox', late, report('scheduled', 1), now), Infinity);
+  assert.equal(refreshInterval('aerodatabox', late, report('arrived', 3), now), Infinity);
+  assert.equal(refreshInterval('aerodatabox', late, null, now), Infinity);
 });

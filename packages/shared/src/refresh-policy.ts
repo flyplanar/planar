@@ -3,7 +3,7 @@
  * asked about more and more often as it gets closer, and hardly at all when it is weeks away.
  */
 import type { FlightStatusReport } from './aerodatabox.ts';
-import { departureInstantOf, isFlightOver, type FlightTiming } from './flight-end.ts';
+import { arrivalInstant, departureInstantOf, isFlightOver, type FlightTiming } from './flight-end.ts';
 import type { StatusProviderId } from './status-provider.ts';
 
 const MINUTE = 60_000;
@@ -34,10 +34,17 @@ export const LAUNCH_INTERVAL_MS = 15 * MINUTE;
 const FINAL = new Set(['landed', 'arrived', 'diverted']);
 const MOVING = new Set(['boarding', 'departed', 'airborne']);
 
+/** The flight looks over, but only by a report older than the landing it expected: it may have been delayed since. */
+export function isReportOutdated(flight: FlightTiming, report: FlightStatusReport | null | undefined, now: Date): boolean {
+  if (!report || FINAL.has(report.status) || report.status === 'cancelled' || Math.abs(daysAhead(flight.departure_date, now)) > 1) return false;
+  const arrival = arrivalInstant(flight, report);
+  return arrival !== null && report.fetchedAt < arrival;
+}
+
 /** How long the last answer is good for; Infinity when there is nothing more to learn by asking. */
 export function refreshInterval(provider: StatusProviderId, flight: FlightTiming, report: FlightStatusReport | null, now: Date): number {
   // The logbook asks once more, for the final times.
-  if (isFlightOver(flight, report, now)) return Infinity;
+  if (isFlightOver(flight, report, now)) return isReportOutdated(flight, report, now) ? LAUNCH_INTERVAL_MS : Infinity;
   if (report?.status === 'cancelled') return 12 * HOUR;
   // Landed: only the gate time and the belt are still to come.
   if (report && FINAL.has(report.status)) return LAUNCH_INTERVAL_MS;
