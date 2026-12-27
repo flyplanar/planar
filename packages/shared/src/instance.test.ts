@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ProviderError } from './aerodatabox.ts';
-import { fetchPlanarInstanceStatus, isPrivateHost, normalisePlanarInstanceUrl, planarInstanceUrls } from './instance.ts';
+import {
+  currentInstanceUsage, fetchPlanarInstanceInbound, fetchPlanarInstanceRoute, fetchPlanarInstanceStatus, fetchPlanarInstanceTrack,
+  instanceRequestsLeft, isPrivateHost, normalisePlanarInstanceUrl, parseInstanceUsage, planarInstanceUrls,
+} from './instance.ts';
 import type { StatusFetch } from './aerodatabox.ts';
 import { allowsOtherLiveSources, statusSourceName } from './status-provider.ts';
 
@@ -89,4 +92,46 @@ test('instance status maps not found, authentication, rate limiting, and invalid
   await assert.rejects(() => fetchPlanarInstanceStatus(query, async () => response(401, {})), (error: unknown) => error instanceof ProviderError && error.kind === 'auth');
   await assert.rejects(() => fetchPlanarInstanceStatus(query, async () => response(429, {})), (error: unknown) => error instanceof ProviderError && error.kind === 'quota');
   await assert.rejects(() => fetchPlanarInstanceStatus(query, async () => response(200, { report, attribution: { name: 'AeroDataBox', url: 'http://insecure.example' } })), (error: unknown) => error instanceof ProviderError && error.kind === 'format');
+});
+
+const access = { instanceUrl: 'https://flight.example', key: 'token' };
+const af6 = { ...access, flightNumber: 'AF6', date: '2026-12-21', from: 'CDG', to: 'JFK' };
+const attribution = { name: 'FlightAware', url: 'https://www.flightaware.com' };
+
+test('a route is searched on the instance, which names its own source', async () => {
+  let asked = '';
+  const row = { number: 'XX1', airline: null, departureAt: 1000, arrivalAt: 2000, departureLocal: null, arrivalLocal: null, aircraft: 'A320' };
+  const found = await fetchPlanarInstanceRoute({ ...access, from: 'nce', to: 'LFPO', date: '2026-12-21' }, async (url) => {
+    asked = url;
+    return response(200, { flights: [row, { airline: 'no number' }, null], attribution });
+  });
+  assert.equal(asked, 'https://flight.example/v1/routes/NCE/LFPO/2026-12-21');
+  assert.deepEqual(found, { flights: [row], attribution });
+  assert.deepEqual(await fetchPlanarInstanceRoute({ ...access, from: 'NCE', to: 'ORY', date: '2026-12-21' }, async () => response(200, { flights: [], attribution: null })), { flights: [], attribution: null });
+});
+
+test('an instance that is too old, or has no key, says so', async () => {
+  const route = { ...access, from: 'NCE', to: 'ORY', date: '2026-12-21' };
+  await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(404, {})), { name: 'InstanceLacksError', reason: 'outdated' });
+  await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(503, { error: 'provider_not_configured' })), { name: 'InstanceLacksError', reason: 'no-key' });
+  await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(503, null)), { name: 'ProviderError', kind: 'http' });
+  assert.equal(await fetchPlanarInstanceInbound(af6, async () => response(404, {})), null);
+  assert.deepEqual(await fetchPlanarInstanceTrack(af6, async () => response(404, {})), []);
+});
+
+test('the previous flight and the path keep the source of the instance', async () => {
+  const position = { t: 5, lat: 48, lon: 2, altitudeFt: 35000, groundSpeedKt: 450, trackDeg: null };
+  const inbound = await fetchPlanarInstanceInbound(af6, async () => response(200, { report: { ...report, provider: 'flightaware' }, position, attribution }));
+  assert.deepEqual([inbound?.report.provider, inbound?.report.source, inbound?.position], ['instance', 'flightaware', position]);
+  assert.deepEqual(await fetchPlanarInstanceTrack(af6, async () => response(200, { positions: [position, { t: 6, lat: 200, lon: 2 }], attribution })), [position]);
+});
+
+test('the limits of the instance are read from its answers and start again with the day and the month', () => {
+  const now = Date.parse('2026-12-31T23:00:00Z');
+  const usage = parseInstanceUsage('day=3/30, month=45/40', now)!;
+  assert.deepEqual(usage, { day: { used: 3, limit: 30 }, month: { used: 45, limit: 40 }, at: now });
+  assert.equal(instanceRequestsLeft(usage), 0);
+  assert.equal(instanceRequestsLeft(currentInstanceUsage(usage, now + 2 * 3_600_000)), 30);
+  assert.equal(instanceRequestsLeft(parseInstanceUsage('day=3, month=45', now)!), null);
+  for (const header of [null, '', 'day=3/30', 'day=x, month=4']) assert.equal(parseInstanceUsage(header, now), null);
 });

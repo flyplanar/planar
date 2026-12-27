@@ -1,5 +1,5 @@
 /** Flights of a route on a day, to find the number of a flight known only by its airports and date. */
-import { AERODATABOX_GATEWAY_CONFIG, aeroDataBoxReport, assertAeroDataBoxOk, ProviderError, type AeroDataBoxGateway, type RawAeroDataBoxFlight, type StatusFetch } from './aerodatabox.ts';
+import { AERODATABOX_GATEWAY_CONFIG, aeroDataBoxReport, assertAeroDataBoxOk, type AeroDataBoxGateway, type RawAeroDataBoxFlight, type StatusFetch } from './aerodatabox.ts';
 import { fetchAirLabsRoute } from './airlabs.ts';
 import { fetchFlightAwareRoute } from './flightaware.ts';
 import type { StatusProviderId } from './status-provider.ts';
@@ -26,9 +26,6 @@ export interface RouteQuery {
   date: string;
   now?: number;
 }
-
-/** An instance only answers for a known number. */
-export const canSearchRoutes = (provider: StatusProviderId): boolean => provider !== 'instance';
 
 /** The airport board of AeroDataBox covers 12 hours at most: two requests make a day. */
 async function fetchAeroDataBoxRoute(query: RouteQuery, get: StatusFetch): Promise<RouteFlight[]> {
@@ -72,7 +69,7 @@ function tidy(flights: readonly RouteFlight[]): RouteFlight[] {
 }
 
 /** `localDateOf` gives the calendar date at the departure airport: some providers only answer in UTC. */
-export async function searchRoute(provider: StatusProviderId, query: RouteQuery, localDateOf: (at: number) => string, get: StatusFetch): Promise<RouteFlight[]> {
+export async function searchRoute(provider: Exclude<StatusProviderId, 'instance'>, query: RouteQuery, localDateOf: (at: number) => string, get: StatusFetch): Promise<RouteFlight[]> {
   switch (provider) {
     case 'flightaware':
       return tidy(await fetchFlightAwareRoute(query, localDateOf, get));
@@ -80,7 +77,5 @@ export async function searchRoute(provider: StatusProviderId, query: RouteQuery,
       return tidy(await fetchAeroDataBoxRoute(query, get));
     case 'airlabs':
       return tidy(await fetchAirLabsRoute(query, get));
-    case 'instance':
-      throw new ProviderError('format', 'An instance cannot search a route');
   }
 }

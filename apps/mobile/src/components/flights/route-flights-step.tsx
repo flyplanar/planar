@@ -1,4 +1,4 @@
-import { formatDuration, parseFlightNumber, ProviderError, STATUS_PROVIDER_INFO, type RouteFlight } from '@planar/shared';
+import { formatDuration, InstanceLacksError, parseFlightNumber, ProviderError, type RouteFlight } from '@planar/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
@@ -16,6 +16,13 @@ import { Glyph } from './glyph';
 
 /** Room for the airline mark, so the times line up; separators start after it. */
 const LOGO = 34;
+
+type SearchError = 'quota' | 'instanceOutdated' | 'instanceNoKey' | 'error';
+
+function searchErrorOf(error: unknown): SearchError {
+  if (error instanceof InstanceLacksError) return error.reason === 'outdated' ? 'instanceOutdated' : 'instanceNoKey';
+  return error instanceof ProviderError && error.kind === 'quota' ? 'quota' : 'error';
+}
 
 /** Second step of adding a flight without its number: pick it among the flights of that day. */
 export function RouteFlightsStep({
@@ -37,7 +44,7 @@ export function RouteFlightsStep({
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const [result, setResult] = useState<RouteSearchResult | null | undefined>(undefined);
-  const [error, setError] = useState<'quota' | 'other' | null>(null);
+  const [error, setError] = useState<SearchError | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -45,7 +52,7 @@ export function RouteFlightsStep({
     let active = attempt >= 0;
     void searchRouteFlights(departure, arrival, date)
       .then((found) => active && setResult(found))
-      .catch((e: unknown) => active && setError(e instanceof ProviderError && e.kind === 'quota' ? 'quota' : 'other'));
+      .catch((e: unknown) => active && setError(searchErrorOf(e)));
     return () => {
       active = false;
     };
@@ -69,7 +76,7 @@ export function RouteFlightsStep({
       </View>
 
       {error ? (
-        <FormSection footer={t(error === 'quota' ? 'flights.search.quota' : 'flights.search.error')} footerTone="danger">
+        <FormSection footer={t(`flights.search.${error}`)} footerTone="danger">
           <FormRow onPress={retry}>
             <AppText style={{ color: colors.accent }}>{t('flights.retry')}</AppText>
           </FormRow>
@@ -82,7 +89,7 @@ export function RouteFlightsStep({
           </FormRow>
         </FormSection>
       ) : flights.length ? (
-        <FormSection title={t('flights.search.title')} footer={t('status.attribution', { name: STATUS_PROVIDER_INFO[result!.provider].name })} separatorInset={spacing.lg + LOGO + spacing.md}>
+        <FormSection title={t('flights.search.title')} footer={t('status.attribution', { name: result!.source })} separatorInset={spacing.lg + LOGO + spacing.md}>
           {flights.map((flight) => (
             <RouteFlightRow key={flight.number} flight={flight} departure={departure} arrival={arrival} selected={flight.number === selected} onPress={() => onSelect(flight.number)} />
           ))}

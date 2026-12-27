@@ -1,4 +1,4 @@
-import { AERODATABOX_GATEWAYS, AERODATABOX_URL, CAP_CHOICES, STATUS_PROVIDER_INFO, STATUS_PROVIDERS, type AeroDataBoxGateway, type StatusProviderId } from '@planar/shared';
+import { AERODATABOX_GATEWAYS, AERODATABOX_URL, CAP_CHOICES, currentInstanceUsage, instanceRequestsLeft, STATUS_PROVIDER_INFO, STATUS_PROVIDERS, type AeroDataBoxGateway, type StatusProviderId } from '@planar/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +19,7 @@ import {
 } from '@/components/kit/settings-list';
 import { useFlightsActivity } from '@/flights/activity';
 import { completePastFlights, countPendingFlights } from '@/flights/history';
-import { clearStatusKey, getStatusKey, leaveStatusProvider, refreshAccountUsage, setStatusKey, testStatusKey } from '@/providers/flight-status';
+import { clearStatusKey, getStatusKey, leaveStatusProvider, refreshAccountUsage, refreshInstanceUsage, setStatusKey, testStatusKey } from '@/providers/flight-status';
 import { getPlanarInstanceCredentials } from '@/providers/instance';
 import { setUsageCap, summarizeUsage, useApiUsage } from '@/providers/usage';
 import { useSettings } from '@/settings/store';
@@ -64,6 +64,7 @@ export default function StatusSettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshAccountUsage(true);
+      void refreshInstanceUsage();
     }, []),
   );
 
@@ -87,6 +88,14 @@ export default function StatusSettingsScreen() {
       ? money.format(value)
       : t(provider === 'aerodatabox' ? 'settings.usage.units' : 'settings.usage.requests', { count: value, value: value.toLocaleString(i18n.language) });
   const usage = provider === 'instance' || !saved ? null : summarizeUsage(usageState, provider);
+  // Seen again on each focus and after each answer: the clock only matters when a day or a month ends.
+  const [openedAt] = useState(() => Date.now());
+  const instanceUsage = provider === 'instance' && saved && usageState.instance ? currentInstanceUsage(usageState.instance, Math.max(openedAt, usageState.instance.at)) : null;
+  const instanceLeft = instanceUsage && instanceRequestsLeft(instanceUsage);
+  const ofLimit = ({ used, limit }: { used: number; limit: number | null }) =>
+    limit === null
+      ? t('settings.usage.requests', { count: used, value: used.toLocaleString(i18n.language) })
+      : t('settings.usage.of', { used: used.toLocaleString(i18n.language), cap: t('settings.usage.requests', { count: limit, value: limit.toLocaleString(i18n.language) }) });
 
   const name = STATUS_PROVIDER_INFO[provider].name;
   const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
@@ -220,6 +229,17 @@ export default function StatusSettingsScreen() {
           {removeRow}
         </SettingsSection>
       )}
+      {instanceUsage ? (
+        <SettingsSection title={t('settings.usage.instanceTitle')} footer={t('settings.usage.how.instance')}>
+          <SettingsValueRow
+            label={t('settings.usage.left')}
+            value={instanceLeft === null ? t('settings.usage.unlimited') : t('settings.usage.requests', { count: instanceLeft, value: instanceLeft.toLocaleString(i18n.language) })}
+          />
+          <SettingsValueRow label={t('settings.usage.today')} value={ofLimit(instanceUsage.day)} />
+          <SettingsValueRow label={t('settings.usage.month')} value={ofLimit(instanceUsage.month)} />
+          {instanceLeft === 0 ? <SettingsMessageRow tone="warning" text={t('settings.usage.instanceBlocked')} /> : null}
+        </SettingsSection>
+      ) : null}
       {usage && provider !== 'instance' ? (
         <SettingsSection title={t('settings.usage.title')} footer={t(`settings.usage.how.${provider}`)}>
           <SettingsValueRow label={t('settings.usage.used')} value={t('settings.usage.of', { used: provider === 'flightaware' ? amount(usage.used) : usage.used.toLocaleString(i18n.language), cap: amount(usage.cap) })} />

@@ -14,7 +14,7 @@ import { useFriendsActivity } from '@/friends/activity';
 import { refreshFriendStatuses } from '@/friends/status';
 import type { Friend, FriendFlight } from '@/friends/store';
 import { refreshFriends } from '@/friends/sync';
-import { useUpcomingFriendFlights } from '@/friends/use-friends';
+import { openFriendFlight, useOpenFriendFlight, useUpcomingFriendFlights } from '@/friends/use-friends';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -57,6 +57,7 @@ export default function FriendsScreen() {
     };
   }, [flights]);
 
+  const { open, focused } = useOpenFriendFlight(flights);
   const friends = data?.friends ?? [];
   const followed = friends.filter((f) => f.follow);
   const nameOf = (id: string) => friends.find((f) => f.id === id)?.name ?? '';
@@ -99,10 +100,9 @@ export default function FriendsScreen() {
       }
       flights={flights}
       cities={cities}
-      onOpen={(id) => {
-        const flight = flights.find((f) => f.id === id);
-        if (flight) openFriend(flight.friendId);
-      }}
+      focused={focused}
+      open={open}
+      onOpen={openFriendFlight}
     >
       {data && !friends.length ? <NoFriends /> : null}
       {followed.length ? <FriendStrip friends={followed} /> : null}

@@ -2,11 +2,12 @@
  * Status of friends' flights, looked up with this user's own provider or instance: friends only send
  * the flight. An instance answers like any provider, without a watch and without keeping the flight.
  */
-import { localDateString } from '@planar/shared';
+import { isFlightOver, isReportOutdated, localDateString, type FlightStatusReport } from '@planar/shared';
+import { askPastFlight } from '@/flights/history';
 import { pause } from '@/flights/refresh';
 import { fetchStatusOf, isRefreshDue, NoKeyError } from '@/providers/flight-status';
 import { friendsChanged } from './activity';
-import { friendFlightStatuses, listFriendFlights, saveFriendFlightStatus } from './store';
+import { friendFlightStatuses, listFriendFlights, saveFriendFlightStatus, type FriendFlight } from './store';
 
 /** The lookups count against the user's quota: soonest first, a few at a time. */
 const MAX_PER_REFRESH = 6;
@@ -16,6 +17,18 @@ const dayFromNow = (days: number) => {
   day.setDate(day.getDate() + days);
   return localDateString(day);
 };
+
+/** One flight, asked for by the user: its status, or its real times once it is over. */
+export async function refreshFriendStatus(flight: FriendFlight): Promise<{ report?: FlightStatusReport; problem?: 'notFound' | 'unknown' }> {
+  const stored = (await friendFlightStatuses())[flight.id] ?? null;
+  const now = new Date();
+  const over = isFlightOver(flight, stored, now) && !isReportOutdated(flight, stored, now);
+  const report = await (over ? askPastFlight(flight) : fetchStatusOf(flight));
+  if (!report) return { problem: over ? 'unknown' : 'notFound' };
+  await saveFriendFlightStatus(flight, report);
+  friendsChanged();
+  return { report };
+}
 
 let running: Promise<void> | null = null;
 

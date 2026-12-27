@@ -1,8 +1,7 @@
 /** How a flight looks from its status: progress phase, status label and time colours. */
 import type { FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
-import { Platform } from 'react-native';
-import { daysFromToday } from './use-flight-status';
+import { daysFromToday } from './date.ts';
 
 export type Tone = 'onTime' | 'early' | 'slight' | 'late' | 'cancelled' | 'unknown' | 'air';
 export type Phase = 'before' | 'enRoute' | 'done';
@@ -54,9 +53,6 @@ export function statusSummary(r: FlightStatusReport, t: TFunction): { tone: Tone
       return { tone: timeTone(r, r.delayMinutes), label };
   }
 }
-
-/** Rounded system face for the big playful numbers (iOS); the default face elsewhere. */
-export const roundedFace = Platform.select({ ios: 'ui-rounded', default: undefined });
 
 /** "#RRGGBB" + alpha (0–1) → "#RRGGBBAA". */
 export function withAlpha(hex: string, alpha: number): string {

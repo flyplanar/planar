@@ -10,6 +10,7 @@ import { forgetRisk, keepRisk, type AcceptedRisk } from '@/network/instance-trus
 import { requestWithTimeout } from '@/network/request';
 import { acquireAppOperationLock } from '@/tracking/reset-guard';
 import { INSTANCE_REDIRECT_URI } from './instance-auth';
+import { forgetInstanceUsage } from './usage';
 
 const URL_KEY = 'planar.instance.url';
 const TOKEN_KEY = 'planar.instance.key';
@@ -86,6 +87,7 @@ export async function clearPlanarInstanceCredentials(): Promise<void> {
 }
 
 async function clearCredentials(): Promise<void> {
+  forgetInstanceUsage();
   await Promise.all([SecureStore.deleteItemAsync(URL_KEY), SecureStore.deleteItemAsync(TOKEN_KEY)]);
 }
 

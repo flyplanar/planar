@@ -53,6 +53,30 @@ test('upgrades a version 1 database and keeps its recorded tracks', async () => 
   }
 });
 
+test('a new database reaches the latest version with its tables', async () => {
+  const database = new DatabaseSync(':memory:');
+  try {
+    await migrateAppDatabase(adapter(database));
+    assert.equal((database.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, MIGRATIONS.length);
+    const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => (row as { name: string }).name);
+    for (const table of ['flights', 'tracks', 'track_points', 'flight_status', 'track_battery_samples', 'packs']) assert.ok(tables.includes(table), table);
+  } finally {
+    database.close();
+  }
+});
+
+test('an invalid or newer version is refused before anything changes', async () => {
+  for (const version of [-1, 1.5, MIGRATIONS.length + 1]) {
+    let transactions = 0;
+    await assert.rejects(migrateAppDatabase({
+      async execAsync() {},
+      async getFirstAsync<T>() { return { user_version: version } as T; },
+      async withTransactionAsync() { transactions++; },
+    }));
+    assert.equal(transactions, 0);
+  }
+});
+
 test('v7 indexes improve measured flight-list scans and cover ended-track lookups', async (context) => {
   const database = new DatabaseSync(':memory:');
   try {
