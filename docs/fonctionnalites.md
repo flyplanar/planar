@@ -12,21 +12,9 @@ La liste de tout ce que fait Planar, de ce qui est en cours et de ce qui est pr�
 
 ## En cours et à faire
 
-Demandé le 27 décembre 2026, sur la branche `feat/friends-tab-live-flights`. 🚧 = code commencé, 📝 = pas commencé.
+🚧 = code commencé, 📝 = pas commencé.
 
-| | Fonctionnalité | Où ça en est |
-|---|---|---|
-| 🚧 | **Mise à jour des vols à l’ouverture**, les miens et ceux des amis, selon la source. Avec les deux clés : FlightAware à un jour près, AeroDataBox au-delà. Avec une seule : plus le vol approche, plus on actualise. | Règles et tests commités, branchement dans l’app en cours |
-| 🚧 | **Vols annulés** : notification, vol toujours affiché, mais absent du Carnet | Code en cours |
-| 🚧 | **Vols terminés** : horaires réels, avion et vrai tracé récupérés après l’arrivée | Code en cours |
-| 🚧 | **Rattrapage des anciens vols** déjà ajoutés, aussi loin que le fournisseur le permet, puis sauvegarde sur l’instance | Code en cours, réglage à ajouter |
-| 🚧 | **Temps perdu en retards** et part de vols à l’heure dans les statistiques | Code en cours |
-| 🚧 | **Vol précédent de l’avion** dans la fiche : où il est, et pourquoi le mien est en retard | Code en cours |
-| 🚧 | **Trouver le numéro d’un vol** à partir du départ, de l’arrivée et de la date, avec un bouton « Suivant » | Recherche et tests commités, écran à faire |
-| 📝 | **Mise à jour en arrière-plan** des vols du jour, pour le widget et la Dynamic Island | À faire |
-| 📝 | **Live Activity avant le départ**, inspirée de Flighty sans la copier | À faire |
-| 📝 | **Widgets d’écran verrouillé** : ajouter le format rond (le rectangle et la ligne existent) | À faire |
-| 📝 | **Consommation des API** : montrer ce qui a été dépensé et bloquer les requêtes une fois le quota dépassé | Tarifs et quotas étudiés |
+Rien en cours : les demandes du 27 décembre 2026 sont livrées sur la branche `feat/friends-tab-live-flights`. Ce qui n’a pas encore pu être essayé est dans [avancement.md](avancement.md#à-vérifier-sur-appareil).
 
 ## Onglet Vols
 
@@ -51,13 +39,14 @@ Demandé le 27 décembre 2026, sur la branche `feat/friends-tab-live-flights`. �
 - Météo des deux aéroports, METAR et TAF traduits en langage clair (21 déc.)
 - Position de l’avion qui arrive, avec adsb.lol, sauf avec FlightAware dont les conditions l’interdisent (21 déc.)
 - Position ADS-B en direct du vol en cours, comparée au GPS du téléphone (21 déc.)
-- Actualisation à l’ouverture et en arrière-plan, plus fréquente près du départ, avec FlightAware pour les vols proches et AeroDataBox pour les autres (27 déc.)
+- Actualisation à l’ouverture de l’app, pour mes vols et ceux des amis, plus fréquente près du départ ; avec les deux clés, FlightAware pour les vols du jour et du lendemain, AeroDataBox pour les autres (27 déc.)
 - Vol annulé : notification, vol montré mais absent du carnet (27 déc.)
 - Vol précédent de l’avion, sa carte et le retard qu’il explique (27 déc.)
-- Vol terminé : horaires réels, temps perdu, avion et trace, aussi pour les vols passés (27 déc.)
-- Consommation des API dans le mois, avec blocage à la limite choisie (27 déc.) ; détails dans [`vols-en-direct.md`](vols-en-direct.md)
+- Vol terminé : horaires réels, temps perdu, avion et vrai tracé quand le fournisseur ou adsb.lol le donne (27 déc.)
 - Photo de l’avion, avec Planespotters.net, après accord (22 déc.)
 - Vol visible par les amis ou gardé privé (22 déc.)
+
+Détails : [vols-en-direct.md](vols-en-direct.md).
 
 ### Préparation hors ligne
 
@@ -82,7 +71,7 @@ Demandé le 27 décembre 2026, sur la branche `feat/friends-tab-live-flights`. �
 
 ## Onglet Amis
 
-- Onglet à part, avec la carte et le panneau des vols des amis (27 déc.)
+- Onglet à part, juste après Vols, avec la carte et le panneau des vols des amis (27 déc.)
 - Partage sans compte : un lien par ami, à usage unique, valable 7 jours (22 déc.)
 - Vols chiffrés sur le téléphone ; le relais ne peut pas les lire (22 déc.)
 - Chacun peut couper le partage, et les vols de l’ami sont alors effacés (22 déc.)
@@ -97,6 +86,7 @@ Détails : [vols-entre-amis.md](vols-entre-amis.md).
 - Globe hors ligne à faire tourner (21 déc.) ; le toucher ouvre la carte des vols (27 déc.)
 - Carte des vols : toucher un trajet ouvre le vol ou son tracé (21 déc.)
 - Statistiques par année : distance, temps en l’air, aéroports, pays, compagnies, types d’avion, départs de nuit, vol le plus long et le plus court (20 et 21 déc.)
+- Temps perdu en retards, part de vols à l’heure et pire retard (27 déc.)
 - « En perspective » : tours de la Terre, chemin vers la Lune, altitude en Everest, dilatation du temps (20 et 21 déc.)
 - 15 badges datés (20 déc.)
 - Bilan de l’année à partager, en texte ou en image (20 et 21 déc.)
@@ -108,6 +98,8 @@ Détails : [carnet-imports-stats.md](carnet-imports-stats.md).
 
 ## Onglet Réglages
 
+- Consommation du mois par fournisseur, en dollars, unités ou requêtes, et blocage de toute requête à la limite choisie (27 déc.)
+- Rattrapage des vols passés : horaires réels, avion et tracé, aussi loin que le fournisseur le permet, sauvegardés sur l’instance ; il se désactive et se limite à une part du quota (27 déc.)
 - Import de vols : Flighty (21 déc.), AirTrail (22 déc.), myFlightradar24, OpenFlights et App in the Air (21 déc.)
 - Mes données : tout exporter en JSON, ou effacer les cartes, les vols ou tout (22 déc.)
 - Unités : nœuds, pieds et ft/min par défaut (21 déc.)
@@ -126,7 +118,10 @@ Détails : [carnet-imports-stats.md](carnet-imports-stats.md).
 
 - Rappels la veille et le matin du vol, qui disent si les cartes sont prêtes (20 déc.)
 - iOS, widget « Prochain vol » : petit, moyen et écran verrouillé (20 déc.), redessiné autour de la compagnie (22 déc.)
+- iOS, widget d’écran verrouillé rond, en plus du rectangle et de la ligne, qui montrent aussi la porte et le siège (27 déc.)
 - iOS, Live Activity et Dynamic Island pendant le suivi (20 déc.), redessinées autour du temps restant (22 déc.)
+- iOS, Live Activity avant le départ : compte à rebours, porte, retard et siège, à partir de l’ouverture de l’app dans les 5 h qui précèdent (27 déc.)
+- Vols du jour actualisés en arrière-plan, pour le widget et la Dynamic Island, au moment choisi par le système (27 déc.)
 - Android, widget « Prochain vol » et notification de progression du vol (21 déc.)
 
 ## Dans toute l’app
