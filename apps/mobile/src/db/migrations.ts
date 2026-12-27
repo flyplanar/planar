@@ -167,6 +167,23 @@ export const MIGRATIONS: readonly string[] = [
    CREATE TABLE friend_closings (space TEXT PRIMARY KEY NOT NULL, queued_at INTEGER NOT NULL) WITHOUT ROWID;
    -- Not tied to the flight's row: a flight restored from an instance stays private.
    CREATE TABLE private_flights (flight_id TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID;`,
+  // v10: what really happened to a flight. A cancelled one stays out of the logbook; a finished one
+  // keeps its real times, saved with it (and so on the instance) rather than in the 7-day status.
+  // The two other tables only pace the requests of this phone.
+  `ALTER TABLE flights ADD COLUMN cancelled_at INTEGER;
+   ALTER TABLE flights ADD COLUMN registration TEXT;
+   ALTER TABLE flights ADD COLUMN dep_scheduled_at INTEGER;
+   ALTER TABLE flights ADD COLUMN dep_actual_at INTEGER;
+   ALTER TABLE flights ADD COLUMN arr_scheduled_at INTEGER;
+   ALTER TABLE flights ADD COLUMN arr_actual_at INTEGER;
+   ALTER TABLE flights ADD COLUMN record_source TEXT;
+   CREATE TABLE status_attempts (flight_id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+   -- next_at NULL: nothing more to ask about this flight.
+   CREATE TABLE flight_history_state (
+     flight_id TEXT PRIMARY KEY NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
+     tries INTEGER NOT NULL,
+     next_at INTEGER
+   ) WITHOUT ROWID;`,
 ];
 
 export interface MigrationDatabase {

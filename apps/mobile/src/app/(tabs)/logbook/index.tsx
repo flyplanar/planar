@@ -25,6 +25,7 @@ import { importFlightsWithAlert } from '@/logbook/import-flights-alert';
 import { importTrack } from '@/logbook/import';
 import { ALL_YEARS, itemsOfYear, journalRecap, journalYears, loadJournal, loggedFlights, type JournalItem } from '@/logbook/journal';
 import { createRecapPng } from '@/logbook/recap-image';
+import { useFlightsActivity } from '@/flights/activity';
 import { useSettings } from '@/settings/store';
 import { brand, routeColor } from '@/theme/brand';
 import { spacing } from '@/theme/tokens';
@@ -99,10 +100,12 @@ export default function LogbookScreen() {
   const { altitudeUnit } = useSettings();
   const [items, setItems] = useState<JournalItem[] | null>(null);
   const [pickedYear, setPickedYear] = useState<number>(ALL_YEARS);
+  const version = useFlightsActivity((s) => s.version);
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
+      // Read again when a finished flight gets its real times: the version must be used, or the React compiler drops it.
+      let active = version >= 0;
       void loadJournal().then(
         (journal) => active && setItems(journal),
         () => active && setItems([]),
@@ -110,7 +113,7 @@ export default function LogbookScreen() {
       return () => {
         active = false;
       };
-    }, []),
+    }, [version]),
   );
 
   const all = useMemo(() => items ?? [], [items]);
@@ -126,6 +129,7 @@ export default function LogbookScreen() {
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
   const pct = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
+  const pct0 = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 });
   const km = (m: number) => formatKm(m, i18n.language);
   const periodTitle = year === ALL_YEARS ? t('logbook.totals') : t('logbook.recap', { year });
   const periodShort = year === ALL_YEARS ? t('logbook.yearAll') : String(year);
@@ -158,6 +162,7 @@ export default function LogbookScreen() {
       `${t('logbook.recapShortest')}: ${legLabel(recap.shortest)}`,
       `${t('logbook.recapCountriesFlown')}: ${nf.format(recap.countriesFlown)}`,
       `${t('logbook.recapCountriesVisited')}: ${nf.format(recap.countriesVisited)}`,
+      ...(recap.delays ? [`${t('logbook.lostTime')}: ${formatDuration(recap.delays.lostMin)}`] : []),
       `${t('logbook.recapNightFlights')}: ${nf.format(recap.nightFlights)}`,
       `${t('logbook.recapCompanies')}: ${recap.companies.join(', ') || '—'}`,
       `${t('logbook.recapAircraftTypes')}: ${recap.aircraftTypes.join(', ') || '—'}`,
@@ -171,6 +176,8 @@ export default function LogbookScreen() {
     }
   };
 
+  const worst = recap.delays?.worst;
+  const worstDelay = worst?.from && worst.to ? t('logbook.worstDelay', { route: `${worst.from}–${worst.to}`, delay: formatDuration(worst.delayMin ?? 0) }) : null;
   const longestRoute = recap.longest?.from && recap.longest.to ? `${recap.longest.from} → ${recap.longest.to}` : undefined;
   const periodTitleShort = year === ALL_YEARS ? t('logbook.totals') : String(year);
 
@@ -286,6 +293,23 @@ export default function LogbookScreen() {
               value={recap.longest ? km(recap.longest.distanceM) : '—'}
               detail={longestRoute}
             />
+            {recap.delays ? (
+              <LogbookStatTile
+                icon={logbookIcons.delay}
+                tint={recap.delays.lostMin ? brand.sunset[1] : undefined}
+                label={t('logbook.lostTime')}
+                value={formatDuration(recap.delays.lostMin)}
+                detail={t('logbook.lostTimeDetail', { count: recap.delays.flights })}
+              />
+            ) : null}
+            {recap.delays ? (
+              <LogbookStatTile
+                icon={logbookIcons.onTime}
+                label={t('logbook.onTime')}
+                value={pct0.format(recap.delays.onTime / recap.delays.flights)}
+                detail={worstDelay ?? t('logbook.onTimeDetail')}
+              />
+            ) : null}
           </LogbookStatGrid>
 
           <LogbookSectionHeader prominent title={t('logbook.funTitle')} />

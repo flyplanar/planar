@@ -2,9 +2,28 @@ import type { AirportRow } from './airports';
 import { getAppDb } from './app-db';
 import { serialWrite } from './serial-write';
 import { airlineByCode } from './airlines';
-import { importedFlightKey, parseFlightNumber, type ImportedFlightLog } from '@planar/shared';
+import { importedFlightKey, parseFlightNumber, type FlightRecord, type ImportedFlightLog } from '@planar/shared';
 
-export interface FlightRow {
+/** What a provider said of the flight once it was over, or that it was cancelled. */
+export interface FlightOutcome extends FlightRecord {
+  /** When the cancellation was learnt (ms); such a flight is not in the logbook. */
+  cancelled_at: number | null;
+  registration: string | null;
+  /** Provider of the real times ("aerodatabox"…). */
+  record_source: string | null;
+}
+
+export const NO_OUTCOME: FlightOutcome = {
+  cancelled_at: null,
+  registration: null,
+  dep_scheduled_at: null,
+  dep_actual_at: null,
+  arr_scheduled_at: null,
+  arr_actual_at: null,
+  record_source: null,
+};
+
+export interface FlightRow extends FlightOutcome {
   id: string;
   carrier: string | null;
   number: string | null;
@@ -195,6 +214,7 @@ export async function insertRestoredFlights(rows: readonly Record<string, unknow
     'id', 'carrier', 'number', 'departure_date', 'dep_ident', 'dep_code', 'dep_name', 'dep_lat', 'dep_lon',
     'arr_ident', 'arr_code', 'arr_name', 'arr_lat', 'arr_lon', 'seat', 'source', 'created_at', 'updated_at',
     'airline_name', 'aircraft_type', 'duration_min', 'departure_at', 'external_key',
+    'cancelled_at', 'registration', 'dep_scheduled_at', 'dep_actual_at', 'arr_scheduled_at', 'arr_actual_at', 'record_source',
   ] as const;
   const inserted: FlightRow[] = [];
   await serialWrite(() => db.withTransactionAsync(async () => {
@@ -203,7 +223,7 @@ export async function insertRestoredFlights(rows: readonly Record<string, unknow
     );
     try {
       for (const row of rows) {
-        const result = await statement.executeAsync(columns.map((column) => row[column] as string | number | null));
+        const result = await statement.executeAsync(columns.map((column) => (row[column] ?? null) as string | number | null));
         if (result.changes > 0) inserted.push(row as unknown as FlightRow);
       }
     } finally {
@@ -218,9 +238,30 @@ export async function insertRestoredFlights(rows: readonly Record<string, unknow
 export async function nextFlight(today: string): Promise<FlightRow | null> {
   const db = await getAppDb();
   return db.getFirstAsync<FlightRow>(
-    'SELECT * FROM flights WHERE departure_date >= ? ORDER BY departure_date, created_at LIMIT 1',
+    'SELECT * FROM flights WHERE departure_date >= ? AND cancelled_at IS NULL ORDER BY departure_date, created_at LIMIT 1',
     [today],
   );
+}
+
+/** `at` null: the flight operates after all. */
+export async function setFlightCancelled(id: string, at: number | null): Promise<void> {
+  const db = await getAppDb();
+  await serialWrite(() => db.runAsync('UPDATE flights SET cancelled_at = ?, updated_at = ? WHERE id = ?', [at, Date.now(), id]));
+  notifyChange();
+}
+
+/** Real times and aircraft of a finished flight. What the user or a diary gave for the type is kept. */
+export async function saveFlightRecord(id: string, record: Omit<FlightOutcome, 'cancelled_at'> & { aircraft_type: string | null }): Promise<void> {
+  const db = await getAppDb();
+  await serialWrite(() =>
+    db.runAsync(
+      `UPDATE flights SET dep_scheduled_at = ?, dep_actual_at = ?, arr_scheduled_at = ?, arr_actual_at = ?,
+              registration = coalesce(?, registration), record_source = ?, aircraft_type = coalesce(aircraft_type, ?), updated_at = ?
+        WHERE id = ?`,
+      [record.dep_scheduled_at, record.dep_actual_at, record.arr_scheduled_at, record.arr_actual_at, record.registration, record.record_source, record.aircraft_type, Date.now(), id],
+    ),
+  );
+  notifyChange();
 }
 
 /** The instance and the friends who follow these flights are brought up to date. */

@@ -102,6 +102,7 @@ export const FLIGHT_REVISION_FIELDS = [
   'id', 'carrier', 'number', 'departure_date', 'dep_ident', 'dep_code', 'dep_name', 'dep_lat', 'dep_lon',
   'arr_ident', 'arr_code', 'arr_name', 'arr_lat', 'arr_lon', 'seat', 'source', 'created_at', 'updated_at',
   'airline_name', 'aircraft_type', 'duration_min', 'departure_at', 'external_key',
+  'cancelled_at', 'registration', 'dep_scheduled_at', 'dep_actual_at', 'arr_scheduled_at', 'arr_actual_at', 'record_source',
 ] as const;
 
 /**
@@ -201,8 +202,10 @@ const FLIGHT_TEXT_FIELDS = [
 const FLIGHT_NULLABLE_TEXT_FIELDS = ['carrier', 'number', 'seat'] as const;
 const FLIGHT_NUMBER_FIELDS = ['dep_lat', 'dep_lon', 'arr_lat', 'arr_lon'] as const;
 const FLIGHT_INTEGER_FIELDS = ['created_at', 'updated_at'] as const;
-const FLIGHT_OPTIONAL_TEXT_FIELDS = ['airline_name', 'aircraft_type', 'external_key'] as const;
-const FLIGHT_OPTIONAL_NUMBER_FIELDS = ['duration_min', 'departure_at'] as const;
+const FLIGHT_OPTIONAL_TEXT_FIELDS = ['airline_name', 'aircraft_type', 'external_key', 'registration', 'record_source'] as const;
+const FLIGHT_OPTIONAL_NUMBER_FIELDS = [
+  'duration_min', 'departure_at', 'cancelled_at', 'dep_scheduled_at', 'dep_actual_at', 'arr_scheduled_at', 'arr_actual_at',
+] as const;
 
 export function isValidFlightRow(value: unknown): value is Record<string, unknown> {
   if (!object(value)) return false;

@@ -59,6 +59,8 @@ export const logbookIcons = {
   night: { ios: 'moon', android: 'dark_mode' },
   sunrise: { ios: 'sunrise', android: 'wb_twilight' },
   sunset: { ios: 'sunset', android: 'wb_twilight' },
+  delay: { ios: 'clock.badge.exclamationmark', android: 'schedule' },
+  onTime: { ios: 'checkmark.seal', android: 'verified' },
   source: { ios: 'arrow.up.right.square', android: 'open_in_new' },
 } as const satisfies Record<string, LogbookIcon>;
 

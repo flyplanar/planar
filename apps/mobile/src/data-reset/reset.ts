@@ -18,6 +18,8 @@ import { clearTerrainMemoryCache } from '@/packs/terrain';
 import { withPackResetLock } from '@/packs/run';
 import { clearFlightStatusMemoryCache } from '@/providers/flight-status';
 import { clearAircraftPhotoMemoryCache } from '@/providers/aircraft-photo';
+import { clearInboundMemoryCache } from '@/providers/inbound';
+import { clearApiUsage } from '@/providers/usage';
 import { clearIncomingAircraftMemoryCache } from '@/providers/incoming-aircraft';
 import { clearCurrentAircraftMemoryCache } from '@/providers/current-aircraft';
 import { resetSettingsToDefaults } from '@/settings/store';
@@ -174,6 +176,7 @@ async function performStep(step: ResetStep): Promise<void> {
       return;
     case 'credentials':
       await deleteCredentials();
+      clearApiUsage();
       return;
     case 'settings':
       resetSettingsToDefaults();
@@ -272,6 +275,8 @@ async function deleteFlightsAndTracks(): Promise<void> {
     await serialWrite(() => db.withTransactionAsync(async () => {
       await db.execAsync(`
         DELETE FROM flight_status;
+        DELETE FROM status_attempts;
+        DELETE FROM flight_history_state;
         DELETE FROM track_points;
         DELETE FROM track_battery_samples;
         DELETE FROM tracks;
@@ -320,6 +325,7 @@ function clearMemoryCaches(): void {
     ['terrain', clearTerrainMemoryCache],
     ['airlines', clearAirlineMemoryCache],
     ['flight status', clearFlightStatusMemoryCache],
+    ['previous flights', clearInboundMemoryCache],
     ['incoming aircraft', clearIncomingAircraftMemoryCache],
     ['aircraft photos', clearAircraftPhotoMemoryCache],
     ['current aircraft', clearCurrentAircraftMemoryCache],

@@ -35,6 +35,9 @@ interface SettingsState {
   /** Flight-status provider the user has a key for (each key is in the secure store). */
   statusProvider: StatusProviderId;
   setStatusProvider: (p: StatusProviderId) => void;
+  /** Look up the real times and path of past flights with the user's key. */
+  completeFlights: boolean;
+  setCompleteFlights: (on: boolean) => void;
   /** Gateway of the user's AeroDataBox key (the key itself is in the secure store). */
   statusGateway: AeroDataBoxGateway;
   setStatusGateway: (g: AeroDataBoxGateway) => void;
@@ -84,6 +87,8 @@ export const useSettings = create<SettingsState>()(
       setWifiOnly: (wifiOnly) => set({ wifiOnly }),
       statusProvider: 'aerodatabox',
       setStatusProvider: (statusProvider) => set({ statusProvider }),
+      completeFlights: true,
+      setCompleteFlights: (completeFlights) => set({ completeFlights }),
       statusGateway: 'rapidapi',
       setStatusGateway: (statusGateway) => set({ statusGateway }),
       inflightView: 'pfd',
@@ -120,7 +125,7 @@ export const useSettings = create<SettingsState>()(
           relayUrl: typeof saved.relayUrl === 'string' ? relayOrigin(saved.relayUrl, __DEV__) : null,
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -132,6 +137,7 @@ export const useSettings = create<SettingsState>()(
         autoInstanceBackup,
         wifiOnly,
         statusProvider,
+        completeFlights,
         statusGateway,
         inflightView,
         adaptiveSampling,

@@ -4,7 +4,7 @@
  * A real track linked to a flight is folded into that flight, so nothing is listed twice.
  * Simulations stay listed but carry no recap facts and no globe geometry.
  */
-import { isFlightOver, localDateString, type LatLon } from '@planar/shared';
+import { isFlightOver, localDateString, recordedDelay, type LatLon } from '@planar/shared';
 import { yearRecap, type LoggedFlight, type YearRecap } from '@planar/stats';
 import { getAppDb } from '@/db/app-db';
 import { getFlightStatus } from '@/db/flight-status';
@@ -60,7 +60,8 @@ export interface JournalItem {
 /**
  * Flights that are over (the same rule as the Flights tab, which they leave), plus any flight that
  * already has a real recorded track. Flights from yesterday on are checked one by one, so an
- * overnight flight still in the air stays out of the logbook.
+ * overnight flight still in the air stays out of the logbook. A cancelled flight was not flown,
+ * unless a track says otherwise.
  */
 async function listLoggedFlights(now: Date): Promise<FlightRow[]> {
   const db = await getAppDb();
@@ -70,11 +71,11 @@ async function listLoggedFlights(now: Date): Promise<FlightRow[]> {
   const [settled, recent] = await Promise.all([
     db.getAllAsync<FlightRow>(
       `SELECT * FROM flights
-        WHERE departure_date < ?
+        WHERE (departure_date < ? AND cancelled_at IS NULL)
            OR id IN (SELECT flight_id FROM tracks WHERE ended_at IS NOT NULL AND simulated = 0 AND flight_id IS NOT NULL)`,
       [since],
     ),
-    db.getAllAsync<FlightRow>('SELECT * FROM flights WHERE departure_date >= ?', [since]),
+    db.getAllAsync<FlightRow>('SELECT * FROM flights WHERE departure_date >= ? AND cancelled_at IS NULL', [since]),
   ]);
   const known = new Set(settled.map((f) => f.id));
   const over = await Promise.all(
@@ -157,7 +158,7 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
     month,
     distanceM: base.distanceM,
     simulated: false,
-    logged: { ...base, airborneS, year },
+    logged: { ...base, airborneS, year, delayMin: recordedDelay(flight) },
     path: recorded.length > 1 ? thin(recorded, GLOBE_POINTS) : ends,
     airports: [
       { code: flight.dep_code, lat: flight.dep_lat, lon: flight.dep_lon },

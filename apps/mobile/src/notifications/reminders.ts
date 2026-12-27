@@ -60,6 +60,22 @@ async function schedule(id: string, date: Date, title: string, body: string, fli
   });
 }
 
+/** Said at once, also while the app is open. */
+export async function notifyCancellation(flight: FlightRow, cancelled: boolean): Promise<void> {
+  if (!(await Notifications.getPermissionsAsync()).granted) return;
+  await ensureChannel();
+  const route = await routeLabel(flight);
+  await Notifications.scheduleNotificationAsync({
+    identifier: `cancelled-${flight.id}`,
+    content: {
+      title: t(cancelled ? 'reminders.cancelledTitle' : 'reminders.restoredTitle', { route }),
+      body: t(cancelled ? 'reminders.cancelledBody' : 'reminders.restoredBody'),
+      data: { url: `/flight/${flight.id}` },
+    },
+    trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
+  });
+}
+
 let chain: Promise<void> = Promise.resolve();
 let resetPauses = 0;
 
@@ -99,7 +115,7 @@ async function doSync(): Promise<void> {
       pending.filter((n) => n.identifier.startsWith(PREFIX)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
     );
     const { upcoming } = await listFlights(localDateString(new Date()));
-    for (const f of upcoming.slice(0, MAX_FLIGHTS)) {
+    for (const f of upcoming.filter((flight) => flight.cancelled_at === null).slice(0, MAX_FLIGHTS)) {
       const ready = (await flightPackStatus(f.id)).ready;
       const route = await routeLabel(f);
       await schedule(

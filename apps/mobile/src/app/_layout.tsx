@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Onboarding } from '@/components/onboarding/onboarding';
 import { useCrashNotice } from '@/crash/use-crash-notice';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
+import { purgeStatusAttempts } from '@/db/refresh-state';
 import { findFlightByNumberDate } from '@/db/flights';
 import { useFriendsActivity } from '@/friends/activity';
 import { syncReminders } from '@/notifications/reminders';
@@ -31,6 +32,7 @@ export default function RootLayout() {
     const restored = restoreTracking();
     void syncReminders();
     void purgeOldFlightStatuses().catch(() => {});
+    void purgeStatusAttempts().catch(() => {});
     const settings = useSettings.getState();
     void syncBackgroundTasks(settings.autoPrepare, settings.widgetBackgroundUpdates);
     const stopActivity = watchFlightActivity(restored);
