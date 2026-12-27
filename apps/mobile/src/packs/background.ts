@@ -38,11 +38,8 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
     const { autoPrepare, widgetBackgroundUpdates, autoInstanceBackup } = useSettings.getState();
     if (autoInstanceBackup) {
       const { runBackupSync } = await import('@/backup/sync');
-      const backup = await runBackupSync({ automatic: true });
-      if (backup.kind === 'auth-required' || backup.kind === 'offline' || backup.kind === 'error') {
-        // The next system-scheduled run can retry; no credential prompt is shown here.
-        if (!autoPrepare && !widgetBackgroundUpdates) return BackgroundTask.BackgroundTaskResult.Failed;
-      }
+      // Offline, or the instance wants a new sign-in: the next run tries again, and what follows does not depend on it.
+      await runBackupSync({ automatic: true });
     }
     const { syncFriends } = await import('@/friends/sync');
     await syncFriends();
