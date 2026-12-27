@@ -14,7 +14,8 @@ async function update(): Promise<void> {
   await refreshFriends().catch(() => undefined);
   await refreshFriendStatuses();
   const { completePastFlights } = await import('./history');
-  await completePastFlights();
+  // Not awaited: it may last, and today's flights must still be looked at every minute.
+  void completePastFlights();
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;

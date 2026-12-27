@@ -1,4 +1,4 @@
-import { BudgetError, isFlightOver, ProviderError, STATUS_PROVIDER_INFO, type FlightStatusReport, type StatusProviderId } from '@planar/shared';
+import { BudgetError, isFlightOver, isReportOutdated, ProviderError, STATUS_PROVIDER_INFO, type FlightStatusReport, type StatusProviderId } from '@planar/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,13 +42,21 @@ export function useFlightStatus(flight: FlightRow): FlightStatusState {
     setBusy(true);
     setNote(null);
     try {
-      if (isFlightOver(flight, await getFlightStatus(flight.id), new Date())) {
-        if ((await completeFlight(flight)) !== 'done') setNote(t('flown.unknown'));
+      const stored = await getFlightStatus(flight.id);
+      const now = new Date();
+      if (isFlightOver(flight, stored, now) && !isReportOutdated(flight, stored, now)) {
+        const outcome = await completeFlight(flight);
+        if (outcome === 'live') setReport(await getFlightStatus(flight.id));
+        else if (outcome === 'unknown') setNote(t('flown.unknown'));
         return;
       }
       const r = await refreshFlightStatus(flight);
-      if (r) setReport(r);
-      else setNote(t('status.notFound', { name }));
+      if (!r) {
+        setNote(t('status.notFound', { name }));
+        return;
+      }
+      setReport(r);
+      if (isFlightOver(flight, r, new Date())) await completeFlight(flight);
     } catch (e) {
       if (e instanceof NoKeyError) setSource(null);
       else if (e instanceof BudgetError) setNote(t('status.budget', { name }));
