@@ -27,6 +27,7 @@ export function FlightCard({
   cities,
   now,
   friend,
+  onDelete,
 }: {
   flight: FlightRow;
   report: FlightStatusReport | null | undefined;
@@ -34,6 +35,8 @@ export function FlightCard({
   now: Date;
   /** Whose flight this is, when the list mixes several friends: named on the card. */
   friend?: { id: string; name: string };
+  /** Offered to screen readers, which cannot swipe the card. */
+  onDelete?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
@@ -106,7 +109,13 @@ export function FlightCard({
   );
   return (
     <Link href={{ pathname: flight.source === 'friend' ? '/friends/flight/[id]' : '/flight/[id]', params: { id: flight.id } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('flights.openHint')}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={t('flights.openHint')}
+        accessibilityActions={onDelete ? [{ name: 'delete', label: t('flights.delete') }] : undefined}
+        onAccessibilityAction={onDelete ? ({ nativeEvent }) => nativeEvent.actionName === 'delete' && onDelete() : undefined}
+      >
         {({ pressed }) => card(pressed)}
       </Pressable>
     </Link>

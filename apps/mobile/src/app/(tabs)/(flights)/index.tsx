@@ -9,12 +9,16 @@ import { ConnectionLink } from '@/components/flights/connection-link';
 import { CurrentFlightBanner } from '@/components/flights/current-flight-banner';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
 import { HeaderButton, MapSheet } from '@/components/flights/map-sheet';
+import { SwipeToDelete } from '@/components/flights/swipe-to-delete';
 import { formatKm } from '@/components/format';
 import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlightStatus } from '@/db/flight-status';
 import { getFlight, listFlights, type FlightRow } from '@/db/flights';
-import { useFlightsActivity } from '@/flights/activity';
+import { flightsChanged, useFlightsActivity } from '@/flights/activity';
+import { confirmFlightDeletion } from '@/flights/confirm-delete';
+import { syncReminders } from '@/notifications/reminders';
+import { deleteFlightAndPacks } from '@/packs/manager';
 import { spacing } from '@/theme/tokens';
 import { useTracking } from '@/tracking/store';
 
@@ -69,14 +73,29 @@ function splitFlights(flights: readonly FlightRow[], reports: Reports, now: Date
 }
 
 /** Flight cards in order, with a link between consecutive flights of one journey. */
-function FlightList({ flights, reports, cities, now }: { flights: FlightRow[]; reports: Reports; cities: Record<string, string>; now: Date }) {
+function FlightList({ flights, reports, cities, now, onDelete }: {
+  flights: FlightRow[];
+  reports: Reports;
+  cities: Record<string, string>;
+  now: Date;
+  onDelete: (id: string) => void;
+}) {
+  const { t } = useTranslation();
   return flights.map((flight, index) => {
     const previous = index ? flights[index - 1]! : null;
     const connection = previous ? connectionBetween(previous, reports[previous.id], flight, reports[flight.id]) : null;
     return (
       <View key={flight.id} style={styles.section}>
         {connection ? <ConnectionLink connection={connection} code={previous!.arr_code} /> : null}
-        <FlightCard flight={flight} report={reports[flight.id]} cities={cities} now={now} />
+        <SwipeToDelete onDelete={() => onDelete(flight.id)}>
+          <FlightCard
+            flight={flight}
+            report={reports[flight.id]}
+            cities={cities}
+            now={now}
+            onDelete={() => confirmFlightDeletion(t, { onDelete: () => onDelete(flight.id) })}
+          />
+        </SwipeToDelete>
       </View>
     );
   });
@@ -131,19 +150,31 @@ export default function FlightsScreen() {
     }, [reloadIndex, version]),
   );
 
+  // Gone from the list at once: stopping its watch may first wait for an instance that does not answer.
+  const [deleted, setDeleted] = useState<readonly string[]>([]);
+  const deleteFlight = (id: string) => {
+    setDeleted((ids) => [...ids, id]);
+    void deleteFlightAndPacks(id)
+      .then(syncReminders)
+      // Still there: show it again.
+      .catch(() => setDeleted((ids) => ids.filter((other) => other !== id)))
+      .finally(flightsChanged);
+  };
+  const flights = (data?.flights ?? []).filter((flight) => !deleted.includes(flight.id));
+
   const add = () => router.push('/add');
   const openFlight = (id: string) => router.push({ pathname: '/flight/[id]', params: { id } });
-  const open = useOpenFlight(data?.flights ?? []);
+  const open = useOpenFlight(flights);
   // Flights leave this tab for the logbook an hour after landing, also while the screen stays open.
   const reports = data?.reports ?? {};
-  const { current, upcoming } = splitFlights(data?.flights ?? [], reports, now);
+  const { current, upcoming } = splitFlights(flights, reports, now);
   const active = [...current, ...upcoming];
   // Cancelled flights stay listed, but are neither flown nor ahead.
   const planned = active.filter((flight) => flight.cancelled_at === null);
   const ahead = upcoming.filter((flight) => flight.cancelled_at === null).length;
-  const logged = data ? data.earlier + data.flights.filter((flight) => flight.cancelled_at === null).length - planned.length : 0;
+  const logged = data ? data.earlier + flights.filter((flight) => flight.cancelled_at === null).length - planned.length : 0;
   const currentFlight = trackingStatus === 'tracking' && trackingFlightId
-    ? (data?.flights ?? []).find((flight) => flight.id === trackingFlightId) ?? null
+    ? flights.find((flight) => flight.id === trackingFlightId) ?? null
     : null;
   const mapFlights = currentFlight
     ? [currentFlight, ...active.filter((flight) => flight.id !== currentFlight.id)]
@@ -187,14 +218,14 @@ export default function FlightsScreen() {
         {current.length ? (
           <View style={styles.section}>
             <SectionHeader title={t('flights.current')} count={current.length} />
-            <FlightList flights={current} reports={reports} cities={data?.cities ?? {}} now={now} />
+            <FlightList flights={current} reports={reports} cities={data?.cities ?? {}} now={now} onDelete={deleteFlight} />
           </View>
         ) : null}
 
         {upcoming.length ? (
           <View style={styles.section}>
             <SectionHeader title={t('flights.upcoming')} count={upcoming.length} />
-            <FlightList flights={upcoming} reports={reports} cities={data?.cities ?? {}} now={now} />
+            <FlightList flights={upcoming} reports={reports} cities={data?.cities ?? {}} now={now} onDelete={deleteFlight} />
           </View>
         ) : data && logged && !current.length ? (
           <View style={styles.section}>

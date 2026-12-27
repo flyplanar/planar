@@ -2,7 +2,7 @@ import { isFlightOver, PACK_LIMIT_BYTES } from '@planar/shared';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AircraftSection } from '@/components/flight/aircraft-section';
 import { FlownSection } from '@/components/flight/flown-section';
@@ -20,6 +20,7 @@ import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlight, type FlightRow } from '@/db/flights';
 import { useFlightsActivity } from '@/flights/activity';
+import { confirmFlightDeletion } from '@/flights/confirm-delete';
 import { isFlightPrivate, listFriends } from '@/friends/store';
 import { useFriendsActivity } from '@/friends/activity';
 import { keepFlightPrivate } from '@/friends/sync';
@@ -238,14 +239,7 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
   const over = isFlightOver(flight, status.report, openedAt);
 
   const confirmDelete = () =>
-    Alert.alert(t('flights.deleteConfirm'), undefined, [
-      { text: t('flights.cancel'), style: 'cancel' },
-      {
-        text: t('flights.delete'),
-        style: 'destructive',
-        onPress: () => void deleteFlightAndPacks(flight.id).then(() => (leave(), syncReminders())),
-      },
-    ]);
+    confirmFlightDeletion(t, { onDelete: () => void deleteFlightAndPacks(flight.id).then(() => (leave(), syncReminders())) });
 
   return (
     <>
