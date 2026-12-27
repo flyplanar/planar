@@ -222,7 +222,7 @@ export default function StatusSettingsScreen() {
       )}
       {usage && provider !== 'instance' ? (
         <SettingsSection title={t('settings.usage.title')} footer={t(`settings.usage.how.${provider}`)}>
-          <SettingsValueRow label={t('settings.usage.used')} value={t('settings.usage.of', { used: amount(usage.used), cap: amount(usage.cap) })} />
+          <SettingsValueRow label={t('settings.usage.used')} value={t('settings.usage.of', { used: provider === 'flightaware' ? amount(usage.used) : usage.used.toLocaleString(i18n.language), cap: amount(usage.cap) })} />
           <SettingsValueRow label={t('settings.usage.sent')} value={usage.requests.toLocaleString(i18n.language)} />
           {usage.resetAt !== null ? (
             <SettingsValueRow label={t('settings.usage.reset')} value={new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long' }).format(usage.resetAt)} />

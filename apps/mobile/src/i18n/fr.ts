@@ -637,7 +637,7 @@ export const fr: Translations = {
       requests_other: '{{value}} requêtes',
       blocked: 'Limite atteinte : plus aucune requête n’est envoyée à {{name}} ce mois-ci.',
       limit: 'Limite par mois',
-      limitHint: 'Une fois la limite atteinte, Planar bloque toutes les requêtes jusqu’au mois suivant.',
+      limitHint: 'Une fois la limite atteinte, Planar bloque toutes les requêtes jusqu’à la remise à zéro.',
       how: {
         flightaware: 'Calculé avec les prix publics d’AeroAPI, et recalé sur le total de ton compte quand FlightAware le donne. Les 5 premiers dollars du mois sont offerts.',
         aerodatabox: 'Une requête compte 2 unités ; l’offre gratuite en donne 400 par mois. Avec RapidAPI, le compte est recalé sur ton quota réel.',
