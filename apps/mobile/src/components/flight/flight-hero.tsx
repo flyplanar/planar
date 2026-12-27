@@ -181,6 +181,6 @@ const styles = StyleSheet.create({
   meta: { gap: spacing.xs, paddingHorizontal: spacing.xs },
   metaPrimary: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   flightNumber: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  status: { borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 3 },
+  status: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 3 },
   statusText: { fontWeight: '600' },
 });
