@@ -6,7 +6,8 @@
  * Captures are PNG files of a 6.9" iPhone (1320 × 2868), named like the shots below. They must come
  * from a simulated flight and invented data, without airline logos or aircraft photos.
  * Side by side, the images make one sky, from sunrise to night, crossed by one route.
- * Needs Google Chrome (or CHROME=path) and, to drop the alpha channel, ffmpeg.
+ * The simulator leaves the Dynamic Island out of its captures: the frame draws it.
+ * Needs Google Chrome (or CHROME=path) and ffmpeg.
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -24,9 +25,9 @@ const source = process.argv[2] && resolve(process.argv[2]);
 if (!source) throw new Error('Usage: node tools/store/screenshots.mjs <folder with fr/ and en/>');
 
 const SHOTS = [
-  { name: 'inflight-map', fr: ['Suis ton vol,<br>même en mode avion', 'Ta position, sans réseau'], en: ['Follow your flight,<br>even in airplane mode', 'Your position, no network needed'] },
+  { name: 'inflight-map', fr: ['Ton vol, même<br>en mode avion', 'Suis ta position sans réseau'], en: ['Your flight, even<br>in airplane mode', 'Follow it without a network'] },
   { name: 'cockpit', fr: ['Prends la vue<br>cockpit', 'Vitesse, altitude et cap en direct'], en: ['Take the<br>cockpit view', 'Live speed, altitude and heading'] },
-  { name: 'flight', fr: ['Tout ton vol<br>d’un coup d’œil', 'Porte, terminal, retard, météo'], en: ['Your whole flight<br>at a glance', 'Gate, terminal, delay, weather'] },
+  { name: 'flight', fr: ['Tout ton vol<br>d’un coup d’œil', 'Horaires, retard, terminal, porte'], en: ['Your whole flight<br>at a glance', 'Times, delay, terminal, gate'] },
   { name: 'lock-screen', fr: ['L’arrivée, sans<br>déverrouiller', 'Écran verrouillé et Dynamic Island'], en: ['Arrival time,<br>without unlocking', 'Lock Screen and Dynamic Island'] },
   { name: 'logbook', fr: ['Tous tes vols<br>sur un globe', 'Un carnet qui se remplit tout seul'], en: ['Every flight<br>on a globe', 'A logbook that fills itself in'] },
   { name: 'stickers', fr: ['Collectionne<br>les avions', 'Un sticker par type d’avion'], en: ['Collect<br>the planes', 'One sticker per aircraft type'] },
@@ -66,6 +67,7 @@ h1 { position: relative; padding-top: 178px; font-size: 128px; line-height: 1.02
 p { position: relative; margin-top: 34px; font-size: 54px; line-height: 1.2; font-weight: 500; opacity: .9; }
 .phone { position: absolute; top: 690px; left: 50%; width: 1068px; transform: translateX(-50%); padding: 22px; border-radius: 172px;
   background: #0b0d12; box-shadow: 0 0 0 5px #4a5063, 0 60px 130px rgb(3 6 18 / .5); }
+.phone::after { content: ''; position: absolute; top: 57px; left: 50%; width: 220px; height: 85px; transform: translateX(-50%); border-radius: 43px; background: #000; }
 .phone img { display: block; width: 100%; border-radius: 150px; }
 </style><body><div class="sky"><svg width="${total}" height="${H + 4}" fill="none" stroke="#fff" stroke-linecap="round">
 <path d="${route()}" stroke-width="9" stroke-dasharray="2 34" opacity=".8"/></svg></div>
@@ -78,9 +80,9 @@ async function render(shot, index, locale, { folder, width, height }) {
   await writeFile(join(tmp, `${id}.html`), page(shot, index, locale, width));
   await run(chrome, ['--headless=new', '--hide-scrollbars', '--allow-file-access-from-files', '--force-device-scale-factor=1', `--user-data-dir=${join(tmp, `chrome-${id}`)}`,
     '--virtual-time-budget=4000', `--window-size=${width},${height}`, `--screenshot=${join(tmp, `${id}.png`)}`, pathToFileURL(join(tmp, `${id}.html`)).href]);
-  const file = join(out, locale, folder, `${String(index + 1).padStart(2, '0')}-${shot.name}.png`);
-  // App Store Connect refuses images with an alpha channel.
-  await run('ffmpeg', ['-v', 'error', '-y', '-i', join(tmp, `${id}.png`), '-pix_fmt', 'rgb24', file]);
+  const file = join(out, locale, folder, `${String(index + 1).padStart(2, '0')}-${shot.name}.jpg`);
+  // JPEG: a third of the weight, and no alpha channel, which App Store Connect refuses.
+  await run('ffmpeg', ['-v', 'error', '-y', '-i', join(tmp, `${id}.png`), '-pix_fmt', 'yuvj444p', '-q:v', '2', file]);
 }
 
 try {
@@ -89,7 +91,7 @@ try {
     for (const size of SIZES) {
       const folder = join(out, locale, size.folder);
       await mkdir(folder, { recursive: true });
-      for (const name of await readdir(folder)) if (/^\d\d-.*\.png$/.test(name)) await rm(join(folder, name));
+      for (const name of await readdir(folder)) if (/^\d\d-.*\.(png|jpg)$/.test(name)) await rm(join(folder, name));
       SHOTS.forEach((shot, index) => {
         if (!existsSync(join(source, locale, `${shot.name}.png`))) throw new Error(`Missing capture: ${locale}/${shot.name}.png`);
         jobs.push(() => render(shot, index, locale, size));
