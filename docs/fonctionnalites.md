@@ -43,7 +43,7 @@ Rien en cours : les demandes du 27 décembre 2026 sont livrées sur la branche `
 - Vol annulé : notification, vol montré mais absent du carnet (27 déc.)
 - Vol précédent de l’avion, sa carte et le retard qu’il explique (27 déc.)
 - Vol terminé : horaires réels, temps perdu, avion et vrai tracé quand le fournisseur ou adsb.lol le donne (27 déc.)
-- Photo de l’avion, avec Planespotters.net, après accord (22 déc.)
+- Photo de l’avion, avec Planespotters.net, affichée d’elle-même sur tous les vols une fois le réglage activé (22 déc., textes clarifiés le 27 déc.)
 - Vol visible par les amis ou gardé privé (22 déc.)
 
 Détails : [vols-en-direct.md](vols-en-direct.md).
