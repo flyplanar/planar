@@ -41,6 +41,7 @@ Demandé le 27 décembre 2026, sur la branche `feat/friends-tab-live-flights`. �
 - À la main : numéro, date, départ, arrivée, siège ; recherche d’aéroport hors ligne (20 déc.)
 - Trajet habituel trouvé à partir du numéro de vol, avec adsbdb, sans clé (20 déc.)
 - Carte d’embarquement : appareil photo, image ou pass Wallet (20 déc.)
+- Sans numéro : recherche du vol par trajet et date chez son fournisseur (27 déc.)
 
 ### Fiche d’un vol
 
@@ -50,6 +51,11 @@ Demandé le 27 décembre 2026, sur la branche `feat/friends-tab-live-flights`. �
 - Météo des deux aéroports, METAR et TAF traduits en langage clair (21 déc.)
 - Position de l’avion qui arrive, avec adsb.lol, sauf avec FlightAware dont les conditions l’interdisent (21 déc.)
 - Position ADS-B en direct du vol en cours, comparée au GPS du téléphone (21 déc.)
+- Actualisation à l’ouverture et en arrière-plan, plus fréquente près du départ, avec FlightAware pour les vols proches et AeroDataBox pour les autres (27 déc.)
+- Vol annulé : notification, vol montré mais absent du carnet (27 déc.)
+- Vol précédent de l’avion, sa carte et le retard qu’il explique (27 déc.)
+- Vol terminé : horaires réels, temps perdu, avion et trace, aussi pour les vols passés (27 déc.)
+- Consommation des API dans le mois, avec blocage à la limite choisie (27 déc.) ; détails dans [`vols-en-direct.md`](vols-en-direct.md)
 - Photo de l’avion, avec Planespotters.net, après accord (22 déc.)
 - Vol visible par les amis ou gardé privé (22 déc.)
 

@@ -10,7 +10,7 @@ Les informations publiées par les serveurs du gouvernement fédéral américain
 
 ## adsb.lol
 
-Quand la réponse du fournisseur de statut contient une immatriculation, la fiche du vol peut demander sa position au chemin `/v2/reg/{registration}`. Le résultat est gardé 90 secondes en mémoire et jamais écrit dans le carnet. La position n’est affichée comme actuelle que si elle date de quinze minutes ou moins ; une position plus vieille est explicitement marquée comme périmée. Le service permet 500 requêtes quotidiennes par adresse IP sans clé et renvoie `429` quand cette limite est dépassée.
+Quand la réponse du fournisseur de statut contient une immatriculation, la fiche du vol peut demander sa position au chemin `/v2/reg/{registration}`. Le résultat est gardé 90 secondes en mémoire et jamais écrit dans le carnet. La trace d’un vol terminé et le vol précédent de l’avion sont décrits dans [`vols-en-direct.md`](vols-en-direct.md). La position n’est affichée comme actuelle que si elle date de quinze minutes ou moins ; une position plus vieille est explicitement marquée comme périmée. Le service permet 500 requêtes quotidiennes par adresse IP sans clé et renvoie `429` quand cette limite est dépassée.
 
 L’API est publiée sous Open Database License 1.0 (ODbL) ; l’écran Crédits attribue les données à adsb.lol. La couverture dépend des récepteurs au sol, les positions peuvent manquer ou être imprécises, et ce service n’est pas un système de contrôle aérien. Planar ne fusionne pas cette source avec les réponses FlightAware : lorsqu’un statut FlightAware est sélectionné, la position entrante reste désactivée pour ce rapport.
 
