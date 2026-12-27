@@ -42,7 +42,7 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
 import { EARTH_LAND_RINGS } from './earth-land';
 
 const DEGREES = Math.PI / 180;
@@ -525,6 +525,9 @@ export function Globe({
       accessibilityRole={onPress ? 'button' : 'image'}
       accessibilityLabel={accessibilityLabel}
       onAccessibilityTap={onPress}
+      // Android only reports the activation of a declared action.
+      accessibilityActions={Platform.OS === 'android' && onPress ? [{ name: 'activate' }] : undefined}
+      onAccessibilityAction={onPress ? () => onPress() : undefined}
     >
       <GestureDetector gesture={gesture}>
         <Canvas style={styles.canvas} onSize={canvasSize}>
