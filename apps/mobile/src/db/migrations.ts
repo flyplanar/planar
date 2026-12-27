@@ -190,6 +190,28 @@ export const MIGRATIONS: readonly string[] = [
      WHERE dep_actual_at IS NULL AND arr_actual_at = arr_scheduled_at AND record_source = 'aerodatabox';
    DELETE FROM flight_history_state
      WHERE flight_id IN (SELECT id FROM flights WHERE dep_actual_at IS NULL AND arr_actual_at IS NULL);`,
+  // v12: where a flight left from and landed, kept like its times, and what the user keeps of the trip.
+  // The statuses still stored give the places of the last days. Photos are files of this phone only.
+  `ALTER TABLE flights ADD COLUMN dep_terminal TEXT;
+   ALTER TABLE flights ADD COLUMN dep_gate TEXT;
+   ALTER TABLE flights ADD COLUMN dep_desk TEXT;
+   ALTER TABLE flights ADD COLUMN arr_terminal TEXT;
+   ALTER TABLE flights ADD COLUMN arr_gate TEXT;
+   ALTER TABLE flights ADD COLUMN arr_belt TEXT;
+   ALTER TABLE flights ADD COLUMN note TEXT;
+   UPDATE flights SET (dep_terminal, dep_gate, dep_desk, arr_terminal, arr_gate, arr_belt) = (
+     SELECT json_extract(json, '$.departure.terminal'), json_extract(json, '$.departure.gate'), json_extract(json, '$.departure.checkInDesk'),
+            json_extract(json, '$.arrival.terminal'), json_extract(json, '$.arrival.gate'), json_extract(json, '$.arrival.baggageBelt')
+       FROM flight_status WHERE flight_id = flights.id)
+     WHERE id IN (SELECT flight_id FROM flight_status);
+   CREATE TABLE flight_photos (
+     file TEXT PRIMARY KEY NOT NULL,
+     flight_id TEXT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
+     width INTEGER NOT NULL,
+     height INTEGER NOT NULL,
+     added_at INTEGER NOT NULL
+   ) WITHOUT ROWID;
+   CREATE INDEX flight_photos_flight ON flight_photos(flight_id, added_at);`,
 ];
 
 export interface MigrationDatabase {

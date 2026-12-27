@@ -314,6 +314,7 @@ export async function listFriendFlights(filter: { friendId?: string; from?: stri
         airline_name: null,
         aircraft_type: null,
         external_key: null,
+        note: null,
         ...NO_OUTCOME,
       };
     }),

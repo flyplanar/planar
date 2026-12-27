@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AircraftSection } from '@/components/flight/aircraft-section';
+import { MemoriesSection } from '@/components/flight/memories-section';
 import { FlownSection } from '@/components/flight/flown-section';
 import { FlightHero } from '@/components/flight/flight-hero';
 import { FlightJourney, FlightSheetBar } from '@/components/flight/flight-journey';
@@ -193,7 +194,13 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
 }
 
 /** What is public about a flight: status, real times, aircraft, route and weather. Shown for a friend's as well. */
-export function FlightFacts({ flight, status, over }: { flight: FlightRow; status: FlightStatusState; over: boolean }) {
+export function FlightFacts({ flight, status, over, children }: {
+  flight: FlightRow;
+  status: FlightStatusState;
+  over: boolean;
+  /** What only concerns the user, right under the times. */
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   // Current reports say nothing about a flight that is over: weather is shown from the day before on.
   const showWeather = daysFromToday(flight.departure_date) >= -1;
@@ -203,6 +210,7 @@ export function FlightFacts({ flight, status, over }: { flight: FlightRow; statu
       {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} />}
       {over ? <FlownSection flight={flight} /> : null}
       {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
+      {children}
       <FlightDetailsSection flight={flight} report={status.report} />
       <AircraftSection flight={flight} report={status.report} />
       {showWeather ? (
@@ -243,7 +251,9 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
 
   return (
     <>
-      <FlightFacts flight={flight} status={status} over={over} />
+      <FlightFacts flight={flight} status={status} over={over}>
+      </FlightFacts>
+      {over && flight.cancelled_at === null ? <MemoriesSection flight={flight} /> : null}
       {over || flight.cancelled_at !== null ? null : <OfflineSection flight={flight} />}
       <SharingSection flight={flight} />
       <SheetSection>
@@ -295,6 +305,8 @@ function FlightPage({ flight }: { flight: FlightRow }) {
       <ScrollView
         testID="flight-details"
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={[styles.content, clearance]}
       >
@@ -324,6 +336,8 @@ export function FlightSheetLayout({ flight, status, onClose, children }: { fligh
   return (
     <ScrollView
       testID="flight-details"
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="interactive"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: bottom + spacing.xl }}
       stickyHeaderIndices={[0]}

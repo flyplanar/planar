@@ -15,7 +15,8 @@ const flight = {
   dep_ident: 'LFPG', dep_code: 'CDG', dep_name: 'Paris', dep_lat: 49, dep_lon: 2,
   arr_ident: 'KJFK', arr_code: 'JFK', arr_name: 'New York', arr_lat: 40, arr_lon: -74,
   seat: null, source: 'manual', created_at: 1, updated_at: 1, airline_name: null,
-  aircraft_type: null, duration_min: null, departure_at: null, external_key: null,
+  aircraft_type: null, duration_min: null, departure_at: null, external_key: null, note: null,
+  dep_terminal: null, dep_gate: null, dep_desk: null, arr_terminal: null, arr_gate: null, arr_belt: null,
 };
 
 const report = (values: Partial<FlightStatusReport> = {}): FlightStatusReport => ({

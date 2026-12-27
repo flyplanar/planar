@@ -151,6 +151,15 @@ export function FlightDetailsSection({ flight, report }: { flight: FlightRow; re
   const { t, i18n } = useTranslation();
   const dep = report?.departure;
   const arr = report?.arrival;
+  // Statuses are only kept for a few days: after that, the places are those saved with the flight.
+  const places = {
+    depTerminal: dep?.terminal ?? flight.dep_terminal,
+    depDesk: dep?.checkInDesk ?? flight.dep_desk,
+    depGate: dep?.gate ?? flight.dep_gate,
+    arrTerminal: arr?.terminal ?? flight.arr_terminal,
+    arrGate: arr?.gate ?? flight.arr_gate,
+    arrBelt: arr?.baggageBelt ?? flight.arr_belt,
+  };
   const depCode = dep?.iata ?? flight.dep_code;
   const arrCode = arr?.iata ?? flight.arr_code;
   const dist = distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
@@ -159,15 +168,15 @@ export function FlightDetailsSection({ flight, report }: { flight: FlightRow; re
 
   return (
     <SheetSection title={t('flightSheet.details')}>
-      {dep?.terminal ? <SheetRow key="dep-terminal" icon={{ ios: 'building.2', fallback: '▦' }} label={at(t('flightSheet.tag.terminal'), depCode)} value={dep.terminal} /> : null}
-      {dep?.checkInDesk ? (
-        <SheetRow key="dep-desk" icon={{ ios: 'person.crop.rectangle', fallback: '▤' }} label={at(t('flightSheet.tag.desk'), depCode)} value={dep.checkInDesk} />
+      {places.depTerminal ? <SheetRow key="dep-terminal" icon={{ ios: 'building.2', fallback: '▦' }} label={at(t('flightSheet.tag.terminal'), depCode)} value={places.depTerminal} /> : null}
+      {places.depDesk ? (
+        <SheetRow key="dep-desk" icon={{ ios: 'person.crop.rectangle', fallback: '▤' }} label={at(t('flightSheet.tag.desk'), depCode)} value={places.depDesk} />
       ) : null}
-      {dep?.gate ? <SheetRow key="dep-gate" icon={{ ios: 'door.left.hand.open', fallback: '▯' }} label={at(t('flightSheet.tag.gate'), depCode)} value={dep.gate} /> : null}
-      {arr?.terminal ? <SheetRow key="arr-terminal" icon={{ ios: 'building.2', fallback: '▦' }} label={at(t('flightSheet.tag.terminal'), arrCode)} value={arr.terminal} /> : null}
-      {arr?.gate ? <SheetRow key="arr-gate" icon={{ ios: 'door.left.hand.open', fallback: '▯' }} label={at(t('flightSheet.tag.gate'), arrCode)} value={arr.gate} /> : null}
-      {arr?.baggageBelt ? (
-        <SheetRow key="arr-belt" icon={{ ios: 'suitcase.rolling', fallback: '◫' }} label={at(t('flightSheet.tag.belt'), arrCode)} value={arr.baggageBelt} />
+      {places.depGate ? <SheetRow key="dep-gate" icon={{ ios: 'door.left.hand.open', fallback: '▯' }} label={at(t('flightSheet.tag.gate'), depCode)} value={places.depGate} /> : null}
+      {places.arrTerminal ? <SheetRow key="arr-terminal" icon={{ ios: 'building.2', fallback: '▦' }} label={at(t('flightSheet.tag.terminal'), arrCode)} value={places.arrTerminal} /> : null}
+      {places.arrGate ? <SheetRow key="arr-gate" icon={{ ios: 'door.left.hand.open', fallback: '▯' }} label={at(t('flightSheet.tag.gate'), arrCode)} value={places.arrGate} /> : null}
+      {places.arrBelt ? (
+        <SheetRow key="arr-belt" icon={{ ios: 'suitcase.rolling', fallback: '◫' }} label={at(t('flightSheet.tag.belt'), arrCode)} value={places.arrBelt} />
       ) : null}
       {flight.seat ? <SheetRow key="seat" icon={{ ios: 'carseat.right', fallback: '◼' }} label={t('flightSheet.seat')} value={flight.seat} /> : null}
       <SheetRow key="distance" icon={{ ios: 'point.topleft.down.to.point.bottomright.curvepath', fallback: '↔' }} label={t('flights.distance')} value={formatKm(dist, i18n.language)} />

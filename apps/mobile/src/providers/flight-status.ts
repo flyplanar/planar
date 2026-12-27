@@ -21,7 +21,7 @@ import {
   STATUS_PROVIDERS,
 } from '@planar/shared';
 import * as SecureStore from 'expo-secure-store';
-import type { FlightRow } from '@/db/flights';
+import { flightPlacesOf, saveFlightPlaces, type FlightRow } from '@/db/flights';
 import { saveFlightStatus } from '@/db/flight-status';
 import { lastStatusAttempt, noteStatusAttempt, retryUnknownHistory } from '@/db/refresh-state';
 import { flightsChanged } from '@/flights/activity';
@@ -166,6 +166,7 @@ export async function storeReport(flight: FlightRow, report: FlightStatusReport)
   const { compareWithStored, tellChanges } = await import('@/flights/change-alerts');
   const { stored, changes } = await compareWithStored(flight, report);
   await saveFlightStatus(flight.id, stored);
+  await saveFlightPlaces(flight.id, flightPlacesOf(report));
   await tellChanges(flight, report, changes).catch(() => undefined);
   const { followCancellation } = await import('@/flights/cancellation');
   await followCancellation(flight.id, report);

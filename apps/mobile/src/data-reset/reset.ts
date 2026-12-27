@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Storage } from 'expo-sqlite/kv-store';
 import { STATUS_PROVIDERS } from '@planar/shared';
+import { PHOTOS_DIRECTORY } from '@/flights/photos';
 import { getAppDb } from '@/db/app-db';
 import { serialWrite } from '@/db/serial-write';
 import { clearAirlineMemoryCache } from '@/db/airlines';
@@ -280,6 +281,7 @@ async function deleteFlightsAndTracks(): Promise<void> {
         DELETE FROM track_points;
         DELETE FROM track_battery_samples;
         DELETE FROM tracks;
+        DELETE FROM flight_photos;
         DELETE FROM flights;
         DELETE FROM backup_record_state;
         DELETE FROM backup_deletion_queue;
@@ -288,6 +290,11 @@ async function deleteFlightsAndTracks(): Promise<void> {
     }));
   } catch (error) {
     failures.push(`rows: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
+    deleteDirectory(new Directory(Paths.document, PHOTOS_DIRECTORY));
+  } catch (error) {
+    failures.push(`photos: ${error instanceof Error ? error.message : String(error)}`);
   }
   try {
     await db.execAsync('PRAGMA wal_checkpoint(TRUNCATE); VACUUM;');

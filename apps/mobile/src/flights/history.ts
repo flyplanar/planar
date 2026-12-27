@@ -27,7 +27,7 @@ import {
 } from '@planar/shared';
 import { getAppDb } from '@/db/app-db';
 import { getFlightStatus } from '@/db/flight-status';
-import { saveFlightRecord, type FlightRow } from '@/db/flights';
+import { flightPlacesOf, saveFlightPlaces, saveFlightRecord, type FlightRow } from '@/db/flights';
 import { historyState, setHistoryState } from '@/db/refresh-state';
 import { hasTrack, saveFlownTrack } from '@/db/tracks';
 import { flownSummary, type FlownSource } from '@/logbook/summaries';
@@ -151,6 +151,7 @@ async function saveOutcome(flight: FlightRow, report: FlightStatusReport, now: D
     aircraft_type: report.aircraft?.modelName ?? null,
     record_source: recordName(report),
   });
+  await saveFlightPlaces(flight.id, flightPlacesOf(report));
   // The times are kept even when the path cannot be read.
   await saveFlownPath(flight, report, now).catch(() => undefined);
   return 'done';
