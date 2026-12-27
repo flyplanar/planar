@@ -27,7 +27,8 @@ test('one key, or an instance chosen on purpose, is asked alone', () => {
 
 test('the closer the flight, the shorter the interval', () => {
   const at = (hours: number) => refreshInterval('aerodatabox', flight(hours), null, now);
-  assert.equal(at(1), 5 * 60_000);
+  assert.equal(at(1), 10 * 60_000);
+  assert.equal(refreshInterval('flightaware', flight(1), null, now), 5 * 60_000);
   assert.equal(at(60), LAUNCH_INTERVAL_MS);
   const steps = [1, 10, 60, 100, 500, 2000].map(at);
   assert.deepEqual(steps, [...steps].sort((a, b) => a - b));
@@ -39,7 +40,7 @@ test('the closer the flight, the shorter the interval', () => {
 test('a finished flight is not asked about any more, a flying one often', () => {
   assert.equal(refreshInterval('aerodatabox', flight(-10), null, now), Infinity);
   const flying = { status: 'airborne', departure: { gateTime: {} }, arrival: { gateTime: {}, runwayTime: {} } } as unknown as FlightStatusReport;
-  assert.equal(refreshInterval('flightaware', flight(-1), flying, now), 5 * 60_000);
+  assert.equal(refreshInterval('flightaware', flight(-1), flying, now), 10 * 60_000);
 });
 
 test('days ahead count calendar days', () => {

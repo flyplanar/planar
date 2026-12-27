@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FlightStatusReport } from './aerodatabox.ts';
-import { flightRecordOf, recordedDelay } from './flight-history.ts';
+import { flightRecordOf, historyProviders, recordedDelay } from './flight-history.ts';
 import { inboundImpact } from './inbound.ts';
 
 const time = (scheduled: string | null, actual: string | null = null, estimated: string | null = null) => ({ scheduled, estimated, actual });
@@ -39,4 +39,13 @@ test('an aircraft with time to spare explains nothing', () => {
   const impact = inboundImpact(inbound('2026-06-10T09:00:00Z', '2026-06-10T09:30:00Z'), next(30))!;
   assert.equal(impact.kind, 'fine');
   assert.equal(impact.earliestDeparture, null);
+});
+
+test('past flights: the provider that still reaches them', () => {
+  const both = ['aerodatabox', 'flightaware'] as const;
+  assert.deepEqual(historyProviders('aerodatabox', both, 3), ['flightaware', 'aerodatabox']);
+  assert.deepEqual(historyProviders('aerodatabox', both, 100), ['aerodatabox', 'flightaware']);
+  assert.deepEqual(historyProviders('aerodatabox', both, 900), ['flightaware']);
+  assert.deepEqual(historyProviders('aerodatabox', ['aerodatabox'], 900), []);
+  assert.deepEqual(historyProviders('airlabs', ['airlabs'], 5), []);
 });
