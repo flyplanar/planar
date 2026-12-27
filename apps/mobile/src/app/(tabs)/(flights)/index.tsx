@@ -14,6 +14,7 @@ import { AppText, PrimaryButton } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { getFlightStatus } from '@/db/flight-status';
 import { getFlight, listFlights, type FlightRow } from '@/db/flights';
+import { useFlightsActivity } from '@/flights/activity';
 import { spacing } from '@/theme/tokens';
 import { useTracking } from '@/tracking/store';
 
@@ -36,7 +37,7 @@ async function loadScreen(): Promise<ScreenData> {
     ),
     loadCities(upcoming),
   ]);
-  return { flights: upcoming, earlier: past.length, reports, cities };
+  return { flights: upcoming, earlier: past.filter((f) => f.cancelled_at === null).length, reports, cities };
 }
 
 type Reports = Record<string, FlightStatusReport | null>;
@@ -110,6 +111,7 @@ export default function FlightsScreen() {
   const loadError = failedLoad !== null;
   const [reloadIndex, setReloadIndex] = useState(0);
   const [now, setNow] = useState(() => new Date());
+  const version = useFlightsActivity((s) => s.version);
 
   useFocusEffect(
     useCallback(() => {
@@ -118,15 +120,15 @@ export default function FlightsScreen() {
       setFailedLoad(null);
       loadScreen()
         .then((d) => active && setData(d))
-        // "Retry" changes the number, which runs this effect again: it must be used, or the React compiler drops it.
-        .catch(() => active && setFailedLoad(reloadIndex));
+        // "Retry" and a refreshed status change the number, which runs this effect again: it must be used, or the React compiler drops it.
+        .catch(() => active && setFailedLoad(reloadIndex + version));
       // Keep the countdowns fresh while the list is on screen.
       const timer = setInterval(() => setNow(new Date()), 60_000);
       return () => {
         active = false;
         clearInterval(timer);
       };
-    }, [reloadIndex]),
+    }, [reloadIndex, version]),
   );
 
   const add = () => router.push('/add');
@@ -136,7 +138,10 @@ export default function FlightsScreen() {
   const reports = data?.reports ?? {};
   const { current, upcoming } = splitFlights(data?.flights ?? [], reports, now);
   const active = [...current, ...upcoming];
-  const logged = data ? data.earlier + data.flights.length - active.length : 0;
+  // Cancelled flights stay listed, but are neither flown nor ahead.
+  const planned = active.filter((flight) => flight.cancelled_at === null);
+  const ahead = upcoming.filter((flight) => flight.cancelled_at === null).length;
+  const logged = data ? data.earlier + data.flights.filter((flight) => flight.cancelled_at === null).length - planned.length : 0;
   const currentFlight = trackingStatus === 'tracking' && trackingFlightId
     ? (data?.flights ?? []).find((flight) => flight.id === trackingFlightId) ?? null
     : null;
@@ -144,13 +149,13 @@ export default function FlightsScreen() {
     ? [currentFlight, ...active.filter((flight) => flight.id !== currentFlight.id)]
     : active;
   const empty = data !== null && !active.length && !logged;
-  const totalKm = active.reduce((sum, f) => sum + distanceM({ lat: f.dep_lat, lon: f.dep_lon }, { lat: f.arr_lat, lon: f.arr_lon }), 0);
+  const totalKm = planned.reduce((sum, f) => sum + distanceM({ lat: f.dep_lat, lon: f.dep_lon }, { lat: f.arr_lat, lon: f.arr_lon }), 0);
   const summary = !data
     ? loadError
       ? t('flights.loadError')
       : ' '
-    : active.length
-      ? `${upcoming.length ? t('flights.upcomingCount', { count: upcoming.length }) : t('flights.currentCount', { count: current.length })} · ${t('flights.upcomingDistance', { distance: formatKm(totalKm, i18n.language) })}`
+    : planned.length
+      ? `${ahead ? t('flights.upcomingCount', { count: ahead }) : t('flights.currentCount', { count: current.length })} · ${t('flights.upcomingDistance', { distance: formatKm(totalKm, i18n.language) })}`
       : logged
         ? t('flights.pastCount', { count: logged })
         : t('flights.firstTakeoff');

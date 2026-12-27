@@ -6,4 +6,5 @@ import './src/tracking/task';
 import './src/packs/background';
 import './src/backup/lifecycle';
 import './src/friends/lifecycle';
+import './src/flights/lifecycle';
 import 'expo-router/entry';
