@@ -1,5 +1,5 @@
 export const en = {
-  tabs: { flights: 'Flights', inflight: 'In flight', logbook: 'Logbook', settings: 'Settings' },
+  tabs: { flights: 'Flights', inflight: 'In flight', friends: 'Friends', logbook: 'Logbook', settings: 'Settings' },
   crash: {
     noticeTitle: 'Planar closed unexpectedly last time',
     share: 'Share the report',
@@ -779,7 +779,15 @@ export const en = {
     title: 'Friends',
     settingsTitle: 'Sharing with friends',
     settingsSummary: 'Follow your friends’ flights, and let them follow yours, without an account.',
-    theirFlights: 'Your friends',
+    flyingNow_one: '{{count}} friend in the air',
+    flyingNow_other: '{{count}} friends in the air',
+    allGrounded: 'Everyone is on the ground',
+    tagline: 'Follow their flights live',
+    inTheAir: 'In the air',
+    noneAhead: 'Your friends have no flights planned.',
+    followNobody: 'You are not following anyone yet. Ask your friends for a link.',
+    emptyTitle: 'Where are your friends flying?',
+    emptyBody: 'Swap a link, and their next flights show up here, on the map. No account needed.',
     manage: 'Manage sharing',
     intro: 'One link per friend, which works only once. Flights are encrypted on your phone: only your friend can read them. Either of you can stop at any time.',
     shareMine: 'Share my flights',

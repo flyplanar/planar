@@ -64,11 +64,11 @@ export default function RootLayout() {
 function useInvitationLinks(ready: boolean) {
   const invitation = useFriendsActivity((s) => s.invitation);
   const pathname = usePathname();
-  const showing = pathname === '/friend-follow';
+  const showing = pathname === '/friends/follow';
   useEffect(() => {
     if (!ready || !invitation || showing) return;
     // Left to the end of the current navigation: on a cold start the tabs are only being mounted.
-    const timer = setTimeout(() => router.push('/friend-follow', { withAnchor: true }), 300);
+    const timer = setTimeout(() => router.push('/friends/follow', { withAnchor: true }), 300);
     return () => clearTimeout(timer);
   }, [invitation, ready, showing]);
 }
