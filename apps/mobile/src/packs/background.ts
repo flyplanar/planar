@@ -48,6 +48,8 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
       await refreshFriendStatuses();
       await syncFriendAlerts();
     }
+    const { tellEncounters } = await import('@/notifications/encounter-alerts');
+    await tellEncounters();
     if (!autoPrepare || !(await mayAutoDownload())) {
       if (widgetBackgroundUpdates) await syncNextFlightWidget();
       return BackgroundTask.BackgroundTaskResult.Success;

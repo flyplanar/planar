@@ -33,4 +33,5 @@ export * from './flight-history.ts';
 export * from './inbound.ts';
 export * from './api-usage.ts';
 export * from './compensation.ts';
+export * from './encounters.ts';
 export * from './leave-time.ts';

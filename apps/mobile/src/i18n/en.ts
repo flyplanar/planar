@@ -403,6 +403,8 @@ export const en = {
     instanceUnreachable: 'Your instance does not answer. Planar will try again at the next backup.',
     friends: 'A friend’s landing',
     friendsFooter: 'At the expected arrival time, then as soon as Planar sees the plane has landed. It all happens on your phone: neither the relay nor your instance knows.',
+    encounters: 'Crossing paths with a friend',
+    encountersFooter: 'A friend is on the same flight, or will be in the same airport at the same time as you. Worked out on your phone, from the flights they already share.',
   },
   logbook: {
     title: 'Logbook',
@@ -574,6 +576,13 @@ export const en = {
     maps: 'See the route',
     reminder: 'Reminder 15 min before. The length of the trip is kept for your next departures from this airport.',
     delayed: 'Moved with the {{delay}} delay. A delay can shrink, and check-in sometimes closes at the planned time: ask your airline.',
+  },
+  encounters: {
+    section: 'Your friends',
+    flight: '{{name}} is on the same flight as you',
+    wasAboard: '{{name}} was on this flight too',
+    airport: '{{name}} will be at {{airport}} at the same time as you',
+    day: '{{name}} goes through {{airport}} the same day as you',
   },
   sameAircraft: {
     title: 'You have flown on this aircraft before',

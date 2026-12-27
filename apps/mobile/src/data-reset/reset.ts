@@ -5,6 +5,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Storage } from 'expo-sqlite/kv-store';
 import { STATUS_PROVIDERS } from '@planar/shared';
 import { PHOTOS_DIRECTORY } from '@/flights/photos';
+import { TOLD_ENCOUNTERS_KEY } from '@/notifications/encounter-alerts';
 import { getAppDb } from '@/db/app-db';
 import { serialWrite } from '@/db/serial-write';
 import { clearAirlineMemoryCache } from '@/db/airlines';
@@ -293,6 +294,7 @@ async function deleteFlightsAndTracks(): Promise<void> {
   }
   try {
     deleteDirectory(new Directory(Paths.document, PHOTOS_DIRECTORY));
+    await Storage.removeItem(TOLD_ENCOUNTERS_KEY);
   } catch (error) {
     failures.push(`photos: ${error instanceof Error ? error.message : String(error)}`);
   }

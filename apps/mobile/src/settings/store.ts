@@ -66,6 +66,9 @@ interface SettingsState {
   /** Landing of friends' flights, planned on the phone. */
   notifyFriends: boolean;
   setNotifyFriends: (on: boolean) => void;
+  /** A friend on the same flight or in the same airport, found on the phone. */
+  notifyEncounters: boolean;
+  setNotifyEncounters: (on: boolean) => void;
   /** Minutes to reach each airport the user leaves from, by ident. They give the time to leave. */
   travelTimes: Record<string, number>;
   setTravelTime: (airport: string, minutes: number | null) => void;
@@ -126,6 +129,8 @@ export const useSettings = create<SettingsState>()(
       setNotifyChanges: (notifyChanges) => set({ notifyChanges }),
       notifyFriends: true,
       setNotifyFriends: (notifyFriends) => set({ notifyFriends }),
+      notifyEncounters: true,
+      setNotifyEncounters: (notifyEncounters) => set({ notifyEncounters }),
       travelTimes: {},
       setTravelTime: (airport, minutes) =>
         set(({ travelTimes: { [airport]: _, ...others } }) => ({ travelTimes: minutes === null ? others : { ...others, [airport]: minutes } })),
@@ -157,7 +162,7 @@ export const useSettings = create<SettingsState>()(
           relayUrl: typeof saved.relayUrl === 'string' ? relayOrigin(saved.relayUrl, __DEV__) : null,
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, travelTimes, airportMargin, statPlaces, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, notifyEncounters, travelTimes, airportMargin, statPlaces, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -179,6 +184,7 @@ export const useSettings = create<SettingsState>()(
         notifyReminders,
         notifyChanges,
         notifyFriends,
+        notifyEncounters,
         travelTimes,
         airportMargin,
         statPlaces,

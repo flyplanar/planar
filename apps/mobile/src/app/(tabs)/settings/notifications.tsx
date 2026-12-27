@@ -13,7 +13,7 @@ import { useSettings } from '@/settings/store';
 /** What Planar may tell the user about, and whether the system lets it. */
 export default function NotificationsScreen() {
   const { t } = useTranslation();
-  const { notifyReminders, setNotifyReminders, notifyChanges, setNotifyChanges, notifyFriends, setNotifyFriends } = useSettings();
+  const { notifyReminders, setNotifyReminders, notifyChanges, setNotifyChanges, notifyFriends, setNotifyFriends, notifyEncounters, setNotifyEncounters } = useSettings();
   const [permission, setPermission] = useState<{ granted: boolean; canAskAgain: boolean } | null>(null);
   const [hasInstance, setHasInstance] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
@@ -82,6 +82,9 @@ export default function NotificationsScreen() {
             void syncFriendAlerts();
           }}
         />
+      </SettingsSection>
+      <SettingsSection footer={t('notifications.encountersFooter')}>
+        <SettingsToggleRow label={t('notifications.encounters')} value={notifyEncounters} onChange={setNotifyEncounters} />
       </SettingsSection>
     </SettingsList>
   );

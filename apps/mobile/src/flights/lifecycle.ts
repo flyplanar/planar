@@ -14,6 +14,8 @@ async function update(): Promise<void> {
   const [{ refreshFriends }, { refreshFriendStatuses }] = await Promise.all([import('@/friends/sync'), import('@/friends/status')]);
   await refreshFriends().catch(() => undefined);
   await refreshFriendStatuses();
+  const { tellEncounters } = await import('@/notifications/encounter-alerts');
+  await tellEncounters();
   const { completePastFlights } = await import('./history');
   // Not awaited: it may last, and today's flights must still be looked at every minute.
   void completePastFlights();

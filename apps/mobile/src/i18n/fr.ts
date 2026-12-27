@@ -405,6 +405,8 @@ export const fr: Translations = {
     instanceUnreachable: 'Ton instance ne répond pas. Planar réessaiera à la prochaine sauvegarde.',
     friends: 'Atterrissage d’un ami',
     friendsFooter: 'À l’heure d’arrivée prévue, puis dès que Planar voit l’avion posé. Tout se passe sur ton téléphone : ni le relais ni ton instance ne le savent.',
+    encounters: 'Croiser un ami',
+    encountersFooter: 'Un ami prend le même vol, ou sera dans le même aéroport en même temps que toi. Calculé sur ton téléphone, avec les vols qu’il partage déjà.',
   },
   logbook: {
     title: 'Carnet',
@@ -576,6 +578,13 @@ export const fr: Translations = {
     maps: 'Voir l’itinéraire',
     reminder: 'Rappel 15 min avant. La durée du trajet est gardée pour tes prochains départs de cet aéroport.',
     delayed: 'Décalé avec le retard de {{delay}}. Un retard peut se réduire, et l’enregistrement ferme parfois à l’heure prévue : vérifie auprès de ta compagnie.',
+  },
+  encounters: {
+    section: 'Tes amis',
+    flight: '{{name}} prend le même vol que toi',
+    wasAboard: '{{name}} était aussi dans ce vol',
+    airport: '{{name}} sera à {{airport}} en même temps que toi',
+    day: '{{name}} passe par {{airport}} le même jour que toi',
   },
   sameAircraft: {
     title: 'Tu as déjà pris cet avion',
