@@ -47,6 +47,7 @@ export default function SettingsScreen() {
       <SettingsSection>
         <SettingsNavRow title={t('settings.display')} icon={SETTINGS_ICONS.display} onPress={() => router.push('/settings/display')} />
         <SettingsNavRow title={t('notifications.title')} icon={SETTINGS_ICONS.notifications} onPress={() => router.push('/settings/notifications')} />
+        <SettingsNavRow title={t('stats.settingsTitle')} icon={SETTINGS_ICONS.stats} onPress={() => router.push('/settings/stats')} />
         <SettingsNavRow title={t('settings.tracking')} icon={SETTINGS_ICONS.location} onPress={() => router.push('/settings/tracking')} />
         <SettingsNavRow title={t('settings.status')} icon={SETTINGS_ICONS.status} onPress={() => router.push('/settings/status')} />
         <SettingsNavRow title={t('settings.packs')} icon={SETTINGS_ICONS.maps} onPress={() => router.push('/settings/packs')} />

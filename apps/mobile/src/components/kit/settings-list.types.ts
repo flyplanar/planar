@@ -23,6 +23,7 @@ export const SETTINGS_TILE = {
 export const SETTINGS_ICONS = {
   display: { name: 'textformat.size', fallback: 'A', color: SETTINGS_TILE.orange },
   notifications: { name: 'bell.badge.fill', fallback: '!', color: SETTINGS_TILE.red },
+  stats: { name: 'chart.bar.fill', fallback: '▥', color: SETTINGS_TILE.pink },
   about: { name: 'info', fallback: 'i', color: SETTINGS_TILE.gray },
   maps: { name: 'map.fill', fallback: '▦', color: SETTINGS_TILE.green },
   status: { name: 'airplane', fallback: '✈', color: SETTINGS_TILE.blue },

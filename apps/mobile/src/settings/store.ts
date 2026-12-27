@@ -3,6 +3,7 @@ import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { relayOrigin } from '@/friends/protocol';
+import { moveStat, type StatId, type StatPlace, type StatPlaces } from '@/logbook/stats-list';
 
 interface SettingsState {
   speedUnit: SpeedUnit;
@@ -65,6 +66,9 @@ interface SettingsState {
   /** Landing of friends' flights, planned on the phone. */
   notifyFriends: boolean;
   setNotifyFriends: (on: boolean) => void;
+  /** Stats of the logbook the user moved from their default place (see logbook/stats-list.ts). */
+  statPlaces: StatPlaces;
+  setStatPlace: (id: StatId, place: StatPlace) => void;
   /** The first-launch introduction has been seen (or skipped). */
   onboardingDone: boolean;
   setOnboardingDone: (done: boolean) => void;
@@ -116,6 +120,8 @@ export const useSettings = create<SettingsState>()(
       setNotifyChanges: (notifyChanges) => set({ notifyChanges }),
       notifyFriends: true,
       setNotifyFriends: (notifyFriends) => set({ notifyFriends }),
+      statPlaces: {},
+      setStatPlace: (id, place) => set(({ statPlaces }) => ({ statPlaces: moveStat(statPlaces, id, place) })),
       onboardingDone: false,
       setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
     }),
@@ -140,7 +146,7 @@ export const useSettings = create<SettingsState>()(
           relayUrl: typeof saved.relayUrl === 'string' ? relayOrigin(saved.relayUrl, __DEV__) : null,
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, statPlaces, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -162,6 +168,7 @@ export const useSettings = create<SettingsState>()(
         notifyReminders,
         notifyChanges,
         notifyFriends,
+        statPlaces,
         onboardingDone,
       }),
     },

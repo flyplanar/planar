@@ -1,9 +1,10 @@
+import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { LogbookSymbol, type LogbookIcon } from './logbook-symbol';
+import { LogbookSymbol, logbookIcons, type LogbookIcon } from './logbook-symbol';
 
 /** One statistic: tinted symbol, muted label, a large value, an optional line below. */
 export function LogbookStatTile({
@@ -46,6 +47,62 @@ export function LogbookStatTile({
   );
 }
 
+/** The last tile of the grid: opens the page of the other statistics. */
+export function LogbookMoreTile({ href, label, value, detail }: { href: Href; label: string; value: string; detail: string }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[label, value, detail].join(', ')}
+      onPress={() => router.push(href)}
+      style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? colors.surfaceMuted : colors.surface }]}
+    >
+      <View style={styles.labelRow}>
+        <LogbookSymbol icon={logbookIcons.stats} size={14} color={colors.accent} />
+        <AppText variant="caption" style={[styles.label, styles.moreLabel, { color: colors.accent }]} numberOfLines={1}>
+          {label}
+        </AppText>
+        <LogbookSymbol icon={logbookIcons.chevron} size={12} color={colors.textMuted} />
+      </View>
+      <AppText variant="title" style={styles.value}>
+        {value}
+      </AppText>
+      <AppText variant="caption" muted numberOfLines={1}>
+        {detail}
+      </AppText>
+    </Pressable>
+  );
+}
+
+/** How much of a collection is unlocked: a large count, a bar and one line of text. */
+export function LogbookScoreCard({ count, total, tint, label }: { count: number; total: number; tint: string; label: string }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: total, now: count }}
+      style={[styles.score, { backgroundColor: colors.surface }]}
+    >
+      <View style={styles.scoreRow}>
+        <AppText variant="display" style={styles.tabular}>
+          {count}
+        </AppText>
+        <AppText variant="headline" muted style={styles.tabular}>
+          / {total}
+        </AppText>
+      </View>
+      <View style={[styles.track, { backgroundColor: colors.surfaceMuted }]}>
+        <View style={[styles.fill, { width: `${total ? (count / total) * 100 : 0}%`, backgroundColor: tint }]} />
+      </View>
+      <AppText variant="callout" muted>
+        {label}
+      </AppText>
+    </View>
+  );
+}
+
 /** Two-column grid of stat tiles. */
 export function LogbookStatGrid({ children }: { children: ReactNode }) {
   return <View style={styles.grid}>{children}</View>;
@@ -65,5 +122,11 @@ const styles = StyleSheet.create({
   },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, marginBottom: 2 },
   label: { flexShrink: 1, fontWeight: '600' },
+  moreLabel: { flex: 1 },
+  score: { borderRadius: radius.md, borderCurve: 'continuous', padding: spacing.lg, gap: spacing.sm },
+  scoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs },
+  tabular: { fontVariant: ['tabular-nums'] },
+  track: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: radius.pill },
   value: { fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

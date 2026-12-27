@@ -1,5 +1,6 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 import type { BadgeId } from '@planar/stats';
+import type { StatId } from '@/logbook/stats-list';
 import type { ColorValue } from 'react-native';
 
 export type LogbookIcon = { ios: SFSymbol; android: AndroidSymbol };
@@ -29,6 +30,8 @@ export const logbookIcons = {
   longest: { ios: 'arrow.left.and.right', android: 'straighten' },
   track: { ios: 'scribble.variable', android: 'gesture' },
   badges: { ios: 'rosette', android: 'military_tech' },
+  stickers: { ios: 'seal', android: 'new_releases' },
+  stats: { ios: 'chart.bar', android: 'bar_chart' },
   map: { ios: 'map', android: 'map' },
   earth: { ios: 'globe', android: 'language' },
   moon: { ios: 'moon.stars', android: 'nightlight' },
@@ -63,6 +66,34 @@ export const logbookIcons = {
   onTime: { ios: 'checkmark.seal', android: 'verified' },
   source: { ios: 'arrow.up.right.square', android: 'open_in_new' },
 } as const satisfies Record<string, LogbookIcon>;
+
+/** One symbol per statistic, the same on the logbook and on the page of the others. */
+export const logbookStatIcons = {
+  flights: logbookIcons.flights,
+  distance: logbookIcons.distance,
+  airborne: logbookIcons.airborne,
+  longest: logbookIcons.longest,
+  shortest: { ios: 'arrow.right.and.line.vertical.and.arrow.left', android: 'compress' },
+  night: logbookIcons.night,
+  lostTime: logbookIcons.delay,
+  onTime: logbookIcons.onTime,
+  busiestDay: { ios: 'calendar.day.timeline.left', android: 'today' },
+  busiestMonth: { ios: 'calendar', android: 'calendar_month' },
+  airports: logbookIcons.airports,
+  countries: logbookIcons.countries,
+  topRoute: { ios: 'arrow.triangle.swap', android: 'swap_horiz' },
+  favoriteAirport: { ios: 'heart', android: 'favorite' },
+  topAircraft: { ios: 'airplane.circle', android: 'flight' },
+  topRegistration: { ios: 'number', android: 'tag' },
+  aircraftTypes: { ios: 'square.grid.2x2', android: 'grid_view' },
+  topAirline: { ios: 'star', android: 'star' },
+  airlines: { ios: 'building.2', android: 'apartment' },
+  seat: { ios: 'carseat.right', android: 'event_seat' },
+  earth: logbookIcons.earth,
+  moon: logbookIcons.moon,
+  altitude: logbookIcons.altitude,
+  dilation: logbookIcons.dilation,
+} as const satisfies Record<StatId, LogbookIcon>;
 
 /** One symbol per badge, replacing the emoji of the old badge cards. */
 export const logbookBadgeIcons = {

@@ -22,6 +22,7 @@ const MATERIAL: Partial<Record<SFSymbol, AndroidSymbol>> = {
   calendar: 'calendar_month',
   'camera.viewfinder': 'photo_camera',
   'carseat.right': 'event_seat',
+  'chart.bar.fill': 'bar_chart',
   checkmark: 'check',
   'checkmark.circle.fill': 'check_circle',
   'checkmark.shield': 'verified_user',

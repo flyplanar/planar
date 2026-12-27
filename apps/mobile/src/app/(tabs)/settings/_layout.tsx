@@ -12,6 +12,7 @@ export default function Layout() {
       <Stack.Screen name="index" options={{ title: t('settings.title'), headerLargeTitle: true }} />
       <Stack.Screen name="display" options={{ title: t('settings.display') }} />
       <Stack.Screen name="notifications" options={{ title: t('notifications.title') }} />
+      <Stack.Screen name="stats" options={{ title: t('stats.settingsTitle') }} />
       <Stack.Screen name="tracking" options={{ title: t('settings.tracking') }} />
       <Stack.Screen name="import" options={{ title: t('settings.importTitle') }} />
       <Stack.Screen name="about" options={{ title: t('settings.about') }} />

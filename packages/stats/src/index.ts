@@ -10,3 +10,4 @@ export * from './country-data.ts';
 export * from './globe-projection.ts';
 export * from './emissions.ts';
 export * from './solar.ts';
+export * from './aircraft.ts';

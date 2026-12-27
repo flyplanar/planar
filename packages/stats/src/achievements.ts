@@ -2,6 +2,7 @@
  * Badges and yearly recap of the logbook (J5). Pure functions of per-flight facts computed by
  * the app (summaries + route), so they are deterministic and testable.
  */
+import { aircraftModel, seatPosition, type SeatPosition } from './aircraft.ts';
 import { EARTH_EQUATOR_CIRCUMFERENCE, EARTH_MOON_MEAN_DISTANCE } from './constants.ts';
 
 export interface LoggedFlight {
@@ -24,6 +25,16 @@ export interface LoggedFlight {
   countriesFlown?: readonly string[];
   /** Minutes late on arrival (negative: early), when the real times are known. */
   delayMin?: number | null;
+  /** Local calendar date, "YYYY-MM-DD". */
+  date?: string;
+  registration?: string | null;
+  seat?: string | null;
+}
+
+/** Something counted, the most frequent first. */
+export interface Tally {
+  name: string;
+  count: number;
 }
 
 /** Airlines and airports count a flight as on time up to this delay. */
@@ -157,6 +168,38 @@ export interface YearRecap {
   favoriteAirport: { code: string; count: number } | null;
   /** Time lost to delays; flights that arrive early do not make up for the late ones. Null without any real time. */
   delays: { flights: number; lostMin: number; onTime: number; worst: LoggedFlight | null } | null;
+  /** Types under the catalogue's names when they are known ("A320neo"), else as they were saved. */
+  topAircraft: Tally | null;
+  /** The aircraft flown most often, when one was flown more than once. */
+  topRegistration: (Tally & { aircraft: string | null }) | null;
+  registrations: number;
+  topAirline: Tally | null;
+  /** Null without any seat whose position is known. */
+  seats: Record<SeatPosition, number> | null;
+  /** `name` is a date, "YYYY-MM-DD". */
+  busiestDay: Tally | null;
+  /** `name` is a month, "YYYY-MM". */
+  busiestMonth: Tally | null;
+}
+
+const aircraftName = (f: LoggedFlight) => aircraftModel(f.aircraftType)?.label ?? (f.aircraftType?.trim() || null);
+
+/** The most frequent of the names; on a tie, the one met first. */
+function top(names: readonly (string | null | undefined)[]): Tally | null {
+  const counts = new Map<string, number>();
+  for (const name of names) if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  let best: Tally | null = null;
+  for (const [name, count] of counts) if (!best || count > best.count) best = { name, count };
+  return best;
+}
+
+function countSeats(flights: readonly LoggedFlight[]): YearRecap['seats'] {
+  const seats = { window: 0, middle: 0, aisle: 0 };
+  for (const f of flights) {
+    const position = seatPosition(f.seat, aircraftModel(f.aircraftType)?.wide ?? false);
+    if (position) seats[position]++;
+  }
+  return seats.window + seats.middle + seats.aisle ? seats : null;
 }
 
 export function yearsWithFlights(flights: readonly LoggedFlight[]): number[] {
@@ -183,7 +226,8 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
     if (f.arrivalCountry) countriesFlown.add(f.arrivalCountry);
     for (const code of f.countriesFlown ?? []) countriesFlown.add(code);
     if (f.airline?.trim()) companies.add(f.airline.trim());
-    if (f.aircraftType?.trim()) aircraftTypes.add(f.aircraftType.trim());
+    const aircraft = aircraftName(f);
+    if (aircraft) aircraftTypes.add(aircraft);
     if (isNight(f)) nightFlights++;
     if (f.from && f.to) {
       const key = [f.from, f.to].sort().join('–');
@@ -194,6 +238,10 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
   }
   let topRoute: YearRecap['topRoute'] = null;
   for (const [route, count] of routes) if (!topRoute || count > topRoute.count || (count === topRoute.count && route < topRoute.route)) topRoute = { route, count };
+  // Newest first, so a tie goes to the most recent.
+  const recent = [...mine].sort((a, b) => b.startedAt - a.startedAt);
+  const registrations = recent.map((f) => f.registration?.trim().toUpperCase() || null);
+  const topRegistration = top(registrations);
   const distanceM = mine.reduce((s, f) => s + f.distanceM, 0);
   let favoriteAirport: YearRecap['favoriteAirport'] = null;
   for (const [code, count] of visited) {
@@ -231,5 +279,15 @@ export function yearRecap(flights: readonly LoggedFlight[], year: number): YearR
           worst: timed.reduce<LoggedFlight | null>((worst, f) => (late(f) > late(worst) ? f : worst), null),
         }
       : null,
+    topAircraft: top(recent.map(aircraftName)),
+    topRegistration:
+      topRegistration && topRegistration.count > 1
+        ? { ...topRegistration, aircraft: aircraftName(recent[registrations.indexOf(topRegistration.name)]!) }
+        : null,
+    registrations: new Set(registrations.filter(Boolean)).size,
+    topAirline: top(recent.map((f) => f.airline?.trim())),
+    seats: countSeats(mine),
+    busiestDay: top(recent.map((f) => f.date)),
+    busiestMonth: top(recent.map((f) => f.date?.slice(0, 7))),
   };
 }

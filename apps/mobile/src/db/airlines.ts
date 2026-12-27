@@ -107,6 +107,13 @@ export async function airlineByCode(code: string): Promise<AirlineRow | null> {
   }
 }
 
+/** Name of the brand behind a carrier code: easyJet for easyJet Europe. Null for an unknown code. */
+export async function airlineBrandName(code: string | null): Promise<string | null> {
+  const airline = code ? await airlineByCode(code) : null;
+  const brand = airline?.brand ? await airlineByCode(airline.brand) : null;
+  return (brand ?? airline)?.name ?? null;
+}
+
 /**
  * Display the stored carrier in IATA form when its ICAO code has an unambiguous IATA mapping.
  * Flight records remain stored with their original carrier code.

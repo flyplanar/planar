@@ -8,7 +8,7 @@ import { isFlightOver, localDateString, recordedDelay, type FlightLeg, type LatL
 import { yearRecap, type LoggedFlight, type YearRecap } from '@planar/stats';
 import { getAppDb } from '@/db/app-db';
 import { getFlightStatus } from '@/db/flight-status';
-import { displayFlightNumber } from '@/db/airlines';
+import { airlineBrandName, displayFlightNumber } from '@/db/airlines';
 import type { FlightRow } from '@/db/flights';
 import { linkConnections, type Linkable } from './connections';
 import { prunePathCache, simplifiedPath } from './map-data';
@@ -126,7 +126,7 @@ async function trackItem(entry: LogbookEntry): Promise<JournalItem> {
     simulated,
     leg: null,
     connection: null,
-    logged: simulated ? null : { ...toLoggedFlight(entry), year },
+    logged: simulated ? null : { ...toLoggedFlight(entry), year, date },
     path: path.length > 1 ? thin(path, GLOBE_POINTS) : [],
     airports,
   };
@@ -153,6 +153,7 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
   const airborneS = base.airborneS > 0 ? base.airborneS : Math.round(base.distanceM / CRUISE_MPS + CLIMB_DESCENT_S);
   const recorded = track ? await simplifiedPath(track.id) : [];
   const flightNumber = await displayFlightNumber({ carrier: flight.carrier, number: flight.number });
+  const airline = (await airlineBrandName(flight.carrier)) ?? base.airline;
   const ends: LatLon[] = [
     { lat: flight.dep_lat, lon: flight.dep_lon },
     { lat: flight.arr_lat, lon: flight.arr_lon },
@@ -174,7 +175,7 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
     simulated: false,
     leg: legOf(flight),
     connection: null,
-    logged: { ...base, airborneS, year, delayMin: recordedDelay(flight) },
+    logged: { ...base, airborneS, year, date, airline, registration: flight.registration, seat: flight.seat, delayMin: recordedDelay(flight) },
     path: recorded.length > 1 ? thin(recorded, GLOBE_POINTS) : ends,
     airports: [
       { code: flight.dep_code, lat: flight.dep_lat, lon: flight.dep_lon },

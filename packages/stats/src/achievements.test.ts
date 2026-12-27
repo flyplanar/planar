@@ -74,7 +74,35 @@ test('year recap counts companies, aircraft, countries, night flights and favori
   assert.equal(recap.countriesVisited, 2);
   assert.equal(recap.nightFlights, 1);
   assert.deepEqual(recap.companies, ['Air Planar']);
-  assert.deepEqual(recap.aircraftTypes, ['A320', 'B738']);
+  assert.deepEqual(recap.aircraftTypes, ['737-800', 'A320ceo']);
   assert.equal(recap.shortest?.distanceM, 300_000);
   assert.deepEqual(recap.favoriteAirport, { code: 'CDG', count: 2 });
+});
+
+test('favourites: aircraft, registration, airline, seats and busiest days', () => {
+  const recap = yearRecap(
+    [
+      f(0, { date: '2026-01-01', aircraftType: 'Airbus A320', registration: 'OE-IVT', airline: 'easyJet', seat: '12A' }),
+      f(1, { date: '2026-01-02', aircraftType: 'A20N', registration: 'G-TTSE', airline: 'easyJet', seat: '3C' }),
+      f(2, { date: '2026-01-02', aircraftType: 'Airbus A320 NEO', registration: 'oe-ivt', airline: 'KLM', seat: '9F' }),
+      f(3, { date: '2026-02-05', aircraftType: null, seat: null }),
+    ],
+    2026,
+  );
+  assert.deepEqual(recap.topAircraft, { name: 'A320neo', count: 2 });
+  assert.deepEqual(recap.topRegistration, { name: 'OE-IVT', count: 2, aircraft: 'A320neo' });
+  assert.equal(recap.registrations, 2);
+  assert.deepEqual(recap.topAirline, { name: 'easyJet', count: 2 });
+  assert.deepEqual(recap.seats, { window: 2, middle: 0, aisle: 1 });
+  assert.deepEqual(recap.busiestDay, { name: '2026-01-02', count: 2 });
+  assert.deepEqual(recap.busiestMonth, { name: '2026-01', count: 3 });
+  assert.deepEqual(recap.aircraftTypes, ['A320ceo', 'A320neo']);
+});
+
+test('no favourite is made up without data', () => {
+  const recap = yearRecap([f(0)], 2026);
+  assert.equal(recap.topAircraft, null);
+  assert.equal(recap.topRegistration, null);
+  assert.equal(recap.seats, null);
+  assert.equal(recap.busiestDay, null);
 });
