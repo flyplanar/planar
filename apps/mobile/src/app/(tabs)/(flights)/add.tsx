@@ -12,7 +12,7 @@ import { RouteFlightsStep } from '@/components/flights/route-flights-step';
 import { FORM_LEADING, FormRow, FormSection } from '@/components/kit/add-flight-form';
 import { SheetHeaderActions } from '@/components/kit/add-flight-sheet';
 import { AppText } from '@/components/ui';
-import { importFromImage, importFromWalletPass, type ImportResult } from '@/boarding/import';
+import { importFromImage, type ImportResult } from '@/boarding/import';
 import { clearScannedPass, useScannedPass } from '@/boarding/store';
 import { getAirportByIata, type AirportRow } from '@/db/airports';
 import { createFlight, getFlight } from '@/db/flights';
@@ -253,7 +253,7 @@ export default function AddFlightScreen() {
             {Platform.OS === 'ios' ? (
               <>
                 <SourceDivider />
-                <SourceButton icon="wallet.pass" fallback="▤" label={t('scan.wallet')} onPress={() => void runImport(importFromWalletPass)} />
+                <SourceButton icon="wallet.pass" fallback="▤" label={t('scan.wallet')} onPress={() => router.push('/wallet')} />
               </>
             ) : null}
           </View>

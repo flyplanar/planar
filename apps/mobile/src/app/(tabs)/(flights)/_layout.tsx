@@ -38,6 +38,15 @@ export default function Layout() {
           contentStyle: { backgroundColor: colors.background },
         }}
       />
+      <Stack.Screen
+        name="wallet"
+        options={{
+          title: t('scan.wallet'),
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.65, 1],
+          sheetGrabberVisible: true,
+        }}
+      />
       <Stack.Screen name="scan" options={{ title: t('scan.headerTitle'), presentation: 'modal' }} />
     </Stack>
   );

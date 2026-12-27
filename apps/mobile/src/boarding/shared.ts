@@ -54,7 +54,7 @@ export function useSharedPass(ready: boolean): void {
     if (!text) return Alert.alert(t('scan.sharedTitle'), t('scan.sharedNone'));
     handOffPass(text);
     // The form reads the pass by itself when it is already there.
-    if (pathname === '/scan') router.back();
+    if (pathname === '/scan' || pathname === '/wallet') router.back();
     else if (pathname !== '/add') router.push('/add', { withAnchor: true });
   });
 
