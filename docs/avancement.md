@@ -1,6 +1,6 @@
 # Avancement
 
-> Mis à jour le 2026-12-21. Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
+> La liste à jour des fonctionnalités est dans [`fonctionnalites.md`](fonctionnalites.md). Cette page suit les jalons, mis à jour le 2026-12-21. Le détail de chaque jalon est dans `docs/J*.md`. Le plan complet est dans `docs/J0-cadrage.md` §4.
 
 | Jalon | État | Contenu livré |
 |---|---|---|
