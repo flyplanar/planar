@@ -79,9 +79,9 @@ async function processBatch(locations: readonly RawLocation[], simulated: boolea
   if (!simulated) {
     await sampleBattery(trackId).catch(() => undefined);
     void updateSampling(points);
-    const last = points.at(-1);
-    if (last) await publishAndroidTrackingNotification(last, state.flightId).catch(() => undefined);
   }
+  const last = points.at(-1);
+  if (last) await publishAndroidTrackingNotification(last, state.flightId).catch(() => undefined);
 }
 
 /**
