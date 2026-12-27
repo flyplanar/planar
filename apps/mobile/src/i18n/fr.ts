@@ -566,6 +566,16 @@ export const fr: Translations = {
     last_one: '{{date}} · {{route}}',
     last_other: '{{count}} fois, la dernière le {{date}} · {{route}}',
   },
+  compensation: {
+    section: 'Indemnisation possible',
+    late: '{{delay}} de retard à l’arrivée',
+    upTo: 'Jusqu’à {{amount}} par personne',
+    each: '{{amount}} par personne',
+    rightsEu: 'Tes droits, sur le site de l’Union européenne',
+    rightsUk: 'Tes droits, sur le site de l’aviation civile britannique',
+    delayed: 'Rien n’est dû si la cause échappe à la compagnie, comme la météo ou une grève du contrôle aérien. La demande se fait auprès d’elle ; le délai pour réclamer dépend du pays.',
+    cancelled: 'Dépend du moment où tu as été prévenu et du vol de remplacement proposé. Rien n’est dû si la cause échappe à la compagnie, comme la météo. La demande se fait auprès d’elle.',
+  },
   memories: {
     section: 'Souvenirs',
     note: 'Note du voyage',

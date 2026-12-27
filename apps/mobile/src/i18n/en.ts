@@ -564,6 +564,16 @@ export const en = {
     last_one: '{{date}} · {{route}}',
     last_other: '{{count}} times, last on {{date}} · {{route}}',
   },
+  compensation: {
+    section: 'Possible compensation',
+    late: '{{delay}} late on arrival',
+    upTo: 'Up to {{amount}} per person',
+    each: '{{amount}} per person',
+    rightsEu: 'Your rights, on the European Union website',
+    rightsUk: 'Your rights, on the UK Civil Aviation Authority website',
+    delayed: 'Nothing is due when the cause is beyond the airline’s control, such as weather or an air traffic control strike. Ask the airline; how long you have to claim depends on the country.',
+    cancelled: 'Depends on when you were told and on the replacement flight offered. Nothing is due when the cause is beyond the airline’s control, such as weather. Ask the airline.',
+  },
   memories: {
     section: 'Memories',
     note: 'Trip note',
