@@ -37,9 +37,10 @@ export function FlownSection({ flight }: { flight: FlightRow }) {
     const shown = actual ?? scheduled;
     const time = shown === null ? '—' : clockAt(shown, place, i18n.language);
     const planned = scheduled === null ? null : clockAt(scheduled, place, i18n.language);
+    const unknown = actual === null && scheduled !== null;
     const moved = planned !== null && planned !== time;
     return (
-      <View style={[styles.side, end && styles.end]} accessible accessibilityLabel={[`${label} ${code}`, time, moved ? t('flightSheet.wasTime', { time: planned }) : null].filter(Boolean).join(', ')}>
+      <View style={[styles.side, end && styles.end]} accessible accessibilityLabel={[`${label} ${code}`, time, moved ? t('flightSheet.wasTime', { time: planned }) : null, unknown ? t('flown.planned') : null].filter(Boolean).join(', ')}>
         <AppText variant="caption" muted style={styles.kicker}>
           {label} · {code}
         </AppText>
@@ -49,6 +50,11 @@ export function FlownSection({ flight }: { flight: FlightRow }) {
         {moved ? (
           <AppText variant="callout" muted style={styles.struck}>
             {planned}
+          </AppText>
+        ) : null}
+        {unknown ? (
+          <AppText variant="callout" muted>
+            {t('flown.planned')}
           </AppText>
         ) : null}
       </View>
@@ -75,7 +81,6 @@ export function FlownSection({ flight }: { flight: FlightRow }) {
       {flight.dep_actual_at !== null && flight.arr_actual_at !== null ? (
         <SheetRow key="block" icon={{ ios: 'timer', fallback: '◴' }} label={t('flown.block')} value={formatDuration((flight.arr_actual_at - flight.dep_actual_at) / 60_000)} />
       ) : null}
-      {flight.registration ? <SheetRow key="registration" icon={{ ios: 'airplane', fallback: '✈' }} label={t('flown.registration')} value={flight.registration} /> : null}
       {trackId ? (
         <SheetRow
           key="track"

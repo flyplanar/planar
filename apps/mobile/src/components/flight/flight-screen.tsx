@@ -204,7 +204,7 @@ export function FlightFacts({ flight, status, over }: { flight: FlightRow; statu
       {over ? <FlownSection flight={flight} /> : null}
       {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
       <FlightDetailsSection flight={flight} report={status.report} />
-      <AircraftSection report={status.report} />
+      <AircraftSection flight={flight} report={status.report} />
       {showWeather ? (
         <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
           <AirportWeather key="dep" ident={flight.dep_ident} label={t('status.departure')} />

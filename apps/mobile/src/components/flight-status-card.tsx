@@ -154,6 +154,7 @@ export function FlightDetailsSection({ flight, report }: { flight: FlightRow; re
   const depCode = dep?.iata ?? flight.dep_code;
   const arrCode = arr?.iata ?? flight.arr_code;
   const dist = distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
+  const planned = flight.duration_min && flight.duration_min > 0 ? flight.duration_min : null;
   const at = (label: string, code: string) => `${label} · ${code}`;
 
   return (
@@ -170,7 +171,7 @@ export function FlightDetailsSection({ flight, report }: { flight: FlightRow; re
       ) : null}
       {flight.seat ? <SheetRow key="seat" icon={{ ios: 'carseat.right', fallback: '◼' }} label={t('flightSheet.seat')} value={flight.seat} /> : null}
       <SheetRow key="distance" icon={{ ios: 'point.topleft.down.to.point.bottomright.curvepath', fallback: '↔' }} label={t('flights.distance')} value={formatKm(dist, i18n.language)} />
-      <SheetRow key="duration" icon={{ ios: 'clock', fallback: '◷' }} label={t('flights.duration')} value={formatDuration(estimateBlockMinutes(dist))} />
+      <SheetRow key="duration" icon={{ ios: 'clock', fallback: '◷' }} label={t(planned ? 'flights.durationPlanned' : 'flights.duration')} value={formatDuration(planned ?? estimateBlockMinutes(dist))} />
     </SheetSection>
   );
 }

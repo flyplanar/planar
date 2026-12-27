@@ -6,6 +6,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Glyph } from '@/components/flight/glyph';
 import { SheetRow, SheetSection } from '@/components/kit/flight-sheet';
 import { AppText } from '@/components/ui';
+import type { FlightRow } from '@/db/flights';
 import { loadAircraftPhoto } from '@/providers/aircraft-photo';
 import { useSettings } from '@/settings/store';
 import { spacing } from '@/theme/tokens';
@@ -61,13 +62,16 @@ function PhotoRow({ registration }: { registration: string }) {
   );
 }
 
-/** The aircraft operating the flight, with its photo once the user has asked for photos. */
-export function AircraftSection({ report }: { report: FlightStatusReport | null | undefined }) {
+/**
+ * The aircraft operating the flight, with its photo once the user has asked for photos. Statuses are
+ * only kept for a few days: after that, the aircraft is the one saved with the flight.
+ */
+export function AircraftSection({ flight, report }: { flight: FlightRow; report: FlightStatusReport | null | undefined }) {
   const { t } = useTranslation();
   const showPhotos = useSettings((s) => s.showAircraftPhotos);
   const setShowPhotos = useSettings((s) => s.setShowAircraftPhotos);
-  const model = report?.aircraft?.modelName;
-  const registration = report?.aircraft?.registration;
+  const registration = report?.aircraft?.registration ?? flight.registration;
+  const model = report?.aircraft?.modelName ?? flight.aircraft_type;
   if (!model && !registration) return null;
 
   return (
