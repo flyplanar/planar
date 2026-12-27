@@ -2,7 +2,7 @@ import { fetchPinned } from './instance-certificate';
 import { acceptedRisk, type AcceptedRisk } from './instance-trust';
 
 /** Shared metadata and deadlines for requests initiated by the mobile app. */
-export const APP_USER_AGENT = 'Planar/1.0.0 (mobile)';
+export const APP_USER_AGENT = 'Planar/1.1.0 (mobile)';
 export const APP_USER_AGENT_HEADERS = { 'User-Agent': APP_USER_AGENT } as const;
 
 export class NetworkRequestError extends Error {
