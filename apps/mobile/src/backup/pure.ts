@@ -105,6 +105,29 @@ export const FLIGHT_REVISION_FIELDS = [
   'cancelled_at', 'registration', 'dep_scheduled_at', 'dep_actual_at', 'arr_scheduled_at', 'arr_actual_at', 'record_source',
 ] as const;
 
+/** Filled in without the user, from what a provider says about the flight. */
+const AUTOMATIC_FIELDS = new Set<string>([
+  'updated_at', 'aircraft_type', 'cancelled_at', 'registration', 'dep_scheduled_at', 'dep_actual_at', 'arr_scheduled_at', 'arr_actual_at', 'record_source',
+]);
+
+/** The fields of a revision text the user fills in. */
+function ownFields(fingerprint: string): string {
+  const row = JSON.parse(fingerprint) as Record<string, unknown>;
+  return canonicalJson(Object.fromEntries(Object.entries(row).filter(([key]) => !AUTOMATIC_FIELDS.has(key))));
+}
+
+/**
+ * Whether a flight goes to the instance. `synced` is its revision text at the last synchronisation: when
+ * nothing changed here since, another phone sent the version of the instance and it stays; and times filled
+ * in on their own do not bring back a flight deleted elsewhere.
+ */
+export function needsFlightUpload(local: { revision: string; fingerprint: string }, remote: ManifestRecord | undefined, synced: string | null): boolean {
+  if (!needsUpload(local.revision, remote)) return false;
+  if (!remote || synced === null) return true;
+  if (synced === local.fingerprint) return false;
+  return !remote.deleted || ownFields(synced) !== ownFields(local.fingerprint);
+}
+
 /**
  * Text the revision of a flight is computed from. With the whole row, a column added by an update would change
  * every revision, and each phone would send back the flights deleted on the others.

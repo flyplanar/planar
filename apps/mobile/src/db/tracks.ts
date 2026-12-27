@@ -228,7 +228,7 @@ export async function saveFlownTrack(flightId: string, points: readonly TrackPoi
       phase: column('phase'),
     },
     battery: [],
-  });
+  }, true);
 }
 
 /** Metadata read without point arrays; an unchanged ended track needs no re-read. */
@@ -246,12 +246,13 @@ export async function listEndedTrackBackupMetadata(): Promise<{
   );
 }
 
-/** Restore one validated track and its points through the shared serialized write queue. */
-export function insertRestoredTrack(payload: TrackBackupPayload): Promise<boolean> {
+/** Restore one validated track and its points through the shared serialized write queue. `withFlight`: only while its flight still exists. */
+export function insertRestoredTrack(payload: TrackBackupPayload, withFlight = false): Promise<boolean> {
   return serialWrite(async () => {
     const db = await getAppDb();
     let inserted = false;
     await db.withTransactionAsync(async () => {
+      if (withFlight && !(await db.getFirstAsync('SELECT 1 FROM flights WHERE id = ?', [payload.track.flight_id]))) return;
       const result = await db.runAsync(
         'INSERT OR IGNORE INTO tracks (id, flight_id, started_at, ended_at, summary, simulated) VALUES (?, ?, ?, ?, ?, 0)',
         [payload.id, payload.track.flight_id, payload.track.started_at, payload.track.ended_at, payload.track.summary],
