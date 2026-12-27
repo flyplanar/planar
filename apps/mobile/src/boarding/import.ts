@@ -24,8 +24,8 @@ export async function importFromImage(): Promise<ImportResult> {
 
 /** Barcode text in the bytes of a .pkpass archive, or null. */
 export function textFromPkpass(bytes: Uint8Array): string | null {
-  const files = unzipSync(bytes, { filter: (f) => f.name === 'pass.json' });
-  const json = files['pass.json'];
+  // An archive made from a folder has it one level down.
+  const json = Object.values(unzipSync(bytes, { filter: (f) => /^([^/]+\/)?pass\.json$/.test(f.name) }))[0];
   if (!json) return null;
   try {
     // pass.json may start with a UTF-8 byte order mark.
