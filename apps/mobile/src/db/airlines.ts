@@ -43,7 +43,8 @@ async function openAirlinesDb(): Promise<SQLite.SQLiteDatabase> {
   const previous = await Storage.getItem(HASH_KEY);
   const changed = !asset.hash || previous !== asset.hash;
   await SQLite.importDatabaseFromAssetAsync(DB_NAME, { assetId: AIRLINES_ASSET, forceOverwrite: changed });
-  if (asset.hash) await Storage.setItem(HASH_KEY, asset.hash);
+  // Several databases open at once, and the store may be busy: at worst, the copy is made again next time.
+  if (changed && asset.hash) await Storage.setItem(HASH_KEY, asset.hash).catch(() => undefined);
   return SQLite.openDatabaseAsync(DB_NAME);
 }
 
