@@ -158,8 +158,8 @@ function endpoint(m: RawMovement | undefined, arrived: boolean): ProviderEndpoin
     gate: blank(m?.gate),
     checkInDesk: blank(m?.checkInDesk),
     baggageBelt: blank(m?.baggageBelt),
-    // Once the movement happened, the revised time is the actual one.
-    gateTime: { scheduled, estimated, actual: arrived ? estimated : null },
+    // Once the movement happened, the revised time is the actual one; a predicted time never is.
+    gateTime: { scheduled, estimated, actual: arrived ? normaliseTime(m?.revisedTime?.utc) : null },
     runwayTime: { scheduled: null, estimated: null, actual: runway },
     scheduledLocal: clock(m?.scheduledTime?.local),
     estimatedLocal: clock(estimatedRaw?.local),

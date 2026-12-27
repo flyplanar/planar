@@ -89,3 +89,9 @@ test('fetchAeroDataBoxStatus maps HTTP outcomes', async () => {
   await assert.rejects(fetchAeroDataBoxStatus(opts, reply(429)), (e: ProviderError) => e.kind === 'quota');
   await assert.rejects(fetchAeroDataBoxStatus(opts, reply(500)), (e: ProviderError) => e.kind === 'http');
 });
+
+test('a predicted time is never taken for the real one', () => {
+  const r = parseAeroDataBox([{ ...AF6, status: 'Arrived' }], {})!;
+  assert.equal(r.arrival.gateTime.estimated, '2026-12-20T17:52:00.000Z');
+  assert.equal(r.arrival.gateTime.actual, null);
+});
