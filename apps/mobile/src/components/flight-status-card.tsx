@@ -36,7 +36,7 @@ export function FlightStatusCard({ flight, state }: { flight: FlightRow; state: 
       <>
         {updated ? (
           <AppText variant="caption" muted>
-            {t('status.updated', { time: updated })}
+            {t(fetchedToday ? 'status.updated' : 'status.updatedOn', { time: updated })}
           </AppText>
         ) : null}
         {provider ? (
@@ -109,13 +109,13 @@ function Movement({
   const tone = shown ? statusColor[scheme][timeTone(report, delay)] : colors.textMuted;
   const cancelled = report.status === 'cancelled';
   const label = kind === 'departure' ? t('status.departure') : t('status.arrival');
-  const delayText = delay ? t('status.delay', { sign: delay > 0 ? '+' : '−', min: Math.abs(delay) }) : null;
+  const delayText = delay ? t('status.delay', { sign: delay > 0 ? '+' : '−', delay: formatDuration(Math.abs(delay)) }) : null;
   const summary = [
     `${label} ${m.iata ?? code}`,
     shown ?? '—',
     cancelled ? t('status.values.cancelled') : null,
     changed ? t('flightSheet.wasTime', { time: m.scheduledLocal }) : null,
-    delay ? t(delay > 0 ? 'flightSheet.late' : 'flightSheet.early', { count: Math.abs(delay) }) : null,
+    delay ? t(delay > 0 ? 'flightSheet.late' : 'flightSheet.early', { delay: formatDuration(Math.abs(delay)) }) : null,
   ]
     .filter(Boolean)
     .join(', ');

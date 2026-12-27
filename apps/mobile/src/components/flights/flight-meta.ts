@@ -1,4 +1,4 @@
-import { arrivalInstant, departureInstantOf, type FlightStatusReport } from '@planar/shared';
+import { formatDuration, arrivalInstant, departureInstantOf, type FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
 import type { FlightRow } from '@/db/flights';
 import type { statusColor } from '@/theme/brand';
@@ -91,8 +91,8 @@ export function flightState(flight: FlightRow, report: FlightStatusReport | null
   const countdown = countdownLabel(flight, report, now, t);
   if (report.mayBeCancelled) return { status: { tone: 'late', label: t('status.mayBeCancelled') }, countdown };
   const delay = report.delayMinutes;
-  if (delay != null && delay >= 1) return { status: { tone: delayTone(delay), label: t('flights.delayed', { minutes: delay }) }, countdown };
-  if (delay != null && delay < 0) return { status: { tone: 'early', label: t('flights.early', { minutes: -delay }) }, countdown };
+  if (delay != null && delay >= 1) return { status: { tone: delayTone(delay), label: t('flights.delayed', { delay: formatDuration(delay) }) }, countdown };
+  if (delay != null && delay < 0) return { status: { tone: 'early', label: t('flights.early', { delay: formatDuration(-delay) }) }, countdown };
   switch (report.status) {
     case 'delayed':
       return { status: { tone: 'late', label }, countdown };

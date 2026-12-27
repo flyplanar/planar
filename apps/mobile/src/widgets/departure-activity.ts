@@ -3,7 +3,7 @@
  * the aircraft on its way. The system only lets it start while the app is open; afterwards every
  * refresh, background ones included, updates it. Tracking the flight takes the same activity over.
  */
-import { arrivalInstant, departureInstantOf, inboundArrival, type FlightStatusReport } from '@planar/shared';
+import { formatDuration, arrivalInstant, departureInstantOf, inboundArrival, type FlightStatusReport } from '@planar/shared';
 import * as Location from 'expo-location';
 import { Storage } from 'expo-sqlite/kv-store';
 import { AppState, Platform } from 'react-native';
@@ -95,7 +95,7 @@ async function propsFor({ flight, report, departsAt, arrivesAt }: Leaving, cache
     beforeLabel: t('widgets.beforeDeparture'),
     gateLabel: t('widgets.gate'),
     gate: gate ?? '',
-    status: cancelled ? t('status.values.cancelled') : delay >= 1 ? t('flights.delayed', { minutes: delay }) : (summary?.label ?? t('status.values.scheduled')),
+    status: cancelled ? t('status.values.cancelled') : delay >= 1 ? t('flights.delayed', { delay: formatDuration(delay) }) : (summary?.label ?? t('status.values.scheduled')),
     statusColor: statusColor.dark[cancelled ? 'cancelled' : (summary?.tone ?? 'onTime')],
     note: waitingForAircraft
       ? t('widgets.aircraftLands', { time: at(incoming, 'dep') })
