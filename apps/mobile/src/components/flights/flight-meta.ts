@@ -1,4 +1,4 @@
-import { formatDuration, arrivalInstant, departureInstantOf, type FlightStatusReport } from '@planar/shared';
+import { formatDuration, arrivalInstant, departureInstantOf, isFlightOver, type FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
 import type { FlightRow } from '@/db/flights';
 import type { statusColor } from '@/theme/brand';
@@ -56,6 +56,16 @@ export interface FlightState {
   countdown: string | null;
 }
 
+/** What the clock alone says of a flight: gone, landed, or null while its departure is still ahead. */
+function passedState(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): FlightState | null {
+  const departure = departureInstantOf(flight, report);
+  // Without any time, a flight is over once its day has ended.
+  if (departure === null ? daysUntil(flight.departure_date, now) >= 0 : departure > now.getTime()) return null;
+  const arrival = arrivalInstant(flight, report);
+  const landed = arrival === null ? daysUntil(flight.departure_date, now) < 0 : arrival <= now.getTime();
+  return { status: { tone: 'air', label: t(landed ? 'flights.countdown.landed' : 'flights.countdown.departed') }, countdown: null };
+}
+
 /**
  * Derives a single state from the stored status and the clock. A stored report can be hours old:
  * once its departure time has passed, a pre-departure status ("scheduled", "delayed"…) is stale,
@@ -64,11 +74,7 @@ export interface FlightState {
 export function flightState(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): FlightState {
   if (!report) {
     // No provider status: the times saved with the flight still say whether it has left or landed.
-    const departure = departureInstantOf(flight, null);
-    if (departure === null || departure > now.getTime()) return { status: null, countdown: countdownLabel(flight, report, now, t) };
-    const arrival = arrivalInstant(flight, null);
-    const landed = arrival !== null && arrival <= now.getTime();
-    return { status: { tone: 'air', label: t(landed ? 'flights.countdown.landed' : 'flights.countdown.departed') }, countdown: null };
+    return passedState(flight, null, now, t) ?? { status: null, countdown: countdownLabel(flight, report, now, t) };
   }
   const label = t(`status.values.${report.status}`);
   switch (report.status) {
@@ -77,17 +83,16 @@ export function flightState(flight: FlightRow, report: FlightStatusReport | null
       return { status: { tone: 'cancelled', label }, countdown: null };
     case 'departed':
     case 'airborne':
-      return { status: { tone: 'air', label }, countdown: null };
+      // A report that was never closed does not keep a flight in the air for days.
+      return { status: { tone: 'air', label: isFlightOver(flight, report, now) ? t('flights.countdown.landed') : label }, countdown: null };
     case 'landed':
     case 'arrived':
       return { status: { tone: delayTone(report.arrivalDelayMinutes), label }, countdown: null };
     default:
       break;
   }
-  const at = departureInstantOf(flight, report);
-  if (at !== null && at <= now.getTime()) {
-    return { status: { tone: 'air', label: t('flights.countdown.departed') }, countdown: null };
-  }
+  const passed = passedState(flight, report, now, t);
+  if (passed) return passed;
   const countdown = countdownLabel(flight, report, now, t);
   if (report.mayBeCancelled) return { status: { tone: 'late', label: t('status.mayBeCancelled') }, countdown };
   const delay = report.delayMinutes;

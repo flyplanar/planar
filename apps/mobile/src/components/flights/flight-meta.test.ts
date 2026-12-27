@@ -61,6 +61,17 @@ test('flight state suppresses stale scheduled statuses and preserves terminal st
   assert.equal(flightState(flight, report({ status: 'cancelled' }), now, t).countdown, null);
 });
 
+test('a flight whose day has passed is never announced for today', () => {
+  const landed = { status: { tone: 'air', label: 'flights.countdown.landed' }, countdown: null };
+  const later = new Date(2025, 0, 6, 18, 0);
+  assert.deepEqual(flightState(flight, null, later, t), landed);
+  const unknown = { scheduled: null, estimated: null, actual: null };
+  const timeless = report({ status: 'unknown', departure: { ...report().departure, gateTime: unknown } });
+  assert.deepEqual(flightState(flight, timeless, later, t), landed);
+  assert.deepEqual(flightState(flight, report({ status: 'airborne' }), later, t), landed);
+  assert.equal(flightState(flight, null, new Date(2025, 0, 2, 23, 0), t).countdown, 'flights.countdown.today');
+});
+
 test('flight look maps phases, trouble and delay boundaries', () => {
   assert.equal(phaseOf(null, '2000-01-01'), 'done');
   assert.equal(phaseOf(report({ status: 'airborne' }), '2025-01-02'), 'enRoute');
