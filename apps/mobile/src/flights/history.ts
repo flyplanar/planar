@@ -93,7 +93,7 @@ async function flownPath(flight: FlightRow, report: FlightStatusReport, now: Dat
   if (report.provider === 'instance' && report.source === 'flightaware') {
     if (!report.refs?.flight) return null;
     const query = statusQueryOf(flight);
-    return { positions: await withProvider('instance', ({ key, instanceUrl, get }) => fetchPlanarInstanceTrack({ key, instanceUrl, ...query }, get)), source: 'flightaware' };
+    return { positions: await withProvider('instance', ({ key, instanceUrl, get }) => fetchPlanarInstanceTrack({ key, instanceUrl, ...query }, get), { secondary: true }), source: 'flightaware' };
   }
   const hex = report.aircraft?.icao24;
   const landed = flightRecordOf(report)?.arr_actual_at;

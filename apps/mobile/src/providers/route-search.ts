@@ -31,7 +31,7 @@ export async function searchRouteFlights(departure: AirportRow, arrival: Airport
         }
         const { flights, attribution } = await fetchPlanarInstanceRoute({ ...route, key, instanceUrl }, get);
         return { flights, source: attribution?.name ?? '' };
-      });
+      }, { secondary: true });
       if (found.flights.length) return found;
       answered = true;
     } catch (error) {
