@@ -8,6 +8,7 @@ import { initialFilter, initialPhaseState, simulateFlight, type RawLocation, typ
 import * as Crypto from 'expo-crypto';
 import { createTrack, endTrack } from '@/db/tracks';
 import type { FlightRow } from '@/db/flights';
+import { clearAndroidTrackingNotification } from './android-notification';
 import { useTracking } from './store';
 import { drainLocations, handleLocations, markTrackingStopped } from './task';
 import { isDataResetInProgress } from './reset-guard';
@@ -116,6 +117,7 @@ export async function stopSimulation(): Promise<void> {
   sim = null;
   markTrackingStopped();
   await drainLocations();
+  await clearAndroidTrackingNotification().catch(() => undefined);
   useTracking.setState({
     status: 'idle',
     mode: null,
