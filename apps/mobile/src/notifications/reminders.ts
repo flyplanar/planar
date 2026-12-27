@@ -1,7 +1,7 @@
 /**
  * Local reminders for upcoming flights (J4, first step): the evening before (prepare the offline
- * maps while on Wi-Fi) and the morning of the flight. Flights only have a date for now, so the
- * times are fixed local hours. Everything is scheduled on the device: no push server.
+ * maps while on Wi-Fi) and the morning of the flight, at fixed local hours; earlier for a flight
+ * that leaves early. Everything is scheduled on the device: no push server.
  */
 import { formatDuration, localDateString } from '@planar/shared';
 import * as Notifications from 'expo-notifications';
@@ -19,6 +19,8 @@ const PREFIX = 'flight-';
 export const FLIGHT_CHANNEL = 'flights';
 const EVE_HOUR = 19;
 const DAY_HOUR = 7;
+/** The morning reminder comes at least this long before the departure. */
+const DAY_LEAD_MS = 2 * 3_600_000;
 /** iOS keeps at most 64 pending local notifications per app. */
 const MAX_FLIGHTS = 25;
 
@@ -157,7 +159,7 @@ async function doSync(): Promise<void> {
       );
       await schedule(
         `${PREFIX}${f.id}-day`,
-        at(f.departure_date, DAY_HOUR),
+        new Date(Math.min(at(f.departure_date, DAY_HOUR).getTime(), (f.departure_at ?? Infinity) - DAY_LEAD_MS)),
         t('reminders.dayTitle', { route }),
         ready ? t('reminders.dayReady') : t('reminders.dayPrepare'),
         f.id,
