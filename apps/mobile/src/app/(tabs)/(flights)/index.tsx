@@ -195,6 +195,7 @@ export default function FlightsScreen() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <MapSheet
+        tab="flights"
         title={t('flights.myFlights')}
         summary={summary}
         actions={<HeaderButton testID="flight-add-header" icon="plus" fallback="+" label={t('flights.add')} onPress={add} />}

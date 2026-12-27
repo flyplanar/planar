@@ -1,8 +1,9 @@
 import type { SFSymbol } from 'expo-symbols';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, type ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { runOnJS, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FLIGHT_SHEET_REST } from '@/components/flight/sheet-detents';
 import { useTabBarClearance } from '@/components/tab-clearance';
@@ -13,6 +14,7 @@ import { useTheme } from '@/theme/use-theme';
 import { withAlpha } from './flight-meta';
 import { FlightsMap } from './flights-map';
 import { Glyph } from './glyph';
+import { setCollapsed, useMapSheetState, type MapTab } from './map-sheet-state';
 
 const SHEET_RADIUS = 28;
 /** Settles without going past its target, like a system sheet: an overshoot would show the map under it. */
@@ -21,8 +23,10 @@ const SHEET_SPRING = { duration: 380, dampingRatio: 1 };
 /**
  * A map of flights with a list over it that can be dragged down, shared by the Flights and Friends
  * tabs. The list steps aside while a flight is open: only its route and its own sheet remain.
+ * Between the two tabs the map glides and the list fades in, as if they were one screen.
  */
 export function MapSheet({
+  tab,
   title,
   summary,
   actions,
@@ -33,6 +37,7 @@ export function MapSheet({
   onOpen,
   children,
 }: {
+  tab: MapTab;
   title: string;
   summary: string;
   /** Round buttons beside the title. */
@@ -51,7 +56,16 @@ export function MapSheet({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { colors, scheme } = useTheme();
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useMapSheetState((s) => s.collapsed);
+  const shown = useMapSheetState((s) => s.shown);
+  useFocusEffect(useCallback(() => useMapSheetState.setState({ shown: tab }), [tab]));
+  // The tab not on screen waits with an empty sheet, and its content fades in once it is.
+  const waiting = shown !== null && shown !== tab;
+  const contentOpacity = useSharedValue(1);
+  useEffect(() => {
+    contentOpacity.set(waiting ? 0 : withTiming(1, { duration: 260, reduceMotion: ReduceMotion.Never }));
+  }, [contentOpacity, waiting]);
+  const contentStyle = useAnimatedStyle(() => ({ opacity: contentOpacity.get() }));
 
   const expandedTop = insets.top + Math.round(Math.min(320, Math.max(210, height * 0.3)));
   const collapsedTop = Math.min(height - 180, Math.max(expandedTop + 120, height * 0.68));
@@ -84,6 +98,7 @@ export function MapSheet({
       <FlightsMap
         flights={flights}
         focused={focused}
+        waiting={waiting}
         cities={cities}
         visibleBottom={open ? Math.round(insets.top + (height - insets.top) * (1 - FLIGHT_SHEET_REST)) : listTop}
         onOpen={onOpen}
@@ -103,15 +118,15 @@ export function MapSheet({
             accessibilityRole="button"
             accessibilityLabel={title}
             accessibilityState={{ expanded: !collapsed }}
-            onPress={() => setCollapsed((value) => !value)}
+            onPress={() => setCollapsed(!collapsed)}
             style={styles.handleWrap}
           >
             <View style={[styles.handle, { backgroundColor: colors.textMuted }]} />
           </Pressable>
         </GestureDetector>
 
-        <ScrollView
-          style={styles.fill}
+        <Animated.ScrollView
+          style={[styles.fill, contentStyle]}
           contentInsetAdjustmentBehavior="never"
           scrollIndicatorInsets={{ bottom: clearance.paddingBottom }}
           contentContainerStyle={[styles.content, { paddingBottom: clearance.paddingBottom + spacing.lg }]}
@@ -128,7 +143,7 @@ export function MapSheet({
             {actions}
           </View>
           {children}
-        </ScrollView>
+        </Animated.ScrollView>
       </Animated.View>
       <View
         pointerEvents="none"

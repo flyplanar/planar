@@ -1,5 +1,5 @@
 import { Camera, GeoJSONSource, Layer, Map, type CameraRef } from '@maplibre/maplibre-react-native';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { routeOf } from '@/packs/manager';
 import { routeColor } from '@/theme/brand';
 import { useTheme } from '@/theme/use-theme';
 import { withAlpha } from './flight-meta';
+import { setSharedCamera, useMapSheetState } from './map-sheet-state';
 
 /** Never more arcs than this on the hero map: it stays a glance, not a logbook. */
 const MAX_ROUTES = 12;
@@ -63,13 +64,14 @@ function routesData(flights: readonly FlightRow[], label: (ident: string, code: 
 /**
  * Interactive route map beneath the Flights sheets. It frames every route, or only the route of
  * the open flight, in the part left visible above the sheet; moving it by hand is never undone
- * until another flight is opened or closed. A flat backdrop shows while the offline basemap loads,
+ * until another flight is opened or closed, or the other tab was shown. A flat backdrop shows while the offline basemap loads,
  * or if it cannot. Labels never overlap: when two collide, one tries another side of its dot, then
  * gives way to the one of an earlier flight.
  */
 export function FlightsMap({
   flights,
   focused,
+  waiting,
   cities,
   visibleBottom,
   onOpen,
@@ -77,6 +79,8 @@ export function FlightsMap({
   flights: readonly FlightRow[];
   /** Open flight: the only route shown, with the names of its cities. */
   focused: FlightRow | null;
+  /** The other tab with this map is the one on screen: stay where its camera is, to glide from there. Left out where the map belongs to one screen. */
+  waiting?: boolean;
   cities: Record<string, string>;
   /** Top edge of the sheet, in points from the top of the map. */
   visibleBottom: number;
@@ -109,15 +113,27 @@ export function FlightsMap({
   // A list reloaded with the same routes gives the same key: the camera then stays where it is.
   const key = `${frame.center.map((v) => v.toFixed(3)).join()},${frame.zoom.toFixed(3)}`;
   const shownKey = useRef<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const ready = mapStyle !== null;
+  const empty = flights.length === 0;
   useEffect(() => {
-    if (!ready || shownKey.current === key) return;
+    if (!ready || waiting || shownKey.current === key) return;
     const first = shownKey.current === null;
+    // Nothing to show: no reason to leave the place the other tab was showing.
+    if (!first && empty) return;
     shownKey.current = key;
+    if (waiting !== undefined) setSharedCamera(frame);
     if (first) return; // `initialViewState` already shows it.
     if (reduceMotion) cameraRef.current?.jumpTo(frame);
     else cameraRef.current?.easeTo({ ...frame, duration: 650, easing: 'ease' });
-  }, [frame, key, ready, reduceMotion]);
+  }, [empty, frame, key, ready, reduceMotion, waiting]);
+
+  const sharedCamera = useMapSheetState((s) => s.camera);
+  useEffect(() => {
+    if (!loaded || !waiting || !sharedCamera) return;
+    shownKey.current = '';
+    cameraRef.current?.jumpTo(sharedCamera);
+  }, [loaded, sharedCamera, waiting]);
 
   // The narrow edges left around a floating sheet below the map look like open sea.
   const sea = useMemo(() => {
@@ -131,7 +147,17 @@ export function FlightsMap({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: sea }]}>
       {mapStyle ? (
-        <Map style={[styles.map, { height }]} mapStyle={mapStyle} logo={false} attribution={false} compass={false}>
+        <Map
+          style={[styles.map, { height }]}
+          mapStyle={mapStyle}
+          logo={false}
+          attribution={false}
+          compass={false}
+          onDidFinishLoadingMap={() => setLoaded(true)}
+          onRegionDidChange={({ nativeEvent: { center, zoom, userInteraction } }) => {
+            if (userInteraction && waiting === false) setSharedCamera({ center: [center[0], center[1]], zoom });
+          }}
+        >
           <Camera ref={cameraRef} initialViewState={frame} maxZoom={8} />
           <GeoJSONSource
             id="flights-routes"

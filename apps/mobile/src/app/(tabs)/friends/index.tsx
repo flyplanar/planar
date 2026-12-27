@@ -88,6 +88,7 @@ export default function FriendsScreen() {
 
   return (
     <MapSheet
+      tab="friends"
       title={t('friends.title')}
       summary={summary}
       actions={
