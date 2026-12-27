@@ -26,6 +26,9 @@ export type NextFlightProps = {
   /** Departure is close enough for the countdown to replace `when`. */
   soon: boolean;
   gate: string;
+  /** The gate alone ("C9") and the seat ("12A"), for the small Lock Screen widgets. */
+  gateCode: string;
+  seat: string;
   status: string;
   emptyTitle: string;
   emptyHint: string;
@@ -48,6 +51,8 @@ export const EMPTY_NEXT_FLIGHT: NextFlightProps = {
   departsAt: 0,
   soon: false,
   gate: '',
+  gateCode: '',
+  seat: '',
   status: '',
   emptyTitle: 'No upcoming flight',
   emptyHint: 'Add one in Planar',
