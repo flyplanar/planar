@@ -16,11 +16,7 @@
       "deploymentTarget": "17.0",
       "supportsTablet": false,
       "associatedDomains": ["applinks:relay.flyplanar.app"],
-      "icon": {
-        "light": "./assets/images/icon.png",
-        "dark": "./assets/images/icon.png",
-        "tinted": "./assets/images/icon-tinted.png"
-      },
+      "icon": "./assets/planar.icon",
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
