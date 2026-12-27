@@ -379,7 +379,7 @@ export const fr: Translations = {
     replayEmpty: 'Cette trace ne contient aucune position GNSS exploitable.',
     rawError: 'Impossible d’ouvrir les relevés bruts',
     heroTitle: 'Ton année en vol',
-    globeHint: 'Fais glisser le globe pour découvrir les trajets, touche-en un pour l’ouvrir.',
+    globeHint: 'Fais tourner le globe, ou touche-le pour ouvrir la carte des vols.',
     earthLapsDone_one: '{{count}} tour complet de la planète, bravo !',
     earthLapsDone_other: '{{count}} tours complets de la planète, bravo !',
     earthLapsLeft: 'Encore {{distance}} pour boucler le tour',

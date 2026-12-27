@@ -12,7 +12,6 @@ import {
   LogbookLinkRow,
   LogbookSectionHeader,
   LogbookValueRow,
-  openJournalItem,
 } from '@/components/kit/logbook-list';
 import { LogbookStatGrid, LogbookStatTile } from '@/components/kit/logbook-stats';
 import { logbookIcons } from '@/components/kit/logbook-symbol';
@@ -123,13 +122,6 @@ export default function LogbookScreen() {
   const badges = useMemo(() => computeBadges(loggedFlights(all)), [all]);
   const globe = useMemo(() => globeData(selection, colors.accent, colors.text), [selection, colors.accent, colors.text]);
   const sections = useMemo(() => monthSections(selection, i18n.language), [selection, i18n.language]);
-  const itemsByKey = useMemo(() => new Map(selection.map((item) => [item.key, item])), [selection]);
-
-  // Same destination as the entry's row in the list below.
-  const openRoute = (key: string) => {
-    const item = itemsByKey.get(key);
-    if (item) openJournalItem(item);
-  };
 
   const nf = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 });
   const nf1 = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
@@ -237,7 +229,7 @@ export default function LogbookScreen() {
         initialCenter={globeFocus(globe.airports)}
         autoRotate={!globe.routes.length}
         height={GLOBE_HEIGHT}
-        onRoutePress={openRoute}
+        onPress={globe.routes.length ? () => router.push('/logbook/map') : undefined}
         accessibilityLabel={
           real.length
             ? t('logbook.globeRoutesA11y', { flights: nf.format(real.length), airports: nf.format(globe.airports.length) })

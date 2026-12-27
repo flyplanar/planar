@@ -13,13 +13,11 @@ import {
 } from '@shopify/react-native-skia';
 import {
   createGlobeProjection,
-  findNearestGlobeRoute,
   globeHorizonPoint,
   globeRadius,
   globeUnitVector,
   GLOBE_RADIUS_RATIO,
   projectGlobeVector,
-  type GlobeHitRoute,
   type GlobeProjection,
   type GlobeProjectionTransform,
   type GlobeUnitVector,
@@ -84,11 +82,8 @@ export interface GlobeProps {
   accessibilityLabel: string;
   /** Fixed height; the globe is square (full width) when omitted. */
   height?: number;
-  /**
-   * Called with the id of the route under the finger when a still globe is tapped. A touch on a
-   * globe that is still turning only stops it. Off while a screen reader runs.
-   */
-  onRoutePress?: (routeId: string) => void;
+  /** Called when a still globe is tapped. A touch on a globe that is still turning only stops it. */
+  onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -357,7 +352,7 @@ export function Globe({
   autoRotate = true,
   accessibilityLabel,
   height,
-  onRoutePress,
+  onPress,
   style,
 }: GlobeProps) {
   const reducedMotion = useReducedMotion();
@@ -365,14 +360,10 @@ export function Globe({
   const rotationLat = useSharedValue(Math.max(-ROTATION_LIMIT, Math.min(ROTATION_LIMIT, initialCenter.latitude * DEGREES)));
   const canvasSize = useSharedValue<SkSize>({ width: 0, height: 0 });
   const autoRotateEnabled = useSharedValue(autoRotate && !reducedMotion);
-  // Whether a fling or a turn to the centre is under way, per axis. The idle spin does not count:
-  // it is too slow to move a route away from the finger.
+  // Whether a fling or a turn to the centre is under way, per axis. The idle spin does not count.
   const lonMoving = useSharedValue(false);
   const latMoving = useSharedValue(false);
-  // State at touch-down, read by the tap: the touch stops the globe, so this is where it stays.
   const touchWasMoving = useSharedValue(false);
-  const touchLon = useSharedValue(0);
-  const touchLat = useSharedValue(0);
   const panActive = useSharedValue(false);
   const screenReader = useScreenReaderEnabled();
   const landVectors = useMemo(
@@ -384,10 +375,9 @@ export function Globe({
   const radius = useDerivedValue(() => globeRadius(canvasSize.value.width, canvasSize.value.height));
   const gradientCenter = useDerivedValue(() => vec(centerX.value - radius.value * 0.34, centerY.value - radius.value * 0.38));
   const gradientRadius = useDerivedValue(() => radius.value * 1.55);
-  // Each route is sampled once, both for drawing (grouped by colour) and for hit-testing taps.
-  const { routeGroups, hitRoutes } = useMemo(() => {
+  // Routes are sampled once and drawn grouped by colour.
+  const routeGroups = useMemo(() => {
     const groups = new Map<string, { color: string; ids: string[]; routes: UnitVector[][] }>();
-    const hits: GlobeHitRoute[] = [];
     for (const route of routes) {
       const points = sampleRoute(route.coordinates);
       if (points.length < 2) continue;
@@ -398,12 +388,8 @@ export function Globe({
       }
       group.ids.push(route.id);
       group.routes.push([...points]);
-      hits.push({ id: route.id, points });
     }
-    return {
-      routeGroups: [...groups.values()].map(({ color, ids, routes: sampled }): RoutePathGroup => ({ color, signature: ids.join('|'), routes: sampled })),
-      hitRoutes: hits,
-    };
+    return [...groups.values()].map(({ color, ids, routes: sampled }): RoutePathGroup => ({ color, signature: ids.join('|'), routes: sampled }));
   }, [routes]);
 
   // Horizontal drags turn the globe; vertical ones are left to the scroll view around it.
@@ -417,8 +403,6 @@ export function Globe({
       cancelAnimation(rotationLat);
       lonMoving.value = false;
       latMoving.value = false;
-      touchLon.value = rotationLon.value;
-      touchLat.value = rotationLat.value;
     },
     onActivate: () => {
       panActive.value = true;
@@ -463,20 +447,14 @@ export function Globe({
     },
   });
 
-  const openRouteAt = (x: number, y: number, width: number, height: number, centerLon: number, centerLat: number) => {
-    const id = findNearestGlobeRoute(x, y, { width, height, centerLonRad: centerLon, centerLatRad: centerLat }, hitRoutes);
-    if (id) onRoutePress?.(id);
-  };
-
-  // Runs only once the pan has failed, so a drag never opens a route. VoiceOver users get the
-  // list of flights instead: its synthetic touches must not open whichever route is in the middle.
+  // Runs only once the pan has failed, so a drag never counts as a tap. Screen readers activate the
+  // globe itself, below.
   const tap = useTapGesture({
-    enabled: onRoutePress !== undefined && hitRoutes.length > 0 && !screenReader,
+    enabled: onPress !== undefined && !screenReader,
     maxDistance: 10,
-    onActivate: (event) => {
-      // Also skipped when a turn to the centre started during the touch: the routes have moved.
-      if (touchWasMoving.value || lonMoving.value || latMoving.value) return;
-      scheduleOnRN(openRouteAt, event.x, event.y, canvasSize.value.width, canvasSize.value.height, touchLon.value, touchLat.value);
+    onActivate: () => {
+      if (touchWasMoving.value || !onPress) return;
+      scheduleOnRN(onPress);
     },
   });
 
@@ -541,7 +519,13 @@ export function Globe({
   const atmosphereColor = dark ? '#46D9F4' : '#26A8D8';
 
   return (
-    <GestureHandlerRootView style={[styles.root, height === undefined ? styles.square : { height }, style]} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+    <GestureHandlerRootView
+      style={[styles.root, height === undefined ? styles.square : { height }, style]}
+      accessible
+      accessibilityRole={onPress ? 'button' : 'image'}
+      accessibilityLabel={accessibilityLabel}
+      onAccessibilityTap={onPress}
+    >
       <GestureDetector gesture={gesture}>
         <Canvas style={styles.canvas} onSize={canvasSize}>
           <Circle cx={centerX} cy={centerY} r={radius} color={atmosphereColor} opacity={0.22}>
