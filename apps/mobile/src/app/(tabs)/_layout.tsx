@@ -13,6 +13,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{t('tabs.inflight')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'map', selected: 'map.fill' }} md="map" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="friends" testID="tab-friends" accessibilityLabel={t('tabs.friends')}>
+        <NativeTabs.Trigger.Label>{t('tabs.friends')}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} md="group" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="logbook" testID="tab-logbook" accessibilityLabel={t('tabs.logbook')}>
         <NativeTabs.Trigger.Label>{t('tabs.logbook')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'book.closed', selected: 'book.closed.fill' }} md="menu_book" />

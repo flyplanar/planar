@@ -47,7 +47,7 @@ export default function FriendFollowScreen() {
       const id = await followFriend(invitation, target === NEW ? { name: name.trim().slice(0, 40) } : { id: target });
       hapticKnock();
       router.back();
-      router.push({ pathname: '/friend/[id]', params: { id } });
+      router.push({ pathname: '/friends/[id]', params: { id } });
     } catch (e) {
       setError(t(friendErrorKey(e)));
     } finally {

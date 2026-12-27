@@ -1,7 +1,7 @@
 import type { Translations } from './en';
 
 export const fr: Translations = {
-  tabs: { flights: 'Vols', inflight: 'En vol', logbook: 'Carnet', settings: 'Réglages' },
+  tabs: { flights: 'Vols', inflight: 'En vol', friends: 'Amis', logbook: 'Carnet', settings: 'Réglages' },
   crash: {
     noticeTitle: 'Planar s’est fermé la dernière fois',
     share: 'Partager le rapport',
@@ -781,7 +781,15 @@ export const fr: Translations = {
     title: 'Amis',
     settingsTitle: 'Partage entre amis',
     settingsSummary: 'Suis les vols de tes amis, et eux les tiens, sans compte.',
-    theirFlights: 'Tes amis',
+    flyingNow_one: '{{count}} ami en vol',
+    flyingNow_other: '{{count}} amis en vol',
+    allGrounded: 'Tout le monde est au sol',
+    tagline: 'Suis leurs vols en direct',
+    inTheAir: 'En vol',
+    noneAhead: 'Aucun vol prévu chez tes amis.',
+    followNobody: 'Tu ne suis encore personne. Demande un lien à tes amis.',
+    emptyTitle: 'Où volent tes amis ?',
+    emptyBody: 'Échangez un lien, et leurs prochains vols apparaissent ici, sur la carte. Sans compte.',
     manage: 'Gérer le partage',
     intro: 'Un lien par ami, qui ne sert qu’une fois. Les vols sont chiffrés sur ton téléphone : seul ton ami peut les lire. Chacun de vous peut arrêter quand il veut.',
     shareMine: 'Partager mes vols',
