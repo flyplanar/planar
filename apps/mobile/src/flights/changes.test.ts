@@ -41,6 +41,18 @@ test('a new gate is told, not one that disappears, nor one after departure', () 
   assert.deepEqual(kinds(report('boarding', 0, 'A12'), report('airborne', 0, 'A14')), []);
 });
 
+test('a gate that comes back after a gap is not told twice', () => {
+  let stored: StoredReport | null = null;
+  const heard: string[] = [];
+  for (const gate of ['A12', null, 'A12', null, 'A14']) {
+    const next = report('scheduled', 0, gate);
+    const { changes, told } = flightChanges(stored, next);
+    heard.push(...changes.map((c) => ('value' in c ? c.value : c.kind)));
+    stored = { ...next, told };
+  }
+  assert.deepEqual(heard, ['A14']);
+});
+
 test('in the air only the arrival counts, and nothing after landing', () => {
   assert.deepEqual(kinds(report('departed', 0, null, 0), report('airborne', 60, null, 25)), ['delay']);
   assert.deepEqual(kinds(report('airborne', 0, null, 0), report('landed', 60, null, 60)), []);
