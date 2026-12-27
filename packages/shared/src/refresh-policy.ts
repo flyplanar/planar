@@ -41,11 +41,13 @@ export function refreshInterval(provider: StatusProviderId, flight: FlightTiming
   if (report?.status === 'cancelled') return 12 * HOUR;
   // Landed: only the gate time and the belt are still to come.
   if (report && FINAL.has(report.status)) return LAUNCH_INTERVAL_MS;
-  if (report && MOVING.has(report.status)) return 5 * MINUTE;
+  // The free AeroDataBox plan has about 200 answers a month: a single flight must not take half of them.
+  const live = provider === 'flightaware' || provider === 'instance' ? 5 * MINUTE : 10 * MINUTE;
+  if (report && MOVING.has(report.status)) return 2 * live;
 
   const departure = departureInstantOf(flight, report);
   const until = departure !== null ? departure - now.getTime() : daysAhead(flight.departure_date, now) * DAY;
-  if (until <= 3 * HOUR) return 5 * MINUTE;
+  if (until <= 3 * HOUR) return live;
   if (until <= DAY) return LAUNCH_INTERVAL_MS;
   // AirLabs only knows the flight of a number that is closest to now.
   if (provider === 'airlabs' && until > 1.5 * DAY) return Infinity;

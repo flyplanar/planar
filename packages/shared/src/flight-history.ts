@@ -1,5 +1,7 @@
 /** What the logbook keeps of a finished flight: its real times, taken from the last status of its provider. */
 import type { FlightStatusReport } from './aerodatabox.ts';
+import { providersFor } from './refresh-policy.ts';
+import type { StatusProviderId } from './status-provider.ts';
 
 export interface FlightRecord {
   dep_scheduled_at: number | null;
@@ -32,4 +34,15 @@ export function recordedDelay(record: FlightRecord): number | null {
   const delay = between(record.arr_actual_at, record.arr_scheduled_at) ?? between(record.dep_actual_at, record.dep_scheduled_at);
   // More than two days off is a mismatched record, not a delay.
   return delay !== null && Math.abs(delay) <= 2 * 24 * 60 ? delay : null;
+}
+
+/** How many days back each provider answers about a finished flight, on the plans that go furthest. */
+const HISTORY_DAYS: Record<StatusProviderId, number> = { aerodatabox: 364, flightaware: Infinity, airlabs: 1, instance: 364 };
+/** Past this, FlightAware only answers its paid tiers. */
+export const FLIGHTAWARE_RECENT_DAYS = 9;
+
+/** Providers to ask about a flight that left `daysAgo` days ago, best first. */
+export function historyProviders(chosen: StatusProviderId, withKey: readonly StatusProviderId[], daysAgo: number): StatusProviderId[] {
+  const reachable = providersFor(chosen, withKey, 0).filter((provider) => daysAgo <= HISTORY_DAYS[provider]);
+  return daysAgo > FLIGHTAWARE_RECENT_DAYS ? reachable.sort((a, b) => Number(a === 'flightaware') - Number(b === 'flightaware')) : reachable;
 }
