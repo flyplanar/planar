@@ -14,6 +14,7 @@ import { displayFlightNumber } from '@/db/airlines';
 import i18n, { t } from '@/i18n';
 import { useTracking } from '@/tracking/store';
 import type { FlightActivityProps } from './flight-activity';
+import { syncDepartureActivity } from './departure-activity';
 import type { LiveActivity } from 'expo-widgets';
 
 const MIN_UPDATE_MS = 15_000;
@@ -32,6 +33,21 @@ const factory = async () => (await import('./flight-activity')).default;
 
 /** Room the banner takes around the route line: screen margins, padding, airport codes and aircraft. */
 const TRACK_MARGINS = 198;
+export const trackWidth = () => Math.max(80, Math.min(Dimensions.get('window').width, 440) - TRACK_MARGINS);
+
+/** What only the activity shown before the departure says. */
+const AFTER_DEPARTURE = {
+  before: false,
+  departsAt: 0,
+  departLocal: '',
+  beforeLabel: '',
+  gateLabel: '',
+  gate: '',
+  status: '',
+  statusColor: '#FFFFFF',
+  note: '',
+  noteIcon: 'figure.walk',
+} as const;
 
 /** "14:05" in a time zone, or in the phone's own. */
 const clock = (at: number, timeZone?: string) => new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit', timeZone }).format(at);
@@ -66,7 +82,8 @@ async function propsFor(flight: FlightRow): Promise<FlightActivityProps> {
     to: flight.arr_code,
     phase: last ? t(`inflight.phases.${last.phase}`) : t('widgets.waiting'),
     progress: progress?.fraction ?? 0,
-    trackWidth: Math.max(80, Math.min(Dimensions.get('window').width, 440) - TRACK_MARGINS),
+    ...AFTER_DEPARTURE,
+    trackWidth: trackWidth(),
     etaAt: eta ?? 0,
     etaLocal,
     untilLabel: t('widgets.untilCity', { city: city ? shortCity(city) : flight.arr_code }),
@@ -181,12 +198,8 @@ export function watchFlightActivity(restored: Promise<unknown>): () => void {
     .catch(() => {})
     .then(async () => {
       if (stopped) return;
-      // Activities left over from a run that is no longer tracking.
-      if (useTracking.getState().status !== 'tracking') {
-        await factory()
-          .then((F) => Promise.all(F.getInstances().map((a) => a.end('immediate'))))
-          .catch(() => {});
-      }
+      // Ends the activities left over from a run that is no longer tracking, but the one of a flight about to leave.
+      if (useTracking.getState().status !== 'tracking') await syncDepartureActivity();
       sync();
       unsubscribe = useTracking.subscribe((s, prev) => {
         if (s.status !== prev.status || s.flightId !== prev.flightId) {

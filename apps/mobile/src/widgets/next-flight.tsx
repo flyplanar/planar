@@ -51,6 +51,14 @@ const NextFlight = (props: NextFlightProps, environment: WidgetEnvironment) => {
 
   if (!props.id) {
     if (family === 'accessoryInline') return <Text modifiers={[backdrop, widgetURL(link)]}>{props.emptyTitle}</Text>;
+    if (family === 'accessoryCircular') {
+      return (
+        <ZStack modifiers={[backdrop, widgetURL(link), accessibilityElement('ignore'), accessibilityLabel(props.emptyTitle)]}>
+          <Circle modifiers={[foregroundStyle('#FFFFFF26')]} />
+          <Image systemName="airplane.departure" modifiers={[font({ size: 22, weight: 'semibold' })]} />
+        </ZStack>
+      );
+    }
     return (
       <VStack alignment="leading" spacing={4} modifiers={[backdrop, widgetURL(link)]}>
         <Image systemName="airplane.departure" modifiers={[font({ textStyle: 'title3' }), orange]} />
@@ -63,17 +71,59 @@ const NextFlight = (props: NextFlightProps, environment: WidgetEnvironment) => {
 
   if (family === 'accessoryInline') {
     return (
-      <Text modifiers={[backdrop, widgetURL(link)]}>{'✈︎ ' + props.from + '→' + props.to + ' · ' + props.when}</Text>
+      <Text modifiers={[backdrop, widgetURL(link)]}>
+        {'✈︎ ' + props.from + '→' + props.to + ' · ' + (props.status || (props.soon && props.time ? [props.time, props.gate].filter((s) => s).join(' · ') : props.when))}
+      </Text>
     );
   }
 
   if (family === 'accessoryRectangular') {
     return (
-      <VStack alignment="leading" spacing={1} modifiers={[backdrop, widgetURL(link)]}>
-        <Text modifiers={[font({ textStyle: 'headline' }), lineLimit(1)]}>{props.from + ' → ' + props.to}</Text>
-        <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1)]}>{[props.number, props.when].filter((s) => s).join(' · ')}</Text>
-        <Text modifiers={[font({ textStyle: 'caption' }), lineLimit(1)]}>{[props.time, props.gate || props.fromCity].filter((s) => s).join(' · ')}</Text>
+      <VStack alignment="leading" spacing={1} modifiers={[backdrop, widgetURL(link), frame({ maxWidth: 1000, alignment: 'leading' })]}>
+        <HStack spacing={5}>
+          <Text modifiers={[font({ size: 17, weight: 'bold', design: 'rounded' }), lineLimit(1)]}>{props.from}</Text>
+          <Image systemName="airplane" modifiers={[font({ size: 12, weight: 'bold' })]} />
+          <Text modifiers={[font({ size: 17, weight: 'bold', design: 'rounded' }), lineLimit(1)]}>{props.to}</Text>
+        </HStack>
+        {props.soon ? (
+          <Text date={new Date(props.departsAt)} dateStyle="relative" modifiers={[font({ size: 14, weight: 'semibold', design: 'rounded' }), monospacedDigit(), lineLimit(1)]} />
+        ) : (
+          <Text modifiers={[font({ size: 14, weight: 'semibold', design: 'rounded' }), lineLimit(1)]}>{[props.when, props.time].filter((s) => s).join(' · ')}</Text>
+        )}
+        <Text modifiers={[font({ size: 13, weight: 'medium' }), monospacedDigit(), secondary, lineLimit(1), minimumScaleFactor(0.8)]}>
+          {(props.status
+            ? [props.status, props.soon ? props.time : '']
+            : props.gate || props.seat
+              ? [props.soon ? props.time : '', props.gate, props.seat]
+              : [props.number, props.soon ? props.time : '']
+          )
+            .filter((s) => s)
+            .join(' · ')}
+        </Text>
       </VStack>
+    );
+  }
+
+  if (family === 'accessoryCircular') {
+    // The gate once known, else the destination; the time below, or the day while the flight is far.
+    return (
+      <ZStack
+        modifiers={[
+          backdrop,
+          widgetURL(link),
+          accessibilityElement('ignore'),
+          accessibilityLabel([props.from + ' – ' + props.to, props.status, props.when, props.time, props.gate].filter((s) => s).join(', ')),
+        ]}
+      >
+        <Circle modifiers={[foregroundStyle('#FFFFFF26')]} />
+        <VStack spacing={0} modifiers={[frame({ width: 48 })]}>
+          <Image systemName={props.gateCode ? 'figure.walk' : 'airplane'} modifiers={[font({ size: 11, weight: 'bold' })]} />
+          <Text modifiers={[font({ size: 17, weight: 'bold', design: 'rounded' }), lineLimit(1), minimumScaleFactor(0.6)]}>{props.gateCode || props.to}</Text>
+          <Text modifiers={[font({ size: 11, weight: 'semibold', design: 'rounded' }), monospacedDigit(), lineLimit(1), minimumScaleFactor(0.6)]}>
+            {(props.soon && props.time) || props.when}
+          </Text>
+        </VStack>
+      </ZStack>
     );
   }
 
