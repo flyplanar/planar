@@ -53,7 +53,7 @@ test('parseAeroDataBox maps status, times, gates and delay', () => {
   assert.equal(r.delayMinutes, 17);
   assert.equal(r.arrivalDelayMinutes, 12);
   assert.equal(r.mayBeCancelled, false);
-  assert.deepEqual(r.aircraft, { registration: 'F-GSQA', modelName: 'Boeing 777-300ER' });
+  assert.deepEqual(r.aircraft, { registration: 'F-GSQA', modelName: 'Boeing 777-300ER', icao24: null });
   assert.equal(r.updatedAt, '2026-12-20T09:41:00.000Z');
 });
 
@@ -88,4 +88,10 @@ test('fetchAeroDataBoxStatus maps HTTP outcomes', async () => {
   await assert.rejects(fetchAeroDataBoxStatus(opts, reply(401)), (e: ProviderError) => e.kind === 'auth');
   await assert.rejects(fetchAeroDataBoxStatus(opts, reply(429)), (e: ProviderError) => e.kind === 'quota');
   await assert.rejects(fetchAeroDataBoxStatus(opts, reply(500)), (e: ProviderError) => e.kind === 'http');
+});
+
+test('a predicted time is never taken for the real one', () => {
+  const r = parseAeroDataBox([{ ...AF6, status: 'Arrived' }], {})!;
+  assert.equal(r.arrival.gateTime.estimated, '2026-12-20T17:52:00.000Z');
+  assert.equal(r.arrival.gateTime.actual, null);
 });

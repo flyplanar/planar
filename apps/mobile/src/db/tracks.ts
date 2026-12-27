@@ -188,6 +188,49 @@ export async function listEndedTracks(): Promise<LoggedTrack[]> {
   );
 }
 
+/** Whether a flight already has a path, recorded here or fetched, even one still being recorded. */
+export async function hasTrack(flightId: string): Promise<boolean> {
+  const db = await getAppDb();
+  return (await db.getFirstAsync('SELECT 1 FROM tracks WHERE flight_id = ? AND simulated = 0', [flightId])) !== null;
+}
+
+/** The real path of a flight, the longest one if tracking was split. */
+export async function flightTrackId(flightId: string): Promise<string | null> {
+  const db = await getAppDb();
+  const row = await db.getFirstAsync<{ id: string }>(
+    'SELECT id FROM tracks WHERE flight_id = ? AND simulated = 0 AND ended_at IS NOT NULL ORDER BY ended_at - started_at DESC LIMIT 1',
+    [flightId],
+  );
+  return row?.id ?? null;
+}
+
+/**
+ * Save the path a provider gives for a finished flight. Its id comes from the flight, so that two
+ * phones of the same person do not each add one to the instance.
+ */
+export async function saveFlownTrack(flightId: string, points: readonly TrackPoint[], summary: object): Promise<void> {
+  const column = <K extends keyof TrackPoint>(key: K) => points.map((point) => point[key]);
+  await insertRestoredTrack({
+    id: `flown-${flightId}`,
+    revision: '',
+    track: { flight_id: flightId, started_at: points[0]!.t, ended_at: points.at(-1)!.t, summary: JSON.stringify(summary), simulated: 0 },
+    points: {
+      t: column('t'),
+      lat: column('lat'),
+      lon: column('lon'),
+      alt_gnss_m: column('altGnssM'),
+      ground_speed_mps: column('groundSpeedMps'),
+      track_deg: column('trackDeg'),
+      vertical_speed_mps: column('verticalSpeedMps'),
+      pressure_hpa: column('pressureHpa'),
+      h_accuracy_m: column('horizontalAccuracyM'),
+      source: column('source'),
+      phase: column('phase'),
+    },
+    battery: [],
+  }, true);
+}
+
 /** Metadata read without point arrays; an unchanged ended track needs no re-read. */
 export async function listEndedTrackBackupMetadata(): Promise<{
   id: string;
@@ -203,12 +246,13 @@ export async function listEndedTrackBackupMetadata(): Promise<{
   );
 }
 
-/** Restore one validated track and its points through the shared serialized write queue. */
-export function insertRestoredTrack(payload: TrackBackupPayload): Promise<boolean> {
+/** Restore one validated track and its points through the shared serialized write queue. `withFlight`: only while its flight still exists. */
+export function insertRestoredTrack(payload: TrackBackupPayload, withFlight = false): Promise<boolean> {
   return serialWrite(async () => {
     const db = await getAppDb();
     let inserted = false;
     await db.withTransactionAsync(async () => {
+      if (withFlight && !(await db.getFirstAsync('SELECT 1 FROM flights WHERE id = ?', [payload.track.flight_id]))) return;
       const result = await db.runAsync(
         'INSERT OR IGNORE INTO tracks (id, flight_id, started_at, ended_at, summary, simulated) VALUES (?, ?, ?, ?, ?, 0)',
         [payload.id, payload.track.flight_id, payload.track.started_at, payload.track.ended_at, payload.track.summary],

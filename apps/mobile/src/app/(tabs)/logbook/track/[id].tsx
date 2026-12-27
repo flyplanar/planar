@@ -20,7 +20,7 @@ import { AppText } from '@/components/ui';
 import { getAirportByCode, getAirportByIata, type AirportRow } from '@/db/airports';
 import { deleteTrackForUser, getLoggedTrack, loadBatterySamples, loadPoints, type LoggedTrack } from '@/db/tracks';
 import { shareTrack } from '@/logbook/export';
-import { summaryOf } from '@/logbook/summaries';
+import { flownSource, summaryOf } from '@/logbook/summaries';
 import { pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
 import { useSettings } from '@/settings/store';
@@ -154,6 +154,7 @@ export default function TrackScreen() {
     );
   }
   const { track, stats, emissions, solar, batteryDrain, timeZones } = data;
+  const fetchedFrom = flownSource(track);
   const countries = data.countries.map((code) => ({ code, name: countryName(code, i18n.language) }));
   // The flight's route colour, as on the globe and in the list; grey for simulations.
   const lineColor = track.simulated
@@ -272,16 +273,18 @@ export default function TrackScreen() {
           </LogbookGroup>
         ) : null}
 
-        <LogbookSectionHeader title={t('logbook.recordingTitle')} />
+        <LogbookSectionHeader title={t(fetchedFrom ? 'flown.trackTitle' : 'logbook.recordingTitle')} />
         <LogbookGroup>
           <LogbookValueRow icon={logbookIcons.recording} tint={brand.dusk[0]} title={t('logbook.duration')} value={formatDuration(stats.durationS / 60)} />
           <LogbookValueRow icon={logbookIcons.points} tint={brand.lagoon[1]} title={t('logbook.points')} value={nf.format(stats.points)} />
-          <LogbookValueRow
-            icon={logbookIcons.battery}
-            tint={brand.meadow[1]}
-            title={t('logbook.batteryUsage')}
-            value={batteryDrain === null ? '—' : `${nf.format(batteryDrain)} %/h`}
-          />
+          {fetchedFrom ? null : (
+            <LogbookValueRow
+              icon={logbookIcons.battery}
+              tint={brand.meadow[1]}
+              title={t('logbook.batteryUsage')}
+              value={batteryDrain === null ? '—' : `${nf.format(batteryDrain)} %/h`}
+            />
+          )}
           <LogbookValueRow
             icon={logbookIcons.dilation}
             tint={brand.sunset[0]}
@@ -289,7 +292,9 @@ export default function TrackScreen() {
             value={t('logbook.dilationValue', { sign: stats.timeDilationS >= 0 ? '+' : '−', nanoseconds: nf.format(Math.abs(stats.timeDilationS) * 1e9) })}
           />
         </LogbookGroup>
-        <LogbookSectionFooter>{t('logbook.dilationHow')}</LogbookSectionFooter>
+        <LogbookSectionFooter>
+          {[fetchedFrom ? t(fetchedFrom === 'adsb.lol' ? 'flown.trackFromAdsb' : 'flown.trackFromFlightAware') : null, t('logbook.dilationHow')].filter(Boolean).join(' ')}
+        </LogbookSectionFooter>
 
         {emissions ? (
           <>

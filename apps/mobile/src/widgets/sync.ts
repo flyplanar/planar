@@ -91,6 +91,8 @@ async function propsAt(at: number, candidates: Candidate[], options: SnapshotOpt
   const today = localDateString(new Date(at));
   const next = candidates.find((c) => {
     if (c.report && DONE_STATUSES.has(c.report.status)) return false;
+    // A cancelled flight gives way to another one, unless it is all there is.
+    if (c.flight.cancelled_at !== null && candidates.some((other) => other.flight.cancelled_at === null && other.flight.departure_date >= today)) return false;
     // A known departure time decides (a late-evening flight stays past midnight); else the date.
     if (c.departsAt) return at < c.departsAt + AFTER_DEPARTURE_MS;
     return c.flight.departure_date >= today;
@@ -111,7 +113,7 @@ async function propsAt(at: number, candidates: Candidate[], options: SnapshotOpt
   // The Android snapshot shows the time in place of the date, so a saved time would hide the day.
   const savedTime = options.absoluteDate ? '' : savedDepartureTime(f);
   const gate = r?.departure.gate ? t('status.gate', { v: r.departure.gate }) : '';
-  const status = r?.mayBeCancelled ? t('status.mayBeCancelled') : r && !QUIET_STATUSES.has(r.status) ? t(`status.values.${r.status}`) : '';
+  const status = f.cancelled_at !== null ? t('status.values.cancelled') : r?.mayBeCancelled ? t('status.mayBeCancelled') : r && !QUIET_STATUSES.has(r.status) ? t(`status.values.${r.status}`) : '';
   const days = dayDiff(today, f.departure_date);
   const date = shortDate(f.departure_date);
   const dated = options.absoluteDate || (at >= options.relativeUntil && days > 0);
@@ -135,8 +137,10 @@ async function propsAt(at: number, candidates: Candidate[], options: SnapshotOpt
     date: dated ? '' : date,
     time: r?.departure.estimatedLocal ?? r?.departure.scheduledLocal ?? savedTime,
     departsAt,
-    soon: departsAt > at && departsAt - at <= COUNTDOWN_MS,
+    soon: f.cancelled_at === null && departsAt > at && departsAt - at <= COUNTDOWN_MS,
     gate,
+    gateCode: r?.departure.gate ?? '',
+    seat: f.seat ? t('widgets.seat', { v: f.seat }) : '',
     status,
     ...empty,
   };

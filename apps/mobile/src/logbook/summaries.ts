@@ -1,5 +1,5 @@
 import { countriesAlongPath, countryAt, localDateTimeAt, NATURAL_EARTH_COUNTRIES, simplifyPath, summarizeTrack, type LoggedFlight, type TrackSummary } from '@planar/stats';
-import { distanceM } from '@planar/shared';
+import { distanceM, recordedDelay, type TrackPoint } from '@planar/shared';
 import type { FlightRow } from '@/db/flights';
 import { listEndedTracks, loadPoints, saveTrackSummary, type LoggedTrack } from '@/db/tracks';
 
@@ -11,6 +11,26 @@ export interface LogbookEntry extends LoggedTrack {
 /** Bump when TrackSummary changes, so cached summaries are recomputed. */
 const SUMMARY_VERSION = 2;
 
+/** Where a path fetched after the flight comes from, to credit it. Kept in the summary, which backups carry. */
+export type FlownSource = 'adsb.lol' | 'flightaware';
+
+/** Summary stored with a path fetched after the flight. */
+export const flownSummary = (points: readonly TrackPoint[], source: FlownSource) => ({
+  ...summarizeTrack(points, { maxGapS: Infinity }),
+  v: SUMMARY_VERSION,
+  source,
+});
+
+/** Null for a path recorded or imported by the user. */
+export function flownSource(track: Pick<LoggedTrack, 'summary'>): FlownSource | null {
+  try {
+    const source = (JSON.parse(track.summary ?? '{}') as { source?: unknown }).source;
+    return source === 'adsb.lol' || source === 'flightaware' ? source : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Summary of a track, computed once from its points and cached in the database. */
 export async function summaryOf(track: LoggedTrack, points?: Awaited<ReturnType<typeof loadPoints>>): Promise<TrackSummary> {
   if (track.summary) {
@@ -21,8 +41,10 @@ export async function summaryOf(track: LoggedTrack, points?: Awaited<ReturnType<
       // Recompute below.
     }
   }
-  const stats = summarizeTrack(points ?? (await loadPoints(track.id)));
-  await saveTrackSummary(track.id, { ...stats, v: SUMMARY_VERSION });
+  const read = points ?? (await loadPoints(track.id));
+  const source = flownSource(track);
+  const stats = source ? flownSummary(read, source) : { ...summarizeTrack(read), v: SUMMARY_VERSION };
+  await saveTrackSummary(track.id, stats);
   return stats;
 }
 
@@ -67,14 +89,17 @@ export function toImportedLoggedFlight(flight: FlightRow): LoggedFlight {
   const [yearPart, monthPart, dayPart] = date.split('-').map(Number);
   const origin = { lat: flight.dep_lat, lon: flight.dep_lon };
   const destination = { lat: flight.arr_lat, lon: flight.arr_lon };
-  const at = flight.departure_at ?? Date.UTC(yearPart!, monthPart! - 1, dayPart!, 12);
-  const local = flight.departure_at === null ? null : localDateTimeAt(at, origin);
+  const departedAt = flight.dep_actual_at ?? flight.departure_at;
+  const at = departedAt ?? Date.UTC(yearPart!, monthPart! - 1, dayPart!, 12);
+  const local = departedAt === null ? null : localDateTimeAt(at, origin);
+  const blockS = flight.dep_actual_at !== null && flight.arr_actual_at !== null ? (flight.arr_actual_at - flight.dep_actual_at) / 1000 : 0;
   return {
     startedAt: at,
     year: local?.year ?? yearPart!,
     localHour: local?.hour ?? 12,
     distanceM: distanceM(origin, destination),
-    airborneS: Math.max(0, flight.duration_min ?? 0) * 60,
+    airborneS: blockS > 0 ? blockS : Math.max(0, flight.duration_min ?? 0) * 60,
+    delayMin: recordedDelay(flight),
     maxAltitudeM: null,
     timeDilationS: 0,
     from: flight.dep_code,

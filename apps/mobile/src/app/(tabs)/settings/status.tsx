@@ -1,6 +1,6 @@
-import { AERODATABOX_GATEWAYS, AERODATABOX_URL, STATUS_PROVIDER_INFO, STATUS_PROVIDERS, type AeroDataBoxGateway, type StatusProviderId } from '@planar/shared';
+import { AERODATABOX_GATEWAYS, AERODATABOX_URL, CAP_CHOICES, STATUS_PROVIDER_INFO, STATUS_PROVIDERS, type AeroDataBoxGateway, type StatusProviderId } from '@planar/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Linking } from 'react-native';
 import {
@@ -14,10 +14,14 @@ import {
   SettingsNavRow,
   SettingsSection,
   SettingsTextFieldRow,
+  SettingsToggleRow,
   SettingsValueRow,
 } from '@/components/kit/settings-list';
-import { clearStatusKey, getStatusKey, leaveStatusProvider, setStatusKey, testStatusKey } from '@/providers/flight-status';
+import { useFlightsActivity } from '@/flights/activity';
+import { completePastFlights, countPendingFlights } from '@/flights/history';
+import { clearStatusKey, getStatusKey, leaveStatusProvider, refreshAccountUsage, setStatusKey, testStatusKey } from '@/providers/flight-status';
 import { getPlanarInstanceCredentials } from '@/providers/instance';
+import { setUsageCap, summarizeUsage, useApiUsage } from '@/providers/usage';
 import { useSettings } from '@/settings/store';
 
 /** Where to sign up for a key, per gateway (from the AeroDataBox API specs). */
@@ -28,8 +32,9 @@ const SIGNUP: Record<AeroDataBoxGateway, string> = {
 };
 
 export default function StatusSettingsScreen() {
-  const { t } = useTranslation();
-  const { statusProvider, setStatusProvider, statusGateway, setStatusGateway } = useSettings();
+  const { t, i18n } = useTranslation();
+  const { statusProvider, setStatusProvider, statusGateway, setStatusGateway, completeFlights, setCompleteFlights } = useSettings();
+  const usageState = useApiUsage();
   const [provider, setProvider] = useState<StatusProviderId>(statusProvider);
   const [gateway, setGateway] = useState<AeroDataBoxGateway>(statusGateway);
   const [saved, setSaved] = useState<string | null>(null);
@@ -55,6 +60,33 @@ export default function StatusSettingsScreen() {
       };
     }, [provider, setStatusProvider]),
   );
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshAccountUsage(true);
+    }, []),
+  );
+
+  // Past flights without their real times, counted again as they are completed.
+  const [pending, setPending] = useState(0);
+  const { version, completing } = useFlightsActivity();
+  useEffect(() => {
+    // The version must really be used, or the React compiler drops it.
+    let active = version >= 0 && completing === null;
+    void countPendingFlights()
+      .then((count) => active && setPending(count))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [completing, saved, version]);
+
+  const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' });
+  const amount = (value: number) =>
+    provider === 'flightaware'
+      ? money.format(value)
+      : t(provider === 'aerodatabox' ? 'settings.usage.units' : 'settings.usage.requests', { count: value, value: value.toLocaleString(i18n.language) });
+  const usage = provider === 'instance' || !saved ? null : summarizeUsage(usageState, provider);
 
   const name = STATUS_PROVIDER_INFO[provider].name;
   const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
@@ -188,6 +220,37 @@ export default function StatusSettingsScreen() {
           {removeRow}
         </SettingsSection>
       )}
+      {usage && provider !== 'instance' ? (
+        <SettingsSection title={t('settings.usage.title')} footer={t(`settings.usage.how.${provider}`)}>
+          <SettingsValueRow label={t('settings.usage.used')} value={t('settings.usage.of', { used: provider === 'flightaware' ? amount(usage.used) : usage.used.toLocaleString(i18n.language), cap: amount(usage.cap) })} />
+          <SettingsValueRow label={t('settings.usage.sent')} value={usage.requests.toLocaleString(i18n.language)} />
+          {usage.resetAt !== null ? (
+            <SettingsValueRow label={t('settings.usage.reset')} value={new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long' }).format(usage.resetAt)} />
+          ) : null}
+          {usage.exhausted ? <SettingsMessageRow tone="warning" text={t('settings.usage.blocked', { name })} /> : null}
+        </SettingsSection>
+      ) : null}
+      {usage && provider !== 'instance' ? (
+        <SettingsSection title={t('settings.usage.limit')} footer={t('settings.usage.limitHint')}>
+          <SettingsChoiceRow
+            label={t('settings.usage.limit')}
+            options={CAP_CHOICES[provider].map((cap) => ({ value: String(cap), label: amount(cap) }))}
+            value={String(usage.cap)}
+            onChange={(cap) => setUsageCap(provider, Number(cap))}
+          />
+        </SettingsSection>
+      ) : null}
+
+      <SettingsSection title={t('settings.past.title')} footer={t('settings.past.hint')}>
+        <SettingsToggleRow label={t('settings.past.toggle')} value={completeFlights} onChange={setCompleteFlights} />
+        {pending > 0 || completing !== null ? (
+          <SettingsButtonRow
+            label={t('settings.past.fetch', { count: pending })}
+            busyLabel={completing !== null ? t('settings.past.fetching', { count: completing }) : null}
+            onPress={() => void completePastFlights({ all: true })}
+          />
+        ) : null}
+      </SettingsSection>
     </SettingsList>
   );
 }

@@ -55,7 +55,7 @@ export default function SharingScreen() {
           title={t('friends.title')}
           icon={SETTINGS_ICONS.friends}
           value={friends ? String(friends) : undefined}
-          onPress={() => router.navigate('/friends')}
+          onPress={() => router.push('/friends/list', { withAnchor: true })}
         />
       </SettingsSection>
       <SettingsSection>
