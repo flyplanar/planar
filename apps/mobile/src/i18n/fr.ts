@@ -396,7 +396,7 @@ export const fr: Translations = {
     openSettings: 'Ouvrir les réglages du téléphone',
     myFlights: 'Mes vols',
     reminders: 'Rappels avant le départ',
-    remindersFooter: 'La veille à 19 h et le jour du vol à 7 h, avec l’état des cartes hors ligne.',
+    remindersFooter: 'La veille à 19 h et le jour du vol à 7 h (plus tôt pour un départ matinal), avec l’état des cartes hors ligne.',
     changes: 'Retard, porte, annulation',
     changesInstance: 'Ton instance Planar surveille tes vols et te prévient, même app fermée.',
     changesPhone: 'Annoncé quand Planar actualise tes vols : app ouverte, ou en arrière-plan quand le système le permet. Avec une instance Planar, tu es prévenu même app fermée.',

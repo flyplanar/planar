@@ -394,7 +394,7 @@ export const en = {
     openSettings: 'Open the phone settings',
     myFlights: 'My flights',
     reminders: 'Reminders before departure',
-    remindersFooter: 'The evening before at 7 pm and on the day at 7 am, with the state of the offline maps.',
+    remindersFooter: 'The evening before at 7 pm and on the day at 7 am (earlier for an early departure), with the state of the offline maps.',
     changes: 'Delay, gate, cancellation',
     changesInstance: 'Your Planar instance watches your flights and tells you, even with the app closed.',
     changesPhone: 'Told when Planar refreshes your flights: with the app open, or in the background when the system allows it. With a Planar instance, you are told even with the app closed.',
