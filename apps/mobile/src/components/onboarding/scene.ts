@@ -1,11 +1,12 @@
 /**
  * Geometry and palette of the onboarding flight. `page` runs from 0 (climb at sunrise) through
- * 1 (cruise at noon) and 2 (night, seen from space) to 3 (sunset, on the way home): every element
+ * 1 (cruise at noon), 2 (night, seen from space) and 3 (dusk, back near the ground, where the user's own
+ * instance stands) to 4 (sunset, on the way home): every element
  * of the sky is a function of it, so the scene follows the finger between pages.
  */
 import { Skia, type SkPath } from '@shopify/react-native-skia';
 
-export const PAGES = [0, 1, 2, 3];
+export const PAGES = [0, 1, 2, 3, 4];
 export const LAST_PAGE = PAGES.length - 1;
 
 /** Top, middle and bottom of the sky. The bottom stays dark enough for white text. */
@@ -13,11 +14,12 @@ export const SKY = [
   ['#FFB24D', '#FF6F61', '#8E2C63'],
   ['#0B4FC4', '#1FB4E8', '#0A4FA8'],
   ['#03060F', '#0B1730', '#152C55'],
+  ['#141B47', '#5B3A86', '#1E1A45'],
   ['#3B2A7A', '#E0567A', '#4A1B4F'],
 ] as const;
 
-export const CLOUD_BACK = ['#FF9E86', '#A9E2FA', '#1C3464', '#B4527F'];
-export const CLOUD_FRONT = ['#FFD3B0', '#FFFFFF', '#27457F', '#EE8FA0'];
+export const CLOUD_BACK = ['#FF9E86', '#A9E2FA', '#1C3464', '#4C3F86', '#B4527F'];
+export const CLOUD_FRONT = ['#FFD3B0', '#FFFFFF', '#27457F', '#6E5AA6', '#EE8FA0'];
 
 /** Deterministic noise, so the sky is the same at every launch. */
 function random(seed: number): () => number {

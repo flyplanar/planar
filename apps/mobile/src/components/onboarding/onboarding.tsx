@@ -30,14 +30,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Glyph } from '@/components/flights/glyph';
 import { Cabin } from '@/components/onboarding/cabin';
-import { ExampleGlobe, LiveDials, PageText, PreparedFlight, ROUNDED } from '@/components/onboarding/pages';
+import { ExampleGlobe, InstanceTower, LiveDials, PageText, PreparedFlight, ROUNDED } from '@/components/onboarding/pages';
 import { cabinWindow, LAST_PAGE, PAGES } from '@/components/onboarding/scene';
 import { Sky } from '@/components/onboarding/sky';
 import { hapticKnock, hapticTick } from '@/haptics';
 import { useSettings } from '@/settings/store';
 import { spacing } from '@/theme/tokens';
 
-type Exit = 'add' | 'import' | 'explore';
+type Exit = 'add' | 'import' | 'instance' | 'explore';
+
+const EXIT_ROUTES = { add: '/add', import: '/settings/import-flighty', instance: '/settings/instance' } as const;
 
 /** Let go past this point and the blind goes up on its own. */
 const OPEN_AT = 0.42;
@@ -48,8 +50,8 @@ function finish(exit: Exit): void {
   useSettings.getState().setOnboardingDone(true);
   setTimeout(() => {
     // Replayed from Settings, or after erasing everything: do not land back there.
-    if (exit !== 'import') router.navigate('/');
-    if (exit !== 'explore') router.push(exit === 'add' ? '/add' : '/settings/import-flighty');
+    if (exit === 'add' || exit === 'explore') router.navigate('/');
+    if (exit !== 'explore') router.push(EXIT_ROUTES[exit], { withAnchor: true });
   }, 350);
 }
 
@@ -175,6 +177,18 @@ export function Onboarding() {
               <View style={[styles.globe, { height: art }]}>{current >= 1 ? <ExampleGlobe height={Math.min(art, width - 8)} /> : null}</View>
               <PageText title={t('onboarding.keepTitle')} body={t('onboarding.keepBody')} />
             </View>
+            <View style={pageStyle}>
+              <View style={[styles.lowArt, { height: art, paddingTop: insets.top }]}>
+                {current >= 2 ? <InstanceTower shown={current === 3} height={Math.min(280, art - insets.top - spacing.xxl)} /> : null}
+              </View>
+              <PageText title={t('onboarding.instanceTitle')} body={t('onboarding.instanceBody')} />
+              <Pressable accessibilityRole="button" testID="onboarding-instance" onPress={() => finish('instance')} hitSlop={8} style={styles.instance}>
+                <Text maxFontSizeMultiplier={1.3} style={styles.exploreText}>
+                  {t('onboarding.instanceConnect')}
+                </Text>
+                <Glyph ios="chevron.right" fallback="›" size={13} color="#FFFFFF" />
+              </Pressable>
+            </View>
             <View style={[styles.page, { width, paddingBottom: bottom }]}>
               <PageText title={t('onboarding.privateTitle')} body={t('onboarding.privateBody')} />
               <View style={styles.exits}>
@@ -271,6 +285,7 @@ const styles = StyleSheet.create({
   globe: { justifyContent: 'center', marginHorizontal: -spacing.xl + 4, marginBottom: spacing.lg },
   exits: { gap: 10, marginTop: spacing.xl },
   explore: { alignSelf: 'center', paddingVertical: spacing.sm },
+  instance: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, alignSelf: 'flex-start', paddingTop: spacing.md },
   exploreText: { fontSize: 17, fontWeight: '600', color: '#FFFFFF' },
   skip: { position: 'absolute', right: spacing.lg, borderRadius: 18, borderCurve: 'continuous', backgroundColor: '#2A123380', paddingHorizontal: 14, paddingVertical: 7 },
   skipText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },

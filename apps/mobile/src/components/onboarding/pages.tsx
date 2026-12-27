@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Glyph } from '@/components/flights/glyph';
 import { Globe, type GlobeAirport, type GlobeRoute } from '@/components/logbook/globe';
+import { TowerScene } from '@/components/instance/tower-scene';
 import { brand, routeColor } from '@/theme/brand';
 import { palette, radius, spacing } from '@/theme/tokens';
 
@@ -166,7 +167,24 @@ export function ExampleGlobe({ height }: { height: number }) {
   );
 }
 
+/** The user's phone and their own instance, the same tower as on its settings page: it lights up with the page. */
+export function InstanceTower({ shown, height }: { shown: boolean; height: number }) {
+  const { t } = useTranslation();
+  const [width, setWidth] = useState(0);
+  return (
+    <View
+      accessible
+      accessibilityLabel={t('onboarding.instanceA11y')}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={[styles.tower, { height }]}
+    >
+      <TowerScene width={width} height={height} awake={shown} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  tower: { borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
   text: { gap: spacing.sm },
   title: { fontFamily: ROUNDED, fontSize: 34, lineHeight: 38, fontWeight: '800', letterSpacing: -0.4, color: '#FFFFFF' },
   body: { fontSize: 17, lineHeight: 24, color: '#FFFFFFE0' },
