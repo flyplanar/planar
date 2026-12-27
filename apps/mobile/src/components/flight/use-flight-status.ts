@@ -10,11 +10,7 @@ import { useFriendsActivity } from '@/friends/activity';
 import { isRefreshDue, NoKeyError, refreshFlightStatus, statusSources } from '@/providers/flight-status';
 import { useSettings } from '@/settings/store';
 
-export function daysFromToday(date: string): number {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const today = new Date();
-  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86_400_000);
-}
+export { daysFromToday } from './date.ts';
 
 export interface FlightStatusState {
   /** undefined while the stored report is being read, null when there is none. */
