@@ -196,10 +196,11 @@ export function watchFlightActivity(restored: Promise<unknown>): () => void {
   let unsubscribe: () => void = () => {};
   void restored
     .catch(() => {})
-    .then(async () => {
+    .then(() => {
       if (stopped) return;
       // Ends the activities left over from a run that is no longer tracking, but the one of a flight about to leave.
-      if (useTracking.getState().status !== 'tracking') await syncDepartureActivity();
+      // Not awaited: it may ask a provider, and tracking started meanwhile must be seen.
+      if (useTracking.getState().status !== 'tracking') void syncDepartureActivity();
       sync();
       unsubscribe = useTracking.subscribe((s, prev) => {
         if (s.status !== prev.status || s.flightId !== prev.flightId) {

@@ -4,6 +4,7 @@
  * refresh, background ones included, updates it. Tracking the flight takes the same activity over.
  */
 import { arrivalInstant, departureInstantOf, inboundArrival, type FlightStatusReport } from '@planar/shared';
+import * as Location from 'expo-location';
 import { Storage } from 'expo-sqlite/kv-store';
 import { AppState, Platform } from 'react-native';
 import { statusSummary } from '@/components/flight/look';
@@ -15,6 +16,7 @@ import { listFlights, type FlightRow } from '@/db/flights';
 import i18n, { t } from '@/i18n';
 import { inboundImpactOf } from '@/providers/inbound';
 import { statusColor } from '@/theme/brand';
+import { LOCATION_TASK } from '@/tracking/sampling';
 import { useTracking } from '@/tracking/store';
 import type { FlightActivityProps } from './flight-activity';
 
@@ -56,12 +58,13 @@ async function leavingFlight(now: number, shown: string | null): Promise<Leaving
   return found.sort((a, b) => a.departsAt - b.departsAt)[0] ?? null;
 }
 
-async function propsFor({ flight, report, departsAt, arrivesAt }: Leaving): Promise<FlightActivityProps> {
+/** `cached`: without waiting for a request about the aircraft. */
+async function propsFor({ flight, report, departsAt, arrivesAt }: Leaving, cached: boolean): Promise<FlightActivityProps> {
   const { trackWidth } = await import('./live-activity');
   const [number, cities, inbound] = await Promise.all([
     displayFlightNumber({ carrier: flight.carrier, number: flight.number }),
     loadCities([flight]),
-    inboundImpactOf(flight).catch(() => null),
+    inboundImpactOf(flight, { cached }).catch(() => null),
   ]);
   const at = (time: number, place: 'dep' | 'arr') =>
     clockAt(time, place === 'dep' ? { lat: flight.dep_lat, lon: flight.dep_lon } : { lat: flight.arr_lat, lon: flight.arr_lon }, i18n.language);
@@ -114,6 +117,8 @@ export function syncDepartureActivity(): Promise<void> {
 
 async function sync(): Promise<void> {
   if (isTracking()) return;
+  // Woken in the background, the app may not have restored a recording in progress yet: its activity stays.
+  if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false)) return;
   const now = Date.now();
   const { default: Factory } = await import('./flight-activity');
   const [first, ...extra] = Factory.getInstances();
@@ -130,7 +135,7 @@ async function sync(): Promise<void> {
   }
   if (!leaving || (!existing && !mayStart)) return;
   const { flight, departsAt } = leaving;
-  const props = await propsFor(leaving);
+  const props = await propsFor(leaving, !existing);
   // Tracking takes the activity over as soon as it starts.
   if (isTracking()) return;
   // Once the departure has passed, the layout switches to the arrival on its own.
@@ -146,4 +151,6 @@ async function sync(): Promise<void> {
   }
   Factory.start(props, `planar://flight/${flight.id}`, stale);
   Storage.setItemSync(STARTED_KEY, flight.id);
+  // Now on screen: complete it with the aircraft on its way.
+  await sync();
 }
