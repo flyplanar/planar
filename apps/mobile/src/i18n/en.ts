@@ -270,6 +270,8 @@ export const en = {
   badges: {
     title: 'Badges',
     summary: '{{earned}} of {{total}} badges earned',
+    sharedTitle: 'Unreadable pass',
+    sharedNone: 'This pass has no boarding pass that Planar can read. You can add the flight with its number.',
     count: '{{earned}}/{{total}}',
     earnedOn: 'Earned on {{date}}',
     items: {

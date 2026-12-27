@@ -129,7 +129,22 @@
       "expo-localization",
       "expo-asset",
       "@maplibre/maplibre-react-native",
-      "expo-sharing",
+      "./plugins/with-share-extension",
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": true,
+            "extensionBundleIdentifier": "fr.metrixmedia.planar.share",
+            "appGroupId": "group.fr.metrixmedia.planar",
+            "activationRule": "SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO \"com.apple.pkpass\").@count >= 1).@count >= 1"
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["application/vnd.apple.pkpass"]
+          }
+        }
+      ],
       "expo-notifications",
       "expo-background-task",
       [

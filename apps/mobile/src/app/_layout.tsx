@@ -5,6 +5,7 @@ import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } fr
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSharedPass } from '@/boarding/shared';
 import { Onboarding } from '@/components/onboarding/onboarding';
 import { useCrashNotice } from '@/crash/use-crash-notice';
 import { purgeOldFlightStatuses } from '@/db/flight-status';
@@ -27,6 +28,7 @@ export default function RootLayout() {
   const onboardingDone = useSettings((s) => s.onboardingDone);
   useReminderLinks();
   useInvitationLinks(onboardingDone);
+  useSharedPass(onboardingDone);
   useCrashNotice();
   useEffect(() => {
     const restored = restoreTracking();

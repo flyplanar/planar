@@ -272,6 +272,8 @@ export const fr: Translations = {
   badges: {
     title: 'Badges',
     summary: '{{earned}} badges sur {{total}} obtenus',
+    sharedTitle: 'Pass illisible',
+    sharedNone: 'Ce pass ne contient pas de carte d’embarquement que Planar sait lire. Tu peux ajouter le vol avec son numéro.',
     count: '{{earned}}/{{total}}',
     earnedOn: 'Obtenu le {{date}}',
     items: {

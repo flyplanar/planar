@@ -102,18 +102,18 @@ export default function AddFlightScreen() {
     }
   };
 
-  // A pass scanned with the camera screen arrives through the hand-off store.
+  // A pass scanned with the camera screen, or shared by another app, arrives through the hand-off store.
   const onScanned = useEffectEvent((text: string) => applyPass(text));
-  useEffect(
-    () =>
-      useScannedPass.subscribe((s) => {
-        if (!s.text) return;
-        const text = s.text;
-        clearScannedPass();
-        onScanned(text);
-      }),
-    [],
-  );
+  useEffect(() => {
+    const take = ({ text }: { text: string | null }) => {
+      if (!text) return;
+      clearScannedPass();
+      onScanned(text);
+    };
+    // A shared pass is there before this screen.
+    take(useScannedPass.getState());
+    return useScannedPass.subscribe(take);
+  }, []);
 
   const parsedNumber = number.trim() ? parseFlightNumber(number) : null;
   const numberError = number.trim() && !parsedNumber ? t('flights.invalidFlightNumber') : null;
