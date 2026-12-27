@@ -168,3 +168,36 @@ export async function fetchPlanarInstanceRoute(query: InstanceAccess & { from: s
   });
   return { flights, attribution: flights.length ? attributionOf(body.attribution) : null };
 }
+
+/** Requests to its providers an instance counted, and what it allows; a null limit means there is none. */
+export interface InstanceUsage {
+  /** The connected account, since midnight UTC. */
+  day: { used: number; limit: number | null };
+  /** Every account of the instance, since the first of the month, UTC. */
+  month: { used: number; limit: number | null };
+  /** When it said so (ms). */
+  at: number;
+}
+
+/** Reads the `X-Planar-Usage` header, "day=3/30, month=45/200"; null when it is missing or something else. */
+export function parseInstanceUsage(header: string | null | undefined, now: number): InstanceUsage | null {
+  const count = (name: string) => {
+    const found = new RegExp(`(?:^|,)\\s*${name}=(\\d+)(?:/(\\d+))?\\s*(?=,|$)`).exec(header ?? '');
+    return found && { used: Number(found[1]), limit: found[2] === undefined ? null : Number(found[2]) };
+  };
+  const day = count('day');
+  const month = count('month');
+  return day && month ? { day, month, at: now } : null;
+}
+
+/** The usage as of now: each count starts again at zero with its day or month, UTC. */
+export function currentInstanceUsage(usage: InstanceUsage, now: number): InstanceUsage {
+  const same = (length: number) => new Date(usage.at).toISOString().slice(0, length) === new Date(now).toISOString().slice(0, length);
+  return { at: usage.at, day: same(10) ? usage.day : { ...usage.day, used: 0 }, month: same(7) ? usage.month : { ...usage.month, used: 0 } };
+}
+
+/** Requests the instance still allows; null without a limit. */
+export function instanceRequestsLeft({ day, month }: InstanceUsage): number | null {
+  const left = [day, month].flatMap(({ used, limit }) => (limit === null ? [] : [Math.max(0, limit - used)]));
+  return left.length ? Math.min(...left) : null;
+}

@@ -26,7 +26,7 @@ import { saveFlightStatus } from '@/db/flight-status';
 import { lastStatusAttempt, noteStatusAttempt, retryUnknownHistory } from '@/db/refresh-state';
 import { flightsChanged } from '@/flights/activity';
 import { getPlanarInstanceCredentials } from './instance';
-import { correctUsage, forgetUsage, isOverBudget, refund, spend, syncFlightAwareUsage } from './usage';
+import { correctUsage, forgetUsage, isOverBudget, readInstanceUsage, refund, spend, syncFlightAwareUsage } from './usage';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
 import { NetworkRequestError, requestWithTimeout } from '@/network/request';
@@ -87,7 +87,11 @@ async function aeroDataBoxTurn(): Promise<void> {
 /** Requests with the user's key, counted against the month's limit: past it, none leaves. */
 const meteredGet = (provider: StatusProviderId): StatusFetch =>
   provider === 'instance'
-    ? request
+    ? async (url, init) => {
+        const res = await request(url, init);
+        readInstanceUsage(res.headers);
+        return res;
+      }
     : async (url, init) => {
         if (provider === 'aerodatabox') await aeroDataBoxTurn();
         const cost = spend(provider, url);
@@ -220,6 +224,14 @@ export const statusQueryOf = (flight: FlightRow) => ({
   from: flight.dep_code,
   to: flight.arr_code,
 });
+
+/** Asks the connected instance for its limits. It answers without calling a provider, so a pause after a refusal stays. */
+export async function refreshInstanceUsage(): Promise<void> {
+  const instance = await getPlanarInstanceCredentials().catch(() => null);
+  if (!instance) return;
+  const answer = await request(`${instance.url}/v1/usage`, { headers: { Accept: 'application/json', Authorization: `Bearer ${instance.token}` } }).catch(() => null);
+  if (answer) readInstanceUsage(answer.headers);
+}
 
 /** Bring FlightAware's own total of the month in; what this phone counted is kept if that fails. */
 export async function refreshAccountUsage(force = false): Promise<void> {

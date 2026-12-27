@@ -38,6 +38,8 @@ L’instance garde ses propres clés, son cache et ses limites ; le téléphone 
 | Trace d’un vol FlightAware | `/v1/flights/…/track` | pas de trace |
 | Trace des autres vols | adsb.lol, avec l’`icao24` donné par le statut | pas de trace |
 
+Chaque réponse porte `X-Planar-Usage: day=3/30, month=45/200` : les requêtes de ton compte dans la journée et celles de toute l’instance dans le mois, avec leurs limites. Réglages → Statut des vols les affiche, et les redemande à l’ouverture (`GET /v1/usage`). Les vols passés s’arrêtent à 50 % ou 80 % de ces limites. Le téléphone ne bloque pas les autres demandes : l’instance refuse d’elle-même, et répond toujours avec ce qu’elle a en cache, qui ne compte pas.
+
 La source d’origine reste indiquée dans chaque réponse : les données de FlightAware ne sont jamais complétées par adsb.lol, même à travers l’instance.
 
 ## Vols annulés

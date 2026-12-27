@@ -3,12 +3,15 @@ import {
   addUsage,
   applyQuota,
   BudgetError,
+  currentInstanceUsage,
   currentUsage,
   parseFlightAwareUsage,
+  parseInstanceUsage,
   quotaFromHeaders,
   requestCost,
   usageCap,
   type ApiUsage,
+  type InstanceUsage,
   type MeteredProvider,
   type QuotaHeaders,
   type StatusProviderId,
@@ -23,10 +26,12 @@ interface UsageState {
   caps: Partial<Record<MeteredProvider, number>>;
   /** Last time FlightAware was asked for its own total (ms). */
   accountAt: number;
+  /** What the connected instance last said of its own limits. */
+  instance: InstanceUsage | null;
 }
 
 export const useApiUsage = create<UsageState>()(
-  persist((): UsageState => ({ usage: {}, caps: {}, accountAt: 0 }), {
+  persist((): UsageState => ({ usage: {}, caps: {}, accountAt: 0, instance: null }), {
     name: 'planar-api-usage',
     // Synchronous, as for the settings: a background run must see what was already spent.
     storage: createJSONStorage(() => ({
@@ -57,7 +62,18 @@ export function forgetUsage(provider: MeteredProvider): void {
 
 /** Nothing is left to count once the keys are erased. */
 export function clearApiUsage(): void {
-  useApiUsage.setState({ usage: {}, caps: {}, accountAt: 0 });
+  useApiUsage.setState({ usage: {}, caps: {}, accountAt: 0, instance: null });
+}
+
+/** Another instance, or none: its limits are not those of the previous one. */
+export function forgetInstanceUsage(): void {
+  useApiUsage.setState({ instance: null });
+}
+
+/** Every answer of an instance about a flight says what is used and allowed there; older ones say nothing. */
+export function readInstanceUsage(headers: Headers): void {
+  const instance = parseInstanceUsage(headers.get('x-planar-usage'), Date.now());
+  if (instance) useApiUsage.setState({ instance });
 }
 
 export interface UsageSummary extends ApiUsage {
@@ -71,12 +87,17 @@ export function summarizeUsage(state: Pick<UsageState, 'usage' | 'caps'>, provid
   return { ...usage, cap, exhausted: usage.used >= cap };
 }
 
-/** Whether the provider's monthly limit is reached. An instance keeps its own accounts. */
+/** Whether the provider's monthly limit is reached. An instance refuses by itself, and still answers from its cache. */
 export const isOverBudget = (provider: StatusProviderId): boolean => provider !== 'instance' && summarizeUsage(useApiUsage.getState(), provider).exhausted;
 
-/** Whether less than this share of the month's limit is used: old flights must not leave today's without requests. */
+/** Whether less than this share of the limits is used: old flights must not leave today's without requests. */
 export function hasRoom(provider: StatusProviderId, share: number): boolean {
-  if (provider === 'instance') return true;
+  if (provider === 'instance') {
+    const { instance } = useApiUsage.getState();
+    if (!instance) return true;
+    const { day, month } = currentInstanceUsage(instance, Date.now());
+    return [day, month].every(({ used, limit }) => limit === null || used < limit * share);
+  }
   const { used, cap } = summarizeUsage(useApiUsage.getState(), provider);
   return used < cap * share;
 }

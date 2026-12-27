@@ -114,6 +114,7 @@ Détails : [carnet-imports-stats.md](carnet-imports-stats.md).
 - Sauvegarde automatique des vols et des tracés, et récupération sur un nouveau téléphone (22 déc.)
 - Statut des vols et notifications de changement par l’instance (21 déc.)
 - Par l’instance aussi : recherche d’un vol par trajet, vol précédent de l’avion, vols passés et leur trace (27 déc.)
+- Appels API de l’instance : ceux du jour et du mois, et combien il en reste ; le rattrapage des vols passés s’y adapte (27 déc.)
 - HTTP ou certificat maison acceptés, après un avertissement (22 déc.)
 
 ## Hors de l’app
