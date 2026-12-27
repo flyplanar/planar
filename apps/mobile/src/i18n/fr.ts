@@ -49,6 +49,8 @@ export const fr: Translations = {
       noneHint: 'Le programme n’est peut-être pas encore publié. Tu peux aussi vérifier la date ou les aéroports.',
       quota: 'Quota atteint : impossible de chercher les vols pour le moment.',
       error: 'La recherche a échoué. Vérifie ta connexion et réessaie.',
+      instanceOutdated: 'Ton instance Planar est trop ancienne pour chercher un vol. Mets-la à jour, puis réessaie.',
+      instanceNoKey: 'Ton instance n’a pas encore de clé de données de vol. Son administrateur peut en ajouter une.',
       skip: 'Ajouter sans numéro',
       skipHint: 'Sans numéro de vol, pas de porte, de retard ni d’annulation.',
     },

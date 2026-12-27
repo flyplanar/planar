@@ -47,6 +47,8 @@ export const en = {
       noneHint: 'The timetable may not be published yet. You can also check the date or the airports.',
       quota: 'Quota reached: flights cannot be searched for now.',
       error: 'The search failed. Check your connection and try again.',
+      instanceOutdated: 'Your Planar instance is too old to look for a flight. Update it, then try again.',
+      instanceNoKey: 'Your instance has no flight data key yet. Its administrator can add one.',
       skip: 'Add without a number',
       skipHint: 'Without a flight number there is no gate, delay or cancellation.',
     },

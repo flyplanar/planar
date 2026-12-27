@@ -1,13 +1,13 @@
 /** The flight the aircraft makes just before the user's, kept in memory only. */
-import { allowsOtherLiveSources, fetchInbound, inboundImpact, type FlightStatusReport, type InboundFlight } from '@planar/shared';
+import { allowsOtherLiveSources, fetchInbound, fetchPlanarInstanceInbound, inboundImpact, type FlightStatusReport, type InboundFlight } from '@planar/shared';
 import { getFlightStatus } from '@/db/flight-status';
 import type { FlightRow } from '@/db/flights';
 import { NetworkRequestError } from '@/network/request';
-import { isResting, withProvider } from './flight-status';
+import { isResting, statusQueryOf, withProvider } from './flight-status';
 import { loadTrackedAircraft } from './incoming-aircraft';
 
-/** AeroDataBox counts two units a request, on plans that give a few hundred a month. */
-const FRESH_MS = { flightaware: 10 * 60_000, other: 25 * 60_000 };
+/** AeroDataBox counts two units a request, on plans that give a few hundred a month. An instance has its own cache. */
+const FRESH_MS = { aerodatabox: 25 * 60_000, other: 10 * 60_000 };
 /** A request that failed was often billed all the same: it is not sent again every minute. */
 const RETRY_MS = 10 * 60_000;
 /** Before that, the aircraft still has other flights to make and its previous one means little. */
@@ -44,7 +44,7 @@ export function loadInbound(flight: FlightRow, report: FlightStatusReport): Prom
   if (isResting(report.provider)) return Promise.resolve(known?.value ?? null);
   const request = ask(flight, report)
     .then((value) => {
-      cache.set(key, { until: Date.now() + (report.provider === 'flightaware' ? FRESH_MS.flightaware : FRESH_MS.other), value });
+      cache.set(key, { until: Date.now() + (report.provider === 'aerodatabox' ? FRESH_MS.aerodatabox : FRESH_MS.other), value });
       return value;
     })
     .catch((error: unknown) => {
@@ -58,7 +58,13 @@ export function loadInbound(flight: FlightRow, report: FlightStatusReport): Prom
 }
 
 async function ask(flight: FlightRow, report: FlightStatusReport): Promise<InboundFlight | null> {
-  const found = await withProvider(report.provider, ({ key, gateway, get }) => fetchInbound(report, { key, gateway, date: flight.departure_date }, get));
+  const found = await withProvider(report.provider, ({ key, gateway, instanceUrl, get }) =>
+    report.provider === 'instance'
+      ? fetchPlanarInstanceInbound({ key, instanceUrl, ...statusQueryOf(flight) }, get)
+      : fetchInbound(report, { key, gateway, date: flight.departure_date }, get),
+  );
+  // The instance may have switched to another provider since: two sources are never combined.
+  if (found && found.report.source !== report.source) return null;
   if (!found || found.position || !['departed', 'airborne'].includes(found.report.status) || !allowsOtherLiveSources(report)) return found;
   // AeroDataBox does not always know where the aircraft is: public ADS-B does more often.
   const seen = await loadTrackedAircraft({ registration: report.aircraft?.registration }).catch(() => null);
