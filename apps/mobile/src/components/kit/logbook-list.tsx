@@ -8,8 +8,10 @@ import { Children, isValidElement, cloneElement, type ReactElement, type ReactNo
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatKm } from '@/components/format';
+import { Glyph } from '@/components/flights/glyph';
 import { AppText } from '@/components/ui';
 import { AirlineLogo } from '@/components/flights/airline-logo';
+import { connectionText } from '@/components/flights/connection-link';
 import type { JournalItem } from '@/logbook/journal';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
@@ -47,14 +49,15 @@ export function LogbookGroup({ children }: { children: ReactNode }) {
   return <View>{rows.map((row, index) => cloneElement(row, { first: index === 0, last: index === rows.length - 1 }))}</View>;
 }
 
-/** Background, corners and separator of one inset grouped row. */
+/** Background, corners and separator of one inset grouped row. `square`: no separator, but not the end of the group. */
 function RowFrame({
   first,
   last,
+  square,
   pressed,
   inset,
   children,
-}: RowPosition & { pressed?: boolean; inset: number; children: ReactNode }) {
+}: RowPosition & { square?: boolean; pressed?: boolean; inset: number; children: ReactNode }) {
   const { colors } = useTheme();
   return (
     <View
@@ -62,7 +65,7 @@ function RowFrame({
         styles.frame,
         { backgroundColor: pressed ? colors.surfaceMuted : colors.surface },
         first && styles.firstRow,
-        last && styles.lastRow,
+        last && !square && styles.lastRow,
       ]}
     >
       {children}
@@ -269,8 +272,14 @@ export function openJournalItem(item: Pick<JournalItem, 'kind' | 'id'>): void {
 /**
  * One flight of the journal: route colour dot, codes, date and flight number, distance.
  * Flights open their flight sheet; a recorded track is reachable from the "Track" button.
+ * A line joins the dots of two flights in connection, the one flown first being listed below.
  */
-export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { item: JournalItem; testID?: string }) {
+export function LogbookFlightRow({ item, first, last, linkedAbove, testID }: RowPosition & {
+  item: JournalItem;
+  /** The flight listed above leaves from where this one lands. */
+  linkedAbove?: boolean;
+  testID?: string;
+}) {
   const { t, i18n } = useTranslation();
   const { colors, scheme } = useTheme();
   const known = Boolean(item.from && item.to);
@@ -284,6 +293,8 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
   const openTrack = () => {
     if (item.trackId) router.push({ pathname: '/logbook/track/[id]', params: { id: item.trackId } });
   };
+  // The flight below is in another month: there is no row to join.
+  const connection = item.connection && !last ? connectionText(item.connection, item.from ?? '', t) : null;
   const label = [
     known ? t('logbook.routeA11y', { from: item.from, to: item.to }) : t('logbook.unknownRoute'),
     date,
@@ -291,6 +302,7 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
     km,
     trackButton ? t('logbook.trackRecordedA11y') : null,
     item.simulated ? t('logbook.simulated') : null,
+    connection?.label,
   ]
     .filter(Boolean)
     .join(', ');
@@ -307,8 +319,10 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
       onPress={open}
     >
       {({ pressed }) => (
-        <RowFrame first={first} last={last} pressed={pressed} inset={spacing.lg + 10 + spacing.md}>
+        <RowFrame first={first} last={last || connection !== null} square={!last} pressed={pressed} inset={spacing.lg + 10 + spacing.md}>
           <View style={[styles.row, styles.flightRow]}>
+            {linkedAbove ? <View style={[styles.link, styles.linkUp, { backgroundColor: colors.border }]} /> : null}
+            {connection ? <View style={[styles.link, styles.linkDown, { backgroundColor: colors.border }]} /> : null}
             <View style={[styles.dot, { backgroundColor: dot }]} />
             <View style={styles.flex}>
               <AppText variant="headline" numberOfLines={1} style={[tabular, item.simulated && { color: colors.textMuted }]}>
@@ -355,6 +369,15 @@ export function LogbookFlightRow({ item, first, last, testID }: RowPosition & { 
             </AppText>
             <LogbookSymbol icon={logbookIcons.chevron} size={13} color={colors.textMuted} />
           </View>
+          {connection ? (
+            <View style={styles.connection}>
+              <View style={[styles.link, styles.linkAlong, { backgroundColor: colors.border }]} />
+              <Glyph ios="arrow.triangle.swap" fallback="⇄" size={12} color={connection.tight ? colors.warning : colors.textMuted} />
+              <AppText variant="caption" muted={!connection.tight} numberOfLines={1} style={[styles.shrink, tabular, connection.tight && { color: colors.warning }]}>
+                {connection.label}
+              </AppText>
+            </View>
+          ) : null}
         </RowFrame>
       )}
     </Pressable>
@@ -379,6 +402,12 @@ const styles = StyleSheet.create({
   actionIcon: { width: 22, alignItems: 'center' },
   value: { maxWidth: '50%', textAlign: 'right' },
   dot: { width: 10, height: 10, borderRadius: 5 },
+  // Under the dot, whose centre is 5 points into the row.
+  link: { position: 'absolute', left: spacing.lg + 4, width: 2 },
+  linkUp: { top: 0, bottom: '50%' },
+  linkDown: { top: '50%', bottom: 0 },
+  linkAlong: { top: 0, bottom: 0 },
+  connection: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, minHeight: 24, paddingLeft: spacing.lg + 10 + spacing.md, paddingRight: spacing.lg },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
   flightNumber: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   capsule: {

@@ -404,6 +404,7 @@ export default function LogbookScreen() {
           item={item}
           first={index === 0}
           last={index === section.data.length - 1}
+          linkedAbove={index > 0 && section.data[index - 1]!.connection !== null}
           testID={item.kind === 'flight' ? 'logbook-flight-row' : 'logbook-track-row'}
         />
       )}

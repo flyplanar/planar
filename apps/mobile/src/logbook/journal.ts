@@ -4,12 +4,13 @@
  * A real track linked to a flight is folded into that flight, so nothing is listed twice.
  * Simulations stay listed but carry no recap facts and no globe geometry.
  */
-import { isFlightOver, localDateString, recordedDelay, type LatLon } from '@planar/shared';
+import { isFlightOver, localDateString, recordedDelay, type FlightLeg, type LatLon } from '@planar/shared';
 import { yearRecap, type LoggedFlight, type YearRecap } from '@planar/stats';
 import { getAppDb } from '@/db/app-db';
 import { getFlightStatus } from '@/db/flight-status';
 import { displayFlightNumber } from '@/db/airlines';
 import type { FlightRow } from '@/db/flights';
+import { linkConnections, type Linkable } from './connections';
 import { prunePathCache, simplifiedPath } from './map-data';
 import { loadLogbook, toImportedLoggedFlight, toLoggedFlight, type LogbookEntry } from './summaries';
 
@@ -29,7 +30,7 @@ export interface JournalAirport {
   lon: number;
 }
 
-export interface JournalItem {
+export interface JournalItem extends Linkable {
   key: string;
   kind: 'flight' | 'track';
   /** Flight id for flights, track id for tracks. */
@@ -43,8 +44,6 @@ export interface JournalItem {
   flightNumber: string | null;
   /** Local calendar date, "YYYY-MM-DD". */
   date: string;
-  /** Sort key, ms since epoch. */
-  sortAt: number;
   year: number;
   /** 0 (January) to 11. */
   month: number;
@@ -125,9 +124,24 @@ async function trackItem(entry: LogbookEntry): Promise<JournalItem> {
     month,
     distanceM: entry.stats.distanceM,
     simulated,
+    leg: null,
+    connection: null,
     logged: simulated ? null : { ...toLoggedFlight(entry), year },
     path: path.length > 1 ? thin(path, GLOBE_POINTS) : [],
     airports,
+  };
+}
+
+/** The flight's real times when they are known, else the ones it was saved with. */
+function legOf(flight: FlightRow): FlightLeg {
+  const { dep_actual_at: left, arr_actual_at: landed, departure_date, dep_ident, arr_ident } = flight;
+  const real = left !== null && landed !== null && landed > left;
+  return {
+    departure_date,
+    dep_ident,
+    arr_ident,
+    departure_at: real ? left : flight.departure_at,
+    duration_min: real ? (landed - left) / 60_000 : flight.duration_min,
   };
 }
 
@@ -158,6 +172,8 @@ async function flightItem(flight: FlightRow, track: LogbookEntry | null): Promis
     month,
     distanceM: base.distanceM,
     simulated: false,
+    leg: legOf(flight),
+    connection: null,
     logged: { ...base, airborneS, year, delayMin: recordedDelay(flight) },
     path: recorded.length > 1 ? thin(recorded, GLOBE_POINTS) : ends,
     airports: [
@@ -184,7 +200,7 @@ export async function loadJournal(now = new Date()): Promise<JournalItem[]> {
     items.push(await trackItem(entry));
   }
   for (const flight of flights) items.push(await flightItem(flight, realByFlight.get(flight.id) ?? null));
-  return items.sort((a, b) => b.sortAt - a.sortAt);
+  return linkConnections(items.sort((a, b) => b.sortAt - a.sortAt));
 }
 
 /** Recap facts of every real flight, for badges. */
