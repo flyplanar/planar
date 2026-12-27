@@ -26,3 +26,8 @@ export * from './instance.ts';
 export * from './airlabs.ts';
 export * from './flight-status.ts';
 export * from './import-text.ts';
+export * from './aircraft-trace.ts';
+export * from './route-search.ts';
+export * from './refresh-policy.ts';
+export * from './flight-history.ts';
+export * from './inbound.ts';
