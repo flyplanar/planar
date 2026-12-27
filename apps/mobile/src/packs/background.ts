@@ -46,6 +46,11 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
     }
     const { syncFriends } = await import('@/friends/sync');
     await syncFriends();
+    if (useSettings.getState().notifyFriends) {
+      const [{ refreshFriendStatuses }, { syncFriendAlerts }] = await Promise.all([import('@/friends/status'), import('@/notifications/friend-alerts')]);
+      await refreshFriendStatuses();
+      await syncFriendAlerts();
+    }
     if (!autoPrepare || !(await mayAutoDownload())) {
       if (widgetBackgroundUpdates) await syncNextFlightWidget();
       return BackgroundTask.BackgroundTaskResult.Success;

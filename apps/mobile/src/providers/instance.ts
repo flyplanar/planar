@@ -8,6 +8,7 @@ import { getAppDb } from '@/db/app-db';
 import type { FlightRow } from '@/db/flights';
 import { forgetRisk, keepRisk, type AcceptedRisk } from '@/network/instance-trust';
 import { requestWithTimeout } from '@/network/request';
+import { useSettings } from '@/settings/store';
 import { acquireAppOperationLock } from '@/tracking/reset-guard';
 import { INSTANCE_REDIRECT_URI } from './instance-auth';
 import { forgetInstanceUsage } from './usage';
@@ -190,7 +191,7 @@ export async function revokeAndClearPlanarInstance(): Promise<'revoked' | 'offli
 /** Adds one watch if notifications are allowed and the server is configured. */
 export async function watchFlightOnInstance(flight: FlightRow, locale: 'en' | 'fr'): Promise<'saved' | 'not-configured' | 'not-known-yet' | 'permission-denied'> {
   const credentials = await getPlanarInstanceCredentials();
-  if (!credentials || !flight.carrier || !flight.number) return 'not-configured';
+  if (!useSettings.getState().notifyChanges || !credentials || !flight.carrier || !flight.number) return 'not-configured';
   await ensureNotificationChannel();
   let permission = await Notifications.getPermissionsAsync();
   if (permission.status !== 'granted') permission = await Notifications.requestPermissionsAsync();
@@ -203,7 +204,7 @@ export async function ensureFlightWatchOnInstance(
   flight: FlightRow,
   locale: 'en' | 'fr',
 ): Promise<'saved' | 'not-configured' | 'permission-denied' | 'already-saved' | 'not-known-yet'> {
-  if (!flight.carrier || !flight.number) return 'not-configured';
+  if (!useSettings.getState().notifyChanges || !flight.carrier || !flight.number) return 'not-configured';
   const credentials = await getPlanarInstanceCredentials();
   if (!credentials) return 'not-configured';
   const key = `${WATCH_PREFIX}${flight.id}`;

@@ -56,6 +56,15 @@ interface SettingsState {
   /** Look up photos of the aircraft on Planespotters.net, which then receives their registrations. */
   showAircraftPhotos: boolean;
   setShowAircraftPhotos: (on: boolean) => void;
+  /** Reminders the evening before and the morning of a flight. */
+  notifyReminders: boolean;
+  setNotifyReminders: (on: boolean) => void;
+  /** Delay, gate or cancellation of the user's flights, told by the instance when there is one. */
+  notifyChanges: boolean;
+  setNotifyChanges: (on: boolean) => void;
+  /** Landing of friends' flights, planned on the phone. */
+  notifyFriends: boolean;
+  setNotifyFriends: (on: boolean) => void;
   /** The first-launch introduction has been seen (or skipped). */
   onboardingDone: boolean;
   setOnboardingDone: (done: boolean) => void;
@@ -101,6 +110,12 @@ export const useSettings = create<SettingsState>()(
       setShowAirlineLogos: (showAirlineLogos) => set({ showAirlineLogos }),
       showAircraftPhotos: false,
       setShowAircraftPhotos: (showAircraftPhotos) => set({ showAircraftPhotos }),
+      notifyReminders: true,
+      setNotifyReminders: (notifyReminders) => set({ notifyReminders }),
+      notifyChanges: true,
+      setNotifyChanges: (notifyChanges) => set({ notifyChanges }),
+      notifyFriends: true,
+      setNotifyFriends: (notifyFriends) => set({ notifyFriends }),
       onboardingDone: false,
       setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
     }),
@@ -125,7 +140,7 @@ export const useSettings = create<SettingsState>()(
           relayUrl: typeof saved.relayUrl === 'string' ? relayOrigin(saved.relayUrl, __DEV__) : null,
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -144,6 +159,9 @@ export const useSettings = create<SettingsState>()(
         recordRaw,
         showAirlineLogos,
         showAircraftPhotos,
+        notifyReminders,
+        notifyChanges,
+        notifyFriends,
         onboardingDone,
       }),
     },

@@ -4,6 +4,7 @@
  */
 import { isFlightOver, isReportOutdated, localDateString, type FlightStatusReport } from '@planar/shared';
 import { askPastFlight } from '@/flights/history';
+import { tellFriendLanded } from '@/notifications/friend-alerts';
 import { pause } from '@/flights/refresh';
 import { fetchStatusOf, isRefreshDue, NoKeyError } from '@/providers/flight-status';
 import { friendsChanged } from './activity';
@@ -11,6 +12,8 @@ import { friendFlightStatuses, listFriendFlights, saveFriendFlightStatus, type F
 
 /** The lookups count against the user's quota: soonest first, a few at a time. */
 const MAX_PER_REFRESH = 6;
+
+const hasLanded = (status: FlightStatusReport['status']) => status === 'landed' || status === 'arrived';
 
 const dayFromNow = (days: number) => {
   const day = new Date();
@@ -49,8 +52,10 @@ async function refresh(): Promise<void> {
     try {
       const report = await fetchStatusOf(flight, { automatic: true });
       if (!report) continue;
+      const before = statuses[flight.id]?.status;
       await saveFriendFlightStatus(flight, report);
       friendsChanged();
+      if (before && !hasLanded(before) && hasLanded(report.status)) await tellFriendLanded(flight.id).catch(() => undefined);
     } catch (error) {
       // A provider that refused its key or has no quota left is resting: the next flights are not due.
       if (error instanceof NoKeyError) return;

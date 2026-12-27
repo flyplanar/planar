@@ -1,4 +1,5 @@
 import { AppState } from 'react-native';
+import { useFriendsActivity } from '@/friends/activity';
 
 /** While the app is open, flights are looked at this often; a request only leaves for those that are due. */
 const TICK_MS = 60_000;
@@ -39,4 +40,12 @@ AppState.addEventListener('change', (state) => {
   if (state === 'active') next(700);
   // Leaving the app: ask the system for a refresh when the next flight will need one.
   else if (state === 'background') void import('./background').then((m) => m.scheduleNextRefresh()).catch(() => undefined);
+});
+
+// Friends' flights came, changed or left: their landings are planned again, once things settle.
+let planning: ReturnType<typeof setTimeout> | null = null;
+useFriendsActivity.subscribe((state, previous) => {
+  if (state.version === previous.version) return;
+  if (planning) clearTimeout(planning);
+  planning = setTimeout(() => void import('@/notifications/friend-alerts').then((m) => m.syncFriendAlerts()).catch(() => undefined), 1_500);
 });

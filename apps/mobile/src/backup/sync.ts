@@ -15,6 +15,7 @@ import { NetworkRequestError } from '@/network/request';
 import {
   discoverPlanarInstance,
   ensureFlightWatchOnInstance,
+  requestFlightWatchRemoval,
   getPlanarInstanceCredentials,
   getPlanarInstanceProfile,
   InstanceRequestError,
@@ -380,6 +381,11 @@ async function syncMissingWatches(): Promise<number> {
     await ensureSyncAllowed();
     if (flight.departure_date > localDateString(horizon)) break;
     if (!flight.carrier || !flight.number) continue;
+    if (!useSettings.getState().notifyChanges) {
+      // Switched off while the instance could not be reached: ask again.
+      await interruptible(requestFlightWatchRemoval(flight.id));
+      continue;
+    }
     const result = await interruptible(ensureFlightWatchOnInstance(flight, deviceLanguage()));
     if (result === 'saved') saved++;
   }

@@ -93,6 +93,11 @@ function useReminderLinks() {
       Notifications.clearLastNotificationResponse();
       return;
     }
+    if (typeof url === 'string' && url.startsWith('/friends/flight/')) {
+      router.push({ pathname: '/friends/flight/[id]', params: { id: url.slice('/friends/flight/'.length) } }, { withAnchor: true });
+      Notifications.clearLastNotificationResponse();
+      return;
+    }
     const data = last?.notification.request.content.data;
     if (typeof data?.number !== 'string' || typeof data?.date !== 'string') return;
     void findFlightByNumberDate(data.number, data.date)

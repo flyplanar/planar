@@ -3,18 +3,20 @@
  * maps while on Wi-Fi) and the morning of the flight. Flights only have a date for now, so the
  * times are fixed local hours. Everything is scheduled on the device: no push server.
  */
-import { localDateString } from '@planar/shared';
+import { formatDuration, localDateString } from '@planar/shared';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
 import { Platform } from 'react-native';
 import { listFlights, type FlightRow } from '@/db/flights';
 import { displayFlightNumber } from '@/db/airlines';
+import type { FlightChange } from '@/flights/changes';
 import { t } from '@/i18n';
 import { flightPackStatus } from '@/packs/manager';
+import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
 
 const PREFIX = 'flight-';
-const CHANNEL = 'flights';
+export const FLIGHT_CHANNEL = 'flights';
 const EVE_HOUR = 19;
 const DAY_HOUR = 7;
 /** iOS keeps at most 64 pending local notifications per app. */
@@ -24,9 +26,9 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
 });
 
-async function ensureChannel(): Promise<void> {
+export async function ensureFlightChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(CHANNEL, {
+  await Notifications.setNotificationChannelAsync(FLIGHT_CHANNEL, {
     name: t('reminders.channel'),
     importance: AndroidImportance.DEFAULT,
   });
@@ -56,14 +58,14 @@ async function schedule(id: string, date: Date, title: string, body: string, fli
   await Notifications.scheduleNotificationAsync({
     identifier: id,
     content: { title, body, data: { url: `/flight/${flightId}` } },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: FLIGHT_CHANNEL },
   });
 }
 
 /** Said at once, also while the app is open. */
 export async function notifyCancellation(flight: FlightRow, cancelled: boolean): Promise<void> {
-  if (!(await Notifications.getPermissionsAsync()).granted) return;
-  await ensureChannel();
+  if (!useSettings.getState().notifyChanges || !(await Notifications.getPermissionsAsync()).granted) return;
+  await ensureFlightChannel();
   const route = await routeLabel(flight);
   await Notifications.scheduleNotificationAsync({
     identifier: `cancelled-${flight.id}`,
@@ -72,7 +74,34 @@ export async function notifyCancellation(flight: FlightRow, cancelled: boolean):
       body: t(cancelled ? 'reminders.cancelledBody' : 'reminders.restoredBody'),
       data: { url: `/flight/${flight.id}` },
     },
-    trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
+    trigger: Platform.OS === 'android' ? { channelId: FLIGHT_CHANNEL } : null,
+  });
+}
+
+const changeText = (change: FlightChange): string => {
+  switch (change.kind) {
+    case 'gate':
+      return t('reminders.gate', { gate: change.value });
+    case 'terminal':
+      return t('reminders.terminal', { terminal: change.value });
+    case 'diverted':
+      return t('reminders.diverted');
+    default: {
+      const text = change.kind === 'delay' ? t('reminders.delay', { delay: formatDuration(change.minutes) }) : t('reminders.onTime');
+      if (!change.time) return text;
+      return `${text} · ${t(change.end === 'departure' ? 'reminders.departureAt' : 'reminders.arrivalAt', { time: change.time })}`;
+    }
+  }
+};
+
+/** One notification per flight: a newer change takes the place of the previous one. */
+export async function notifyChanges(flight: FlightRow, changes: readonly FlightChange[]): Promise<void> {
+  if (!useSettings.getState().notifyChanges || !(await Notifications.getPermissionsAsync()).granted) return;
+  await ensureFlightChannel();
+  await Notifications.scheduleNotificationAsync({
+    identifier: `changed-${flight.id}`,
+    content: { title: await routeLabel(flight), body: changes.map(changeText).join('\n'), data: { url: `/flight/${flight.id}` } },
+    trigger: Platform.OS === 'android' ? { channelId: FLIGHT_CHANNEL } : null,
   });
 }
 
@@ -109,11 +138,12 @@ export function syncReminders(): Promise<void> {
 async function doSync(): Promise<void> {
   try {
     if (!(await Notifications.getPermissionsAsync()).granted) return;
-    await ensureChannel();
+    await ensureFlightChannel();
     const pending = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(
       pending.filter((n) => n.identifier.startsWith(PREFIX)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
     );
+    if (!useSettings.getState().notifyReminders) return;
     const { upcoming } = await listFlights(localDateString(new Date()));
     for (const f of upcoming.filter((flight) => flight.cancelled_at === null).slice(0, MAX_FLIGHTS)) {
       const ready = (await flightPackStatus(f.id)).ready;
