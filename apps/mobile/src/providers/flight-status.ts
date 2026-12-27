@@ -44,7 +44,10 @@ export async function setStatusKey(key: string, provider: StatusProviderId = cur
   restingUntil.delete(provider);
   await retryUnknownHistory().catch(() => undefined);
 }
-export const clearStatusKey = (provider: StatusProviderId = current()) => SecureStore.deleteItemAsync(keyName(provider));
+export async function clearStatusKey(provider: StatusProviderId = current()): Promise<void> {
+  await SecureStore.deleteItemAsync(keyName(provider));
+  if (provider !== 'instance') forgetUsage(provider);
+}
 
 /** The provider's key was removed: when it was the one in use, switch to another that still has a key. */
 export async function leaveStatusProvider(removed: StatusProviderId): Promise<void> {
@@ -71,11 +74,22 @@ const request = (url: string, init: { headers: Record<string, string> }) =>
 
 const UNBILLED = new Set([401, 403, 429]);
 
+/** The free AeroDataBox plan answers one request a second, whoever asks: the others wait for their turn. */
+const AERODATABOX_GAP_MS = 1_100;
+let nextAeroDataBoxAt = 0;
+async function aeroDataBoxTurn(): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, nextAeroDataBoxAt);
+  nextAeroDataBoxAt = at + AERODATABOX_GAP_MS;
+  if (at > now) await new Promise<void>((resolve) => setTimeout(resolve, at - now));
+}
+
 /** Requests with the user's key, counted against the month's limit: past it, none leaves. */
 const meteredGet = (provider: StatusProviderId): StatusFetch =>
   provider === 'instance'
     ? request
     : async (url, init) => {
+        if (provider === 'aerodatabox') await aeroDataBoxTurn();
         const cost = spend(provider, url);
         let res: Awaited<ReturnType<typeof request>>;
         try {
@@ -144,7 +158,7 @@ export async function refreshInstanceFlightStatus(flight: FlightRow): Promise<Fl
   return report;
 }
 
-async function storeReport(flight: FlightRow, report: FlightStatusReport): Promise<void> {
+export async function storeReport(flight: FlightRow, report: FlightStatusReport): Promise<void> {
   await saveFlightStatus(flight.id, report);
   const { followCancellation } = await import('@/flights/cancellation');
   await followCancellation(flight.id, report);

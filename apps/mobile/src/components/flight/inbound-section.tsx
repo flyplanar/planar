@@ -211,7 +211,7 @@ export function InboundSection({ flight, report }: { flight: FlightRow; report: 
     <SheetSection
       title={t('inbound.title')}
       accessory={busy ? <ActivityIndicator size="small" accessibilityLabel={t('inbound.loading')} /> : null}
-      footer={previous.provider === 'aerodatabox' && position ? t('incoming.attribution') : undefined}
+      footer={inbound.positionSource && position ? t('incoming.attribution') : undefined}
     >
       {why ? <SheetRow key="why" icon={{ ios: why.icon, fallback: '!', color: why.color }} label={why.label} subtitle={why.detail} /> : null}
       {origin && !landed ? <InboundMap key="map" from={origin} to={home} here={flying ? here : null} /> : null}

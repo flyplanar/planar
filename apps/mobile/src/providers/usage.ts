@@ -42,7 +42,12 @@ function update(provider: MeteredProvider, change: (usage: ApiUsage | undefined)
 }
 
 export function setUsageCap(provider: MeteredProvider, cap: number): void {
-  useApiUsage.setState((s) => ({ caps: { ...s.caps, [provider]: cap } }));
+  useApiUsage.setState((s) => {
+    const usage = s.usage[provider];
+    // Above the plan known so far: the user may have changed plan, which only the next answer can tell.
+    const larger = usage?.limit != null && cap > usage.limit;
+    return { caps: { ...s.caps, [provider]: cap }, usage: larger ? { ...s.usage, [provider]: { ...usage, limit: null } } : s.usage };
+  });
 }
 
 /** Another key is another account: what the previous one used says nothing about it. */
