@@ -12,7 +12,6 @@ import {
   SettingsValueRow,
 } from '@/components/kit/settings-list';
 import { friendErrorKey } from '@/friends/error-text';
-import { sendInvitation } from '@/friends/share-link';
 import type { Friend } from '@/friends/store';
 import { cannotEndShare, inviteFriend, pendingInvitationLink, removeFriend, setFriendName } from '@/friends/sync';
 import { useFriends } from '@/friends/use-friends';
@@ -47,9 +46,8 @@ function FriendSettings({ friend }: { friend: Friend }) {
     setBusy(true);
     setError(null);
     try {
-      const link = (share && (await pendingInvitationLink(share))) ?? (await inviteFriend({ id: friend.id })).link;
-      setBusy(false);
-      await sendInvitation(link, t);
+      if (!share || !(await pendingInvitationLink(share))) await inviteFriend({ id: friend.id });
+      router.push({ pathname: '/friends/invite', params: { friend: friend.id } });
     } catch (e) {
       setError(t(friendErrorKey(e)));
     } finally {

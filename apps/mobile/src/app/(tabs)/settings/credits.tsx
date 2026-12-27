@@ -67,6 +67,13 @@ const SOFTWARE = [
     license: 'MIT License',
     url: 'https://github.com/Shopify/react-native-skia/blob/main/LICENSE.md',
   },
+  {
+    name: 'toqr',
+    use: 'credits.toqrUse',
+    notice: 'Copyright (c) Phil Pluckthun\nCopyright (c) 650 Industries, Inc. (aka Expo)',
+    license: 'MIT License',
+    url: 'https://github.com/kitten/toqr/blob/main/LICENSE.md',
+  },
 ] as const;
 
 export default function CreditsScreen() {

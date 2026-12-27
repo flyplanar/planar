@@ -113,6 +113,12 @@ export function parseInvitation(text: string, allowLocal = false): Invitation | 
   return null;
 }
 
+/**
+ * The link to put in a QR code. iOS opens the app for the web links of Planar's own relay; for the
+ * others the camera would go through the browser, so the code takes the app's own scheme.
+ */
+export const scannableLink = (link: string) => (link.startsWith(`${DEFAULT_RELAY_URL}/`) ? link : link.replace(/^https:\/\//, 'planar://'));
+
 /** Whether a link is an invitation, valid or not: its secrets must not travel any further in the app. */
 export const looksLikeInvitation = (url: string) => /\/share\/?#/i.test(url);
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import test from 'node:test';
 import {
+  DEFAULT_RELAY_URL,
   flightKeys,
   fromBase64Url,
   invitationLink,
@@ -11,6 +12,7 @@ import {
   PACKET_LIMIT,
   parseInvitation,
   relayOrigin,
+  scannableLink,
   sealPacket,
   toBase64Url,
   unpackFlights,
@@ -150,4 +152,12 @@ test('two identical flights keep distinct, stable keys', () => {
   const keys = flightKeys([flight(), flight(), flight({ number: '7' })]);
   assert.equal(new Set(keys).size, 3);
   assert.deepEqual(flightKeys([flight()]), [keys[0]]);
+});
+
+test('the code to scan opens the app whatever the relay', () => {
+  const tail = `/share/#1.${'A'.repeat(22)}.${'A'.repeat(43)}.${'A'.repeat(43)}`;
+  assert.equal(scannableLink(`${DEFAULT_RELAY_URL}${tail}`), `${DEFAULT_RELAY_URL}${tail}`);
+  const other = scannableLink(`https://relay.example.org${tail}`);
+  assert.equal(other, `planar://relay.example.org${tail}`);
+  assert.equal(parseInvitation(other)?.relay, 'https://relay.example.org');
 });
