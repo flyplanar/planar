@@ -26,16 +26,13 @@ export function FlightCard({
   report,
   cities,
   now,
-  link = true,
   friend,
 }: {
   flight: FlightRow;
   report: FlightStatusReport | null | undefined;
   cities: Record<string, string>;
   now: Date;
-  /** False on a friend's page: the card says all there is to know. */
-  link?: boolean;
-  /** Whose flight this is, when it is not the user's: named on the card, which opens their page. */
+  /** Whose flight this is, when the list mixes several friends: named on the card. */
   friend?: { id: string; name: string };
 }) {
   const { t, i18n } = useTranslation();
@@ -107,16 +104,9 @@ export function FlightCard({
       </View>
     </View>
   );
-  if (!link) {
-    return (
-      <View accessible accessibilityLabel={label}>
-        {card(false)}
-      </View>
-    );
-  }
   return (
-    <Link href={friend ? { pathname: '/friends/[id]', params: { id: friend.id } } : { pathname: '/flight/[id]', params: { id: flight.id } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={friend ? undefined : t('flights.openHint')}>
+    <Link href={{ pathname: flight.source === 'friend' ? '/friends/flight/[id]' : '/flight/[id]', params: { id: flight.id } }} asChild>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('flights.openHint')}>
         {({ pressed }) => card(pressed)}
       </Pressable>
     </Link>

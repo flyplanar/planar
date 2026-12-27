@@ -1,6 +1,6 @@
 import type { FlightStatusReport } from '@planar/shared';
 import { localDateString } from '@planar/shared';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, usePathname } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useFriendsActivity } from './activity';
 import { friendFlightStatuses, listFriendFlights, listFriends, pendingClosings, type Friend, type FriendFlight } from './store';
@@ -26,6 +26,16 @@ function useFriendsData<T>(load: () => Promise<T>): T | null {
   return data?.value ?? null;
 }
 
+export const openFriendFlight = (id: string) => router.push({ pathname: '/friends/flight/[id]', params: { id } });
+
+/** The flight whose sheet is open over a map of friends' flights. */
+export function useOpenFriendFlight(flights: readonly FriendFlight[]): { open: boolean; focused: FriendFlight | null } {
+  const path = /^\/friends\/flight\/([^/]+)$/.exec(usePathname())?.[1];
+  if (!path) return { open: false, focused: null };
+  const id = decodeURIComponent(path);
+  return { open: true, focused: flights.find((f) => f.id === id) ?? null };
+}
+
 const loadFriends = async () => {
   const [friends, closings] = await Promise.all([listFriends(), pendingClosings()]);
   return { friends, closings: closings.length };
@@ -46,6 +56,16 @@ const loadUpcoming = async (): Promise<FriendsFlights> => {
 };
 /** Flights of all friends from yesterday on. */
 export const useUpcomingFriendFlights = (): FriendsFlights | null => useFriendsData(loadUpcoming);
+
+/** One flight of a friend, by its own id. `friend` or `flight` is null once it is no longer shared. */
+export function useFriendFlight(id: string): { friend: Friend | null; flight: FriendFlight | null } | null {
+  const load = useCallback(async () => {
+    const friendId = id.split(':')[0]!;
+    const [friends, flights] = await Promise.all([listFriends(), listFriendFlights({ friendId })]);
+    return { friend: friends.find((f) => f.id === friendId) ?? null, flight: flights.find((f) => f.id === id) ?? null };
+  }, [id]);
+  return useFriendsData(load);
+}
 
 /** Every flight one friend shares. */
 export function useFriendFlights(friendId: string): FriendsFlights | null {

@@ -1,6 +1,6 @@
 import { isFlightOver, PACK_LIMIT_BYTES } from '@planar/shared';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -191,14 +191,49 @@ function OfflineSection({ flight }: { flight: FlightRow }) {
   );
 }
 
+/** What is public about a flight: status, real times, aircraft, route and weather. Shown for a friend's as well. */
+export function FlightFacts({ flight, status, over }: { flight: FlightRow; status: FlightStatusState; over: boolean }) {
+  const { t } = useTranslation();
+  // Current reports say nothing about a flight that is over: weather is shown from the day before on.
+  const showWeather = daysFromToday(flight.departure_date) >= -1;
+  return (
+    <>
+      {/* Once the real times are saved, they replace the status, which is only kept a few days. */}
+      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} />}
+      {over ? <FlownSection flight={flight} /> : null}
+      {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
+      <FlightDetailsSection flight={flight} report={status.report} />
+      <AircraftSection report={status.report} />
+      {showWeather ? (
+        <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
+          <AirportWeather key="dep" ident={flight.dep_ident} label={t('status.departure')} />
+          <AirportWeather key="arr" ident={flight.arr_ident} label={t('status.arrival')} />
+        </SheetSection>
+      ) : null}
+    </>
+  );
+}
+
+/** Asks for the status now. */
+export function RefreshRow({ status, over }: { status: FlightStatusState; over: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <SheetRow
+      icon={{ ios: 'arrow.clockwise', fallback: '↻' }}
+      label={status.busy ? t('status.refreshing') : t(over ? 'flown.fetch' : 'status.refresh')}
+      tone="accent"
+      busy={status.busy}
+      onPress={() => void status.refresh()}
+    />
+  );
+}
+
 /** Leave the flight; opened from a link on its own, there is nothing beneath it to go back to. */
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 /** Everything about a flight below its heading, shared by the map sheet and the Logbook page. */
 function FlightSections({ flight, status }: { flight: FlightRow; status: FlightStatusState }) {
   const { t } = useTranslation();
-  // Current reports say nothing about a flight that is over: weather is shown from the day before on.
-  const showWeather = daysFromToday(flight.departure_date) >= -1;
   const [openedAt] = useState(() => new Date());
   const over = isFlightOver(flight, status.report, openedAt);
 
@@ -214,31 +249,11 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
 
   return (
     <>
-      {/* Once the real times are saved, they replace the status, which is only kept a few days. */}
-      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} />}
-      {over ? <FlownSection flight={flight} /> : null}
-      {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
-      <FlightDetailsSection flight={flight} report={status.report} />
-      <AircraftSection report={status.report} />
-      {showWeather ? (
-        <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
-          <AirportWeather key="dep" ident={flight.dep_ident} label={t('status.departure')} />
-          <AirportWeather key="arr" ident={flight.arr_ident} label={t('status.arrival')} />
-        </SheetSection>
-      ) : null}
+      <FlightFacts flight={flight} status={status} over={over} />
       {over || flight.cancelled_at !== null ? null : <OfflineSection flight={flight} />}
       <SharingSection flight={flight} />
       <SheetSection>
-        {status.hasNumber && status.hasKey ? (
-          <SheetRow
-            key="refresh"
-            icon={{ ios: 'arrow.clockwise', fallback: '↻' }}
-            label={status.busy ? t('status.refreshing') : t(over ? 'flown.fetch' : 'status.refresh')}
-            tone="accent"
-            busy={status.busy}
-            onPress={() => void status.refresh()}
-          />
-        ) : null}
+        {status.hasNumber && status.hasKey ? <RefreshRow key="refresh" status={status} over={over} /> : null}
         <SheetRow key="delete" icon={{ ios: 'trash', fallback: '✕' }} label={t('flights.delete')} tone="destructive" onPress={confirmDelete} />
       </SheetSection>
     </>
@@ -296,11 +311,10 @@ function FlightPage({ flight }: { flight: FlightRow }) {
   );
 }
 
-/** Flight sheet over the Flights map, which shows the route: the sheet starts with the journey. */
-function FlightSheet({ flight }: { flight: FlightRow }) {
+/** Sheet over a map that shows the route: it starts with the journey. */
+export function FlightSheetLayout({ flight, status, onClose, children }: { flight: FlightRow; status: FlightStatusState; onClose: () => void; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const { colors } = useTheme();
-  const status = useFlightStatus(flight);
   const [cities, setCities] = useState<Record<string, string>>({});
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -320,17 +334,26 @@ function FlightSheet({ flight }: { flight: FlightRow }) {
       contentContainerStyle={{ paddingBottom: bottom + spacing.xl }}
       stickyHeaderIndices={[0]}
     >
-      <FlightSheetBar flight={flight} onClose={leave} />
+      <FlightSheetBar flight={flight} onClose={onClose} />
       <View style={styles.content}>
         <FlightJourney flight={flight} report={status.report} cities={cities} now={now} />
-        <FlightSections flight={flight} status={status} />
+        {children}
       </View>
     </ScrollView>
   );
 }
 
+function FlightSheet({ flight }: { flight: FlightRow }) {
+  const status = useFlightStatus(flight);
+  return (
+    <FlightSheetLayout flight={flight} status={status} onClose={leave}>
+      <FlightSections flight={flight} status={status} />
+    </FlightSheetLayout>
+  );
+}
+
 /** Close the sheet when another tab takes over (settings, in flight): it would stay on top of it. */
-function useCloseWithTab(enabled: boolean) {
+export function useCloseWithTab(enabled: boolean) {
   const navigation = useNavigation();
   useEffect(() => {
     if (!enabled) return;

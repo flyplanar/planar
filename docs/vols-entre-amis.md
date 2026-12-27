@@ -14,7 +14,7 @@ Mis à jour le 26 décembre 2026. L’étude de départ (CloudKit, Firebase, Sha
 
 Date, numéro, aéroports de départ et d’arrivée, et l’heure de départ et la durée quand elles sont enregistrées avec le vol. Rien d’autre : ni siège, ni réservation, ni position, ni tracé, ni appareil. Un vol peut être gardé privé.
 
-**Jamais le statut reçu d’un fournisseur** : FlightAware interdit de transmettre ses données à un tiers. Le téléphone de l’ami demande le statut avec sa propre clé ou sa propre instance.
+**Jamais le statut reçu d’un fournisseur** : FlightAware interdit de transmettre ses données à un tiers. Le téléphone de l’ami demande le statut avec sa propre clé ou sa propre instance. C’est ainsi que la fiche d’un vol d’ami montre tout ce qui est public (statut, porte, avion, vol précédent, météo, horaires réels) sans rien demander de plus au partage. Les horaires d’un vol passé ne sont cherchés qu’à la demande, et gardés 7 jours.
 
 ## Où vont les vols d’un ami
 
@@ -30,6 +30,7 @@ Dans des tables à part (`friend_*`), jamais dans `flights` : ils n’entrent ni
 | `src/friends/store.ts` | tables locales |
 | `src/friends/secrets.ts` | jetons et clés, dans le stockage sécurisé |
 | `src/friends/status.ts` | statut des vols d’amis, avec le fournisseur de l’utilisateur |
+| `src/components/friends/friend-flight-screen.tsx` | fiche d’un vol d’ami, avec les mêmes sections que les siens |
 
 ## Limites connues
 

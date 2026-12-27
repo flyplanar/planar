@@ -72,6 +72,7 @@ Détails : [vols-en-direct.md](vols-en-direct.md).
 ## Onglet Amis
 
 - Onglet à part, juste après Vols, avec la carte et le panneau des vols des amis (27 déc.)
+- Fiche complète d’un vol d’ami, à venir ou passé : statut, porte, avion, vol précédent, météo et horaires réels, sans siège ni tracé (27 déc.)
 - Partage sans compte : un lien par ami, à usage unique, valable 7 jours (22 déc.)
 - Vols chiffrés sur le téléphone ; le relais ne peut pas les lire (22 déc.)
 - Chacun peut couper le partage, et les vols de l’ami sont alors effacés (22 déc.)
