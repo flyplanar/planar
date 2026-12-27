@@ -24,7 +24,21 @@
 
 Une requête qui ferait dépasser la limite ne part pas (`BudgetError`), même demandée à la main. La limite se change dans Réglages → Statut des vols. Les vols passés s’arrêtent plus tôt : 50 % de la limite en automatique, 80 % à la demande.
 
-Limites connues : hors RapidAPI, AeroDataBox et AirLabs ne sont comptés que sur ce téléphone. Les requêtes d’une instance sont faites avec sa propre clé et ne sont pas comptées ici. Les prix ont été relevés le 27 décembre 2026.
+Limites connues : hors RapidAPI, AeroDataBox et AirLabs ne sont comptés que sur ce téléphone. Les prix ont été relevés le 27 décembre 2026.
+
+## Avec une instance Planar
+
+L’instance garde ses propres clés, son cache et ses limites ; le téléphone lui pose les mêmes questions qu’à un fournisseur (`packages/shared/src/instance.ts`) :
+
+| Besoin | Route de l’instance | Avec une instance plus ancienne |
+|---|---|---|
+| Statut, et horaires réels d’un vol passé | `/v1/flights/{numéro}/{date}` | fonctionne, sans l’historique payant de FlightAware |
+| Vol sans numéro | `/v1/routes/{départ}/{arrivée}/{date}` | l’app demande de mettre l’instance à jour |
+| Vol précédent de l’avion | `/v1/flights/…/inbound` | la partie n’apparaît pas |
+| Trace d’un vol FlightAware | `/v1/flights/…/track` | pas de trace |
+| Trace des autres vols | adsb.lol, avec l’`icao24` donné par le statut | pas de trace |
+
+La source d’origine reste indiquée dans chaque réponse : les données de FlightAware ne sont jamais complétées par adsb.lol, même à travers l’instance.
 
 ## Vols annulés
 

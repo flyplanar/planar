@@ -14,7 +14,7 @@ La liste de tout ce que fait Planar, de ce qui est en cours et de ce qui est pr�
 
 🚧 = code commencé, 📝 = pas commencé.
 
-Rien en cours : les demandes du 27 décembre 2026 sont livrées sur la branche `feat/friends-tab-live-flights`. Ce qui n’a pas encore pu être essayé est dans [avancement.md](avancement.md#à-vérifier-sur-appareil).
+Rien en cours : les demandes du 27 décembre 2026 sont livrées. Ce qui n’a pas encore pu être essayé est dans [avancement.md](avancement.md#à-vérifier-sur-appareil).
 
 ## Onglet Vols
 
@@ -29,7 +29,7 @@ Rien en cours : les demandes du 27 décembre 2026 sont livrées sur la branche `
 - À la main : numéro, date, départ, arrivée, siège ; recherche d’aéroport hors ligne (20 déc.)
 - Trajet habituel trouvé à partir du numéro de vol, avec adsbdb, sans clé (20 déc.)
 - Carte d’embarquement : appareil photo, image ou pass Wallet (20 déc.)
-- Sans numéro : recherche du vol par trajet et date chez son fournisseur (27 déc.)
+- Sans numéro : recherche du vol par trajet et date chez son fournisseur ou par l’instance (27 déc.)
 
 ### Fiche d’un vol
 
@@ -113,6 +113,7 @@ Détails : [carnet-imports-stats.md](carnet-imports-stats.md).
 - Connexion par le navigateur ou avec un jeton (22 déc.)
 - Sauvegarde automatique des vols et des tracés, et récupération sur un nouveau téléphone (22 déc.)
 - Statut des vols et notifications de changement par l’instance (21 déc.)
+- Par l’instance aussi : recherche d’un vol par trajet, vol précédent de l’avion, vols passés et leur trace (27 déc.)
 - HTTP ou certificat maison acceptés, après un avertissement (22 déc.)
 
 ## Hors de l’app
@@ -141,6 +142,8 @@ Détails : [carnet-imports-stats.md](carnet-imports-stats.md).
   - Carnet sur le web, avec globe et statistiques, et import de vols (22 déc.)
   - HTTPS réglable depuis l’interface (22 déc.)
   - statut par AeroDataBox, FlightAware et AirLabs (22 déc.), interrogés l’un après l’autre (25 déc.)
+  - recherche par trajet, vol précédent de l’avion, historique et trace, et limites d’appels annoncées au téléphone (27 déc.)
+  - Carnet web sans les vols annulés, avec les durées réelles (27 déc.)
 - **relay** : le relais des vols entre amis (22 déc.)
 - **landing** : le site [flyplanar.app](https://flyplanar.app), en français et en anglais, avec les pages de confidentialité et d’aide (23 déc.)
 - **[data](https://github.com/flyplanar/data)** : les données hors ligne, publiées chaque mois (20 déc.)

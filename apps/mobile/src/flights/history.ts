@@ -10,6 +10,7 @@ import {
   fetchFlightAwareHistory,
   fetchFlightAwareTrack,
   fetchFlightStatus,
+  fetchPlanarInstanceTrack,
   FLIGHTAWARE_RECENT_DAYS,
   flightRecordOf,
   flightTrace,
@@ -49,8 +50,8 @@ const ALL_SHARE = 0.8;
 /** adsb.lol serves the current day only. */
 const TRACE_MAX_AGE_MS = 20 * HOUR;
 
-/** Requests a minute allowed on the smallest plan of each provider, as a pause between two flights. */
-const PAUSES: Record<StatusProviderId, number> = { aerodatabox: 1_200, airlabs: 1_200, instance: 1_200, flightaware: 13_000 };
+/** Requests a minute allowed on the smallest plan of each provider, as a pause between two flights. An instance takes 60, and a flight can need two. */
+const PAUSES: Record<StatusProviderId, number> = { aerodatabox: 1_200, airlabs: 1_200, instance: 2_500, flightaware: 13_000 };
 
 /** A FlightAware key without the paid history: its refusal says nothing about the key itself. */
 let noFlightAwareHistory = false;
@@ -88,6 +89,11 @@ async function flownPath(flight: FlightRow, report: FlightStatusReport, now: Dat
     const old = daysAgo(flight, now) > FLIGHTAWARE_RECENT_DAYS;
     if (!id) return null;
     return { positions: await withProvider('flightaware', ({ key, get }) => fetchFlightAwareTrack(key, id, old, get)), source: 'flightaware' };
+  }
+  if (report.provider === 'instance' && report.source === 'flightaware') {
+    if (!report.refs?.flight) return null;
+    const query = statusQueryOf(flight);
+    return { positions: await withProvider('instance', ({ key, instanceUrl, get }) => fetchPlanarInstanceTrack({ key, instanceUrl, ...query }, get)), source: 'flightaware' };
   }
   const hex = report.aircraft?.icao24;
   const landed = flightRecordOf(report)?.arr_actual_at;
