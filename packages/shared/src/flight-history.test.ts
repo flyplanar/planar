@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FlightStatusReport } from './aerodatabox.ts';
-import { flightRecordOf, historyProviders, recordedDelay } from './flight-history.ts';
+import { flightRecordOf, historyProviders, recordedDelay, unclosedRecordOf } from './flight-history.ts';
 import { inboundImpact } from './inbound.ts';
 
 const time = (scheduled: string | null, actual: string | null = null, estimated: string | null = null) => ({ scheduled, estimated, actual });
@@ -24,6 +24,24 @@ test('falls back to the departure delay, and to nothing', () => {
   assert.equal(recordedDelay(noArrival), 20);
   assert.equal(flightRecordOf(report({ status: 'airborne' })), null);
   assert.equal(recordedDelay({ dep_scheduled_at: 0, dep_actual_at: null, arr_scheduled_at: 0, arr_actual_at: 90 * 3_600_000 }), null);
+});
+
+test('an arrival at the gate before the touchdown is not believed', () => {
+  const landed = report({ arrival: { gateTime: time('2026-12-18T23:05:00Z', '2026-12-18T23:05:00Z'), runwayTime: time(null, '2026-12-19T00:22:00Z') } });
+  assert.equal(recordedDelay(flightRecordOf(landed)!), 77);
+});
+
+test('a flight never closed keeps the last times announced', () => {
+  const left = (estimated: string) =>
+    report({
+      status: 'departed',
+      departure: { gateTime: time('2026-12-13T18:40:00Z', '2026-12-13T20:20:00Z'), runwayTime: none },
+      arrival: { gateTime: time('2026-12-13T19:45:00Z', null, estimated), runwayTime: none },
+    });
+  assert.equal(flightRecordOf(left('2026-12-13T21:49:00Z')), null);
+  assert.equal(recordedDelay(unclosedRecordOf(left('2026-12-13T21:49:00Z'))!), 124);
+  assert.equal(recordedDelay(unclosedRecordOf(left('2026-12-13T19:45:00Z'))!), 100);
+  assert.equal(unclosedRecordOf(report({ status: 'scheduled' })), null);
 });
 
 const next = (delayMinutes: number | null) => ({ delayMinutes, departure: { gateTime: time('2026-06-10T12:00:00Z') } }) as unknown as FlightStatusReport;

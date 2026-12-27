@@ -95,3 +95,22 @@ test('a predicted time is never taken for the real one', () => {
   assert.equal(r.arrival.gateTime.estimated, '2026-12-20T17:52:00.000Z');
   assert.equal(r.arrival.gateTime.actual, null);
 });
+
+test('a gate time left before the touchdown gives way to the touchdown', () => {
+  const report = parseAeroDataBox([
+    {
+      number: 'U2 6806',
+      status: 'Arrived',
+      departure: { airport: { iata: 'NCE' }, scheduledTime: { utc: '2026-12-18 20:50Z', local: '2026-12-18 21:50+01:00' } },
+      arrival: {
+        airport: { iata: 'OPO' },
+        scheduledTime: { utc: '2026-12-18 23:05Z', local: '2026-12-18 23:05+00:00' },
+        revisedTime: { utc: '2026-12-18 23:05Z', local: '2026-12-18 23:05+00:00' },
+        runwayTime: { utc: '2026-12-19 00:22Z', local: '2026-12-19 00:22+00:00' },
+      },
+    },
+  ])!;
+  assert.equal(report.arrival.gateTime.actual, null);
+  assert.equal(report.arrival.estimatedLocal, '00:22');
+  assert.equal(report.arrivalDelayMinutes, 77);
+});

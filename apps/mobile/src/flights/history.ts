@@ -19,6 +19,7 @@ import {
   localDateString,
   ProviderError,
   traceTrackPoints,
+  unclosedRecordOf,
   type AircraftPosition,
   type FlightStatusReport,
   type StatusFetch,
@@ -129,7 +130,8 @@ function finalReport(report: FlightStatusReport | null): FlightStatusReport | nu
   return final && flightRecordOf(report) ? report : null;
 }
 
-async function saveOutcome(flight: FlightRow, report: FlightStatusReport, now: Date): Promise<Outcome | null> {
+/** `unclosed`: take the last times announced for a flight its provider never closed. */
+async function saveOutcome(flight: FlightRow, report: FlightStatusReport, now: Date, unclosed = false): Promise<Outcome | null> {
   if (report.status === 'cancelled') {
     // Only a flight planned here and seen in time: an older one would leave the logbook without a word,
     // and a diary or a path says the user flew it.
@@ -137,7 +139,7 @@ async function saveOutcome(flight: FlightRow, report: FlightStatusReport, now: D
     if (planned && daysAgo(flight, now) <= 1 && !(await hasTrack(flight.id))) await storeReport(flight, report);
     return 'done';
   }
-  const record = flightRecordOf(report);
+  const record = flightRecordOf(report) ?? (unclosed ? unclosedRecordOf(report) : null);
   if (!record) {
     if (report.status === 'unknown' || daysAgo(flight, now) > 1 || isFlightOver(flight, report, now)) return null;
     await storeReport(flight, report);
@@ -160,6 +162,7 @@ async function complete(flight: FlightRow, sources: readonly StatusProviderId[],
   if (known) return (await saveOutcome(flight, known, now)) ?? 'unknown';
   let failure: unknown = null;
   let answered = false;
+  let unclosed: FlightStatusReport | null = null;
   for (const provider of sources) {
     if (isResting(provider) || !hasRoom(provider, share)) {
       failure ??= new ProviderError('quota', `${provider} is resting`);
@@ -175,7 +178,10 @@ async function complete(flight: FlightRow, sources: readonly StatusProviderId[],
     answered ||= report !== undefined;
     const outcome = report ? await saveOutcome(flight, report, now) : null;
     if (outcome) return outcome;
+    // Another provider may have seen it arrive; a recent flight may still be closed.
+    if (report && daysAgo(flight, now) > 1 && unclosedRecordOf(report)) unclosed ??= report;
   }
+  if (unclosed) return (await saveOutcome(flight, unclosed, now, true)) ?? 'unknown';
   if (failure && !answered) throw failure;
   return 'unknown';
 }

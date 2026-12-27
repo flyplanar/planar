@@ -15,6 +15,12 @@ const ms = (iso: string | null | undefined): number | null => {
   return Number.isFinite(at) ? at : null;
 };
 
+/** Time at the gate, unless it is earlier than the touchdown: a provider can leave the planned time there. */
+function arrivedAt({ gateTime, runwayTime }: FlightStatusReport['arrival']): number | null {
+  const [gate, runway] = [ms(gateTime.actual), ms(runwayTime.actual)];
+  return gate !== null && runway !== null ? Math.max(gate, runway) : (gate ?? runway);
+}
+
 /** Gate times, or runway ones without them; null while the flight has not arrived for good. */
 export function flightRecordOf(report: FlightStatusReport): FlightRecord | null {
   if (report.status !== 'arrived' && report.status !== 'landed' && report.status !== 'diverted') return null;
@@ -23,7 +29,25 @@ export function flightRecordOf(report: FlightStatusReport): FlightRecord | null 
     dep_scheduled_at: ms(departure.gateTime.scheduled),
     dep_actual_at: ms(departure.gateTime.actual) ?? ms(departure.runwayTime.actual),
     arr_scheduled_at: ms(arrival.gateTime.scheduled),
-    arr_actual_at: ms(arrival.gateTime.actual) ?? ms(arrival.runwayTime.actual),
+    arr_actual_at: arrivedAt(arrival),
+  };
+  return record.arr_actual_at === null && record.dep_actual_at === null ? null : record;
+}
+
+/**
+ * For a flight long over that its provider left on the way: the last times it gave. An arrival still
+ * announced on time says nothing, so the delay then comes from the departure.
+ */
+export function unclosedRecordOf(report: FlightStatusReport): FlightRecord | null {
+  if (report.status !== 'departed' && report.status !== 'airborne') return null;
+  const { departure, arrival } = report;
+  const scheduled = ms(arrival.gateTime.scheduled);
+  const announced = ms(arrival.gateTime.estimated);
+  const record = {
+    dep_scheduled_at: ms(departure.gateTime.scheduled),
+    dep_actual_at: ms(departure.gateTime.actual) ?? ms(departure.runwayTime.actual),
+    arr_scheduled_at: scheduled,
+    arr_actual_at: arrivedAt(arrival) ?? (announced === scheduled ? null : announced),
   };
   return record.arr_actual_at === null && record.dep_actual_at === null ? null : record;
 }

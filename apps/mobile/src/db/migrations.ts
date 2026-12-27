@@ -184,6 +184,12 @@ export const MIGRATIONS: readonly string[] = [
      tries INTEGER NOT NULL,
      next_at INTEGER
    ) WITHOUT ROWID;`,
+  // Ask again about past flights read wrong: those left without times when their provider never closed them,
+  // and the arrivals taken to the minute from the timetable, without any other real time.
+  `UPDATE flights SET arr_actual_at = NULL
+     WHERE dep_actual_at IS NULL AND arr_actual_at = arr_scheduled_at AND record_source = 'aerodatabox';
+   DELETE FROM flight_history_state
+     WHERE flight_id IN (SELECT id FROM flights WHERE dep_actual_at IS NULL AND arr_actual_at IS NULL);`,
 ];
 
 export interface MigrationDatabase {

@@ -145,11 +145,14 @@ const blank = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null
 
 const DEPARTED = new Set<FlightStatus>(['departed', 'airborne', 'landed', 'arrived', 'diverted']);
 
-function endpoint(m: RawMovement | undefined, arrived: boolean): ProviderEndpoint {
+function endpoint(m: RawMovement | undefined, moved: boolean, side: 'departure' | 'arrival'): ProviderEndpoint {
   const scheduled = normaliseTime(m?.scheduledTime?.utc);
-  const estimatedRaw = m?.revisedTime ?? m?.predictedTime;
-  const estimated = normaliseTime(estimatedRaw?.utc);
   const runway = normaliseTime(m?.runwayTime?.utc);
+  const revised = normaliseTime(m?.revisedTime?.utc);
+  // Nobody reaches the gate before touching down: such a revised time was never brought up to date.
+  const stale = side === 'arrival' && runway !== null && revised !== null && Date.parse(revised) < Date.parse(runway);
+  const estimatedRaw = stale ? m?.runwayTime : (m?.revisedTime ?? m?.predictedTime);
+  const estimated = normaliseTime(estimatedRaw?.utc);
   return {
     airport: blank(m?.airport?.icao) ?? '',
     iata: blank(m?.airport?.iata),
@@ -159,7 +162,7 @@ function endpoint(m: RawMovement | undefined, arrived: boolean): ProviderEndpoin
     checkInDesk: blank(m?.checkInDesk),
     baggageBelt: blank(m?.baggageBelt),
     // Once the movement happened, the revised time is the actual one; a predicted time never is.
-    gateTime: { scheduled, estimated, actual: arrived ? normaliseTime(m?.revisedTime?.utc) : null },
+    gateTime: { scheduled, estimated, actual: moved && !stale ? revised : null },
     runwayTime: { scheduled: null, estimated: null, actual: runway },
     scheduledLocal: clock(m?.scheduledTime?.local),
     estimatedLocal: clock(estimatedRaw?.local),
@@ -183,8 +186,8 @@ export function parseAeroDataBox(body: unknown, match: { from?: string | null; t
 
 export function aeroDataBoxReport(f: RawAeroDataBoxFlight, fetchedAt: number): FlightStatusReport {
   const status = STATUS[f.status ?? 'Unknown'] ?? 'unknown';
-  const departure = endpoint(f.departure, DEPARTED.has(status));
-  const arrival = endpoint(f.arrival, status === 'arrived');
+  const departure = endpoint(f.departure, DEPARTED.has(status), 'departure');
+  const arrival = endpoint(f.arrival, status === 'arrived', 'arrival');
   const delay = (e: ProviderEndpoint) =>
     e.gateTime.scheduled && e.gateTime.estimated ? Math.round((Date.parse(e.gateTime.estimated) - Date.parse(e.gateTime.scheduled)) / 60_000) : null;
   return {
