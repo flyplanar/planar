@@ -32,7 +32,7 @@ export function inboundMatters(report: FlightStatusReport | null | undefined, no
 }
 
 /** An answer only holds for the provider and the aircraft it was given for: two sources are never combined. */
-const keyOf = (flight: FlightRow, report: FlightStatusReport) => [flight.id, report.provider, report.refs?.inbound ?? report.aircraft?.registration].join('|');
+const keyOf = (flight: FlightRow, report: FlightStatusReport) => [flight.id, report.provider, report.source, report.refs?.inbound ?? report.aircraft?.registration].join('|');
 
 /** Null when the provider does not know it. A recent answer is reused, also by the Live Activity. */
 export function loadInbound(flight: FlightRow, report: FlightStatusReport): Promise<InboundFlight | null> {
@@ -62,6 +62,7 @@ async function ask(flight: FlightRow, report: FlightStatusReport): Promise<Inbou
     report.provider === 'instance'
       ? fetchPlanarInstanceInbound({ key, instanceUrl, ...statusQueryOf(flight) }, get)
       : fetchInbound(report, { key, gateway, date: flight.departure_date }, get),
+    { secondary: true },
   );
   // The instance may have switched to another provider since: two sources are never combined.
   if (found && found.report.source !== report.source) return null;

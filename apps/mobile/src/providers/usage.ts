@@ -90,11 +90,11 @@ export function summarizeUsage(state: Pick<UsageState, 'usage' | 'caps'>, provid
 /** Whether the provider's monthly limit is reached. An instance refuses by itself, and still answers from its cache. */
 export const isOverBudget = (provider: StatusProviderId): boolean => provider !== 'instance' && summarizeUsage(useApiUsage.getState(), provider).exhausted;
 
-/** Whether less than this share of the limits is used: old flights must not leave today's without requests. */
+/** Whether less than this share of the limits is used: old flights must not leave today's without requests. An instance asked for one flight decides by itself. */
 export function hasRoom(provider: StatusProviderId, share: number): boolean {
   if (provider === 'instance') {
     const { instance } = useApiUsage.getState();
-    if (!instance) return true;
+    if (!instance || share >= 1) return true;
     const { day, month } = currentInstanceUsage(instance, Date.now());
     return [day, month].every(({ used, limit }) => limit === null || used < limit * share);
   }

@@ -196,10 +196,14 @@ export async function fetchStatusOf(flight: FlightRow, { automatic = false }: { 
   return null;
 }
 
-/** Runs one request with a provider's key, and leaves the provider alone if it refuses it. */
+/**
+ * Runs one request with a provider's key, and leaves the provider alone if it refuses it. An instance without
+ * requests left for a `secondary` question still serves the statuses it knows: it is not left alone for that.
+ */
 export async function withProvider<T>(
   provider: StatusProviderId,
   run: (access: { key: string; gateway: AeroDataBoxGateway; instanceUrl?: string; get: StatusFetch }) => Promise<T>,
+  { secondary = false } = {},
 ): Promise<T> {
   const [key, instance] = await Promise.all([getStatusKey(provider), provider === 'instance' ? getPlanarInstanceCredentials() : Promise.resolve(null)]);
   if (!key || (provider === 'instance' && !instance)) throw new NoKeyError(`no ${provider} key`);
@@ -209,7 +213,8 @@ export async function withProvider<T>(
     return answer;
   } catch (error) {
     // Our own limit is checked on every request: raising it takes effect at once.
-    if (error instanceof ProviderError && !(error instanceof BudgetError) && (error.kind === 'quota' || error.kind === 'auth')) restingUntil.set(provider, Date.now() + REST_MS[error.kind]);
+    const spared = error instanceof BudgetError || (secondary && provider === 'instance' && error instanceof ProviderError && error.kind === 'quota');
+    if (!spared && error instanceof ProviderError && (error.kind === 'quota' || error.kind === 'auth')) restingUntil.set(provider, Date.now() + REST_MS[error.kind]);
     throw error;
   }
 }

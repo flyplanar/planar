@@ -71,7 +71,8 @@ async function askInstance(access: InstanceAccess, path: string, get: StatusFetc
   if (response.status === 401) throw new ProviderError('auth', 'The Planar instance rejected its token');
   if (response.status === 429) throw new ProviderError('quota', 'The Planar instance rate limit was reached');
   if (response.status === 400) throw new ProviderError('format', 'The Planar instance rejected the flight query');
-  if (response.status === 503) throw new InstanceLacksError('no-key');
+  // A proxy in front of an instance that restarts answers 503 too.
+  if (response.status === 503 && ((await response.json().catch(() => null)) as { error?: unknown } | null)?.error === 'provider_not_configured') throw new InstanceLacksError('no-key');
   if (response.status < 200 || response.status >= 300) throw new ProviderError('http', `Planar instance returned ${response.status}`);
   const body: unknown = await response.json();
   if (!body || typeof body !== 'object') throw new ProviderError('format', 'The Planar instance returned an invalid response');

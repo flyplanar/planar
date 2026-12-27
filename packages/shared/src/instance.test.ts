@@ -113,7 +113,8 @@ test('a route is searched on the instance, which names its own source', async ()
 test('an instance that is too old, or has no key, says so', async () => {
   const route = { ...access, from: 'NCE', to: 'ORY', date: '2026-12-21' };
   await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(404, {})), { name: 'InstanceLacksError', reason: 'outdated' });
-  await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(503, {})), { name: 'InstanceLacksError', reason: 'no-key' });
+  await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(503, { error: 'provider_not_configured' })), { name: 'InstanceLacksError', reason: 'no-key' });
+  await assert.rejects(fetchPlanarInstanceRoute(route, async () => response(503, null)), { name: 'ProviderError', kind: 'http' });
   assert.equal(await fetchPlanarInstanceInbound(af6, async () => response(404, {})), null);
   assert.deepEqual(await fetchPlanarInstanceTrack(af6, async () => response(404, {})), []);
 });
