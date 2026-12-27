@@ -28,7 +28,9 @@ const MAX_PER_RUN = 2;
 TaskManager.defineTask(PREPARE_TASK, async () => {
   try {
     const brief = isBriefRun();
-    // First, as the system may cut the run short: today's flights, with their widget and Live Activity.
+    // The request that started this run is used up: ask for the next one before anything can cut it short.
+    await scheduleNextRefresh().catch(() => undefined);
+    // Then, as the system may cut the run short: today's flights, with their widget and Live Activity.
     await refreshOwnFlights(1);
     await Promise.all([syncNextFlightWidget(), syncDepartureActivity()]);
     await scheduleNextRefresh().catch(() => undefined);
