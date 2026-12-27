@@ -57,6 +57,7 @@ L'app utilise des modules natifs : il faut un **development build** (`npx expo r
 ## Documentation
 
 - [Cadrage et licences](docs/J0-cadrage.md)
+- [Toutes les fonctionnalités : faites, en cours, prévues](docs/fonctionnalites.md)
 - [Avancement des jalons](docs/avancement.md)
 - [Politique de confidentialité](docs/privacy-policy.md)
 - [Fiches de store et captures](docs/store-listings.md)
