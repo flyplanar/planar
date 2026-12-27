@@ -1,4 +1,4 @@
-import { publicHttpsEndpointOrNull, type AeroDataBoxGateway, type AltitudeUnit, type SpeedUnit, type StatusProviderId, type VerticalSpeedUnit } from '@planar/shared';
+import { DEFAULT_AIRPORT_MARGIN_MIN, publicHttpsEndpointOrNull, type AeroDataBoxGateway, type AltitudeUnit, type SpeedUnit, type StatusProviderId, type VerticalSpeedUnit } from '@planar/shared';
 import { Storage } from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -66,6 +66,12 @@ interface SettingsState {
   /** Landing of friends' flights, planned on the phone. */
   notifyFriends: boolean;
   setNotifyFriends: (on: boolean) => void;
+  /** Minutes to reach each airport the user leaves from, by ident. They give the time to leave. */
+  travelTimes: Record<string, number>;
+  setTravelTime: (airport: string, minutes: number | null) => void;
+  /** Minutes to be at the airport before the departure. */
+  airportMargin: number;
+  setAirportMargin: (minutes: number) => void;
   /** Stats of the logbook the user moved from their default place (see logbook/stats-list.ts). */
   statPlaces: StatPlaces;
   setStatPlace: (id: StatId, place: StatPlace) => void;
@@ -120,6 +126,11 @@ export const useSettings = create<SettingsState>()(
       setNotifyChanges: (notifyChanges) => set({ notifyChanges }),
       notifyFriends: true,
       setNotifyFriends: (notifyFriends) => set({ notifyFriends }),
+      travelTimes: {},
+      setTravelTime: (airport, minutes) =>
+        set(({ travelTimes: { [airport]: _, ...others } }) => ({ travelTimes: minutes === null ? others : { ...others, [airport]: minutes } })),
+      airportMargin: DEFAULT_AIRPORT_MARGIN_MIN,
+      setAirportMargin: (airportMargin) => set({ airportMargin }),
       statPlaces: {},
       setStatPlace: (id, place) => set(({ statPlaces }) => ({ statPlaces: moveStat(statPlaces, id, place) })),
       onboardingDone: false,
@@ -146,7 +157,7 @@ export const useSettings = create<SettingsState>()(
           relayUrl: typeof saved.relayUrl === 'string' ? relayOrigin(saved.relayUrl, __DEV__) : null,
         };
       },
-      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, statPlaces, onboardingDone }) => ({
+      partialize: ({ speedUnit, altitudeUnit, verticalSpeedUnit, dataBaseUrl, overpassUrl, relayUrl, autoPrepare, widgetBackgroundUpdates, autoInstanceBackup, wifiOnly, statusProvider, completeFlights, statusGateway, inflightView, adaptiveSampling, recordRaw, showAirlineLogos, showAircraftPhotos, notifyReminders, notifyChanges, notifyFriends, travelTimes, airportMargin, statPlaces, onboardingDone }) => ({
         speedUnit,
         altitudeUnit,
         verticalSpeedUnit,
@@ -168,6 +179,8 @@ export const useSettings = create<SettingsState>()(
         notifyReminders,
         notifyChanges,
         notifyFriends,
+        travelTimes,
+        airportMargin,
         statPlaces,
         onboardingDone,
       }),

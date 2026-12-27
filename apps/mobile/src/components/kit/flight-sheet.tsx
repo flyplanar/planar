@@ -92,6 +92,7 @@ export function SheetRow({
   accessibilityRole,
   accessibilityHint,
   toggle,
+  accessory,
   children,
 }: {
   icon?: RowIcon;
@@ -108,6 +109,8 @@ export function SheetRow({
   accessibilityHint?: string;
   /** Trailing switch, for a row that turns something on or off. */
   toggle?: { value: boolean; onChange: (value: boolean) => void };
+  /** Trailing control. */
+  accessory?: ReactNode;
   /** Extra content below the label (a progress bar, a raw report…). */
   children?: ReactNode;
 }) {
@@ -140,6 +143,7 @@ export function SheetRow({
           ) : null}
           {busy ? <ActivityIndicator size="small" /> : null}
           {toggle ? <Switch value={toggle.value} onValueChange={toggle.onChange} accessibilityLabel={a11y} /> : null}
+          {accessory}
           {chevron ? <Glyph ios="chevron.right" fallback="›" size={13} color={colors.textMuted} /> : null}
         </View>
         {children}

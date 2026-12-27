@@ -6,6 +6,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AircraftSection } from '@/components/flight/aircraft-section';
 import { CompensationSection } from '@/components/flight/compensation-section';
+import { LeaveSection } from '@/components/flight/leave-section';
 import { MemoriesSection } from '@/components/flight/memories-section';
 import { FlownSection } from '@/components/flight/flown-section';
 import { FlightHero } from '@/components/flight/flight-hero';
@@ -254,6 +255,7 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
     <>
       <FlightFacts flight={flight} status={status} over={over}>
         {over || flight.cancelled_at !== null ? <CompensationSection flight={flight} /> : null}
+        {over || flight.cancelled_at !== null ? null : <LeaveSection flight={flight} report={status.report} now={openedAt} />}
       </FlightFacts>
       {over && flight.cancelled_at === null ? <MemoriesSection flight={flight} /> : null}
       {over || flight.cancelled_at !== null ? null : <OfflineSection flight={flight} />}

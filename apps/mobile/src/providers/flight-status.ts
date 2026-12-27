@@ -164,13 +164,14 @@ export async function refreshInstanceFlightStatus(flight: FlightRow): Promise<Fl
 
 export async function storeReport(flight: FlightRow, report: FlightStatusReport): Promise<void> {
   const { compareWithStored, tellChanges } = await import('@/flights/change-alerts');
-  const { stored, changes } = await compareWithStored(flight, report);
+  const { stored, changes, moved } = await compareWithStored(flight, report);
   await saveFlightStatus(flight.id, stored);
   await saveFlightPlaces(flight.id, flightPlacesOf(report));
   await tellChanges(flight, report, changes).catch(() => undefined);
   const { followCancellation } = await import('@/flights/cancellation');
   await followCancellation(flight.id, report);
   flightsChanged();
+  if (moved) void import('@/notifications/reminders').then(({ syncReminders }) => syncReminders()).catch(() => undefined);
   void syncNextFlightWidget();
   void import('@/widgets/departure-activity').then(({ syncDepartureActivity }) => syncDepartureActivity()).catch(() => undefined);
 }

@@ -3,16 +3,18 @@
  * maps while on Wi-Fi) and the morning of the flight, at fixed local hours; earlier for a flight
  * that leaves early. Everything is scheduled on the device: no push server.
  */
-import { formatDuration, localDateString } from '@planar/shared';
+import { formatDuration, leavePlan, localDateString } from '@planar/shared';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
 import { Platform } from 'react-native';
 import { listFlights, type FlightRow } from '@/db/flights';
 import { displayFlightNumber } from '@/db/airlines';
 import type { FlightChange } from '@/flights/changes';
-import { t } from '@/i18n';
+import i18n, { t } from '@/i18n';
 import { flightPackStatus } from '@/packs/manager';
 import { useSettings } from '@/settings/store';
+import { clockAt } from '@/components/format';
+import { getFlightStatus } from '@/db/flight-status';
 import { syncNextFlightWidget } from '@/widgets/sync';
 
 const PREFIX = 'flight-';
@@ -22,7 +24,10 @@ const DAY_HOUR = 7;
 /** The morning reminder comes at least this long before the departure. */
 const DAY_LEAD_MS = 2 * 3_600_000;
 /** iOS keeps at most 64 pending local notifications per app. */
-const MAX_FLIGHTS = 25;
+const MAX_FLIGHTS = 22;
+/** The time to leave is recalled this long before, for the next flights only. */
+const LEAVE_NOTICE_MS = 15 * 60_000;
+const MAX_LEAVES = 6;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
@@ -107,6 +112,13 @@ export async function notifyChanges(flight: FlightRow, changes: readonly FlightC
   });
 }
 
+let settling: ReturnType<typeof setTimeout> | null = null;
+/** After a setting that is changed tap by tap: once the user is done. */
+export function syncRemindersSoon(): void {
+  if (settling) clearTimeout(settling);
+  settling = setTimeout(() => void syncReminders(), 1_000);
+}
+
 let chain: Promise<void> = Promise.resolve();
 let resetPauses = 0;
 
@@ -145,8 +157,10 @@ async function doSync(): Promise<void> {
     await Promise.all(
       pending.filter((n) => n.identifier.startsWith(PREFIX)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
     );
-    if (!useSettings.getState().notifyReminders) return;
+    const { notifyReminders, travelTimes, airportMargin } = useSettings.getState();
+    if (!notifyReminders) return;
     const { upcoming } = await listFlights(localDateString(new Date()));
+    let leaves = 0;
     for (const f of upcoming.filter((flight) => flight.cancelled_at === null).slice(0, MAX_FLIGHTS)) {
       const ready = (await flightPackStatus(f.id)).ready;
       const route = await routeLabel(f);
@@ -162,6 +176,18 @@ async function doSync(): Promise<void> {
         new Date(Math.min(at(f.departure_date, DAY_HOUR).getTime(), (f.departure_at ?? Infinity) - DAY_LEAD_MS)),
         t('reminders.dayTitle', { route }),
         ready ? t('reminders.dayReady') : t('reminders.dayPrepare'),
+        f.id,
+      );
+      const travel = travelTimes[f.dep_ident];
+      const plan = travel === undefined || leaves >= MAX_LEAVES ? null : leavePlan(f, await getFlightStatus(f.id), travel, airportMargin);
+      if (!plan) continue;
+      leaves++;
+      const place = { lat: f.dep_lat, lon: f.dep_lon };
+      await schedule(
+        `${PREFIX}${f.id}-leave`,
+        new Date(plan.leaveAt - LEAVE_NOTICE_MS),
+        t('reminders.leaveTitle', { time: clockAt(plan.leaveAt, place, i18n.language) }),
+        t('reminders.leaveBody', { airport: f.dep_code, time: clockAt(plan.arriveAt, place, i18n.language), route }),
         f.id,
       );
     }
