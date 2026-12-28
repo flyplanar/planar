@@ -65,8 +65,7 @@ const HISTORY_DAYS: Record<StatusProviderId, number> = { aerodatabox: 364, fligh
 /** Past this, FlightAware only answers its paid tiers. */
 export const FLIGHTAWARE_RECENT_DAYS = 9;
 
-/** Providers to ask about a flight that left `daysAgo` days ago, best first. */
+/** Providers to ask about a flight that left `daysAgo` days ago: the chosen one, when it reaches that far. */
 export function historyProviders(chosen: StatusProviderId, withKey: readonly StatusProviderId[], daysAgo: number): StatusProviderId[] {
-  const reachable = providersFor(chosen, withKey, 0).filter((provider) => daysAgo <= HISTORY_DAYS[provider]);
-  return daysAgo > FLIGHTAWARE_RECENT_DAYS ? reachable.sort((a, b) => Number(a === 'flightaware') - Number(b === 'flightaware')) : reachable;
+  return providersFor(chosen, withKey).filter((provider) => daysAgo <= HISTORY_DAYS[provider]);
 }

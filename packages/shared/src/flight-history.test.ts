@@ -59,11 +59,10 @@ test('an aircraft with time to spare explains nothing', () => {
   assert.equal(impact.earliestDeparture, null);
 });
 
-test('past flights: the provider that still reaches them', () => {
+test('past flights: only the chosen provider, when it reaches that far', () => {
   const both = ['aerodatabox', 'flightaware'] as const;
-  assert.deepEqual(historyProviders('aerodatabox', both, 3), ['flightaware', 'aerodatabox']);
-  assert.deepEqual(historyProviders('aerodatabox', both, 100), ['aerodatabox', 'flightaware']);
-  assert.deepEqual(historyProviders('aerodatabox', both, 900), ['flightaware']);
-  assert.deepEqual(historyProviders('aerodatabox', ['aerodatabox'], 900), []);
+  assert.deepEqual(historyProviders('aerodatabox', both, 3), ['aerodatabox']);
+  assert.deepEqual(historyProviders('aerodatabox', both, 900), []);
+  assert.deepEqual(historyProviders('flightaware', both, 900), ['flightaware']);
   assert.deepEqual(historyProviders('airlabs', ['airlabs'], 5), []);
 });

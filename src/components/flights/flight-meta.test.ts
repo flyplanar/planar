@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { departureInstantOf, type FlightStatusReport } from '@planar/shared';
 import { countdownLabel, daysUntil, delayTone, flightState, withAlpha as flightMetaAlpha } from './flight-meta.ts';
 import { daysFromToday } from '../flight/date.ts';
+import { phaseText, terminalPlate } from '../flight/moment.ts';
 import { isTroubled, phaseOf, statusSummary, timeTone, withAlpha } from '../flight/look.ts';
 
 const t = ((key: string, values?: Record<string, unknown>) => {
@@ -52,8 +53,11 @@ test('flight meta formats calendar countdowns and prioritizes estimated departur
 
 test('flight state suppresses stale scheduled statuses and preserves terminal states', () => {
   const now = new Date('2025-01-02T10:00:00Z');
-  const stale = flightState(flight, report(), now, t);
-  assert.deepEqual(stale, { status: { tone: 'air', label: 'flights.countdown.departed' }, countdown: null });
+  // Nobody confirmed it: about to leave, not gone.
+  assert.deepEqual(flightState(flight, report(), now, t), { status: { tone: 'slight', label: 'phase.name.awaiting' }, countdown: null });
+  assert.equal(flightState(flight, report(), new Date('2025-01-02T11:00:00Z'), t).status?.label, 'phase.name.assumed');
+  // The last seconds before the departure still count down.
+  assert.deepEqual(flightState(flight, report(), new Date('2025-01-02T09:59:50Z'), t), { status: null, countdown: 'flights.countdown.minutes' });
 
   const delayed = flightState(flight, report({ status: 'delayed', delayMinutes: 21 }), new Date('2025-01-02T08:00:00Z'), t);
   assert.equal(delayed.status?.tone, 'late');
@@ -63,7 +67,7 @@ test('flight state suppresses stale scheduled statuses and preserves terminal st
 });
 
 test('a flight whose day has passed is never announced for today', () => {
-  const landed = { status: { tone: 'air', label: 'flights.countdown.landed' }, countdown: null };
+  const landed = { status: { tone: 'air', label: 'phase.name.assumedLanded' }, countdown: null };
   const later = new Date(2025, 0, 6, 18, 0);
   assert.deepEqual(flightState(flight, null, later, t), landed);
   const unknown = { scheduled: null, estimated: null, actual: null };
@@ -86,4 +90,18 @@ test('flight look maps phases, trouble and delay boundaries', () => {
   assert.deepEqual(statusSummary(report({ status: 'arrived', arrivalDelayMinutes: 20 }), t), { tone: 'late', label: 'status.values.arrived' });
   assert.equal(withAlpha('#123456aa', 0.5), '#12345680');
   assert.equal(withAlpha('#123456', 2), '#123456ff');
+});
+
+test('the phase box says what comes next, and only what is known', () => {
+  const at = Date.parse('2025-01-02T10:00:00Z');
+  const more = { leg: null, city: 'New York', countdown: 'demain', report: null };
+  assert.deepEqual(phaseText({ kind: 'taxi', at: at + 20 * 60_000, next: 'takeoff' }, more, at, t), {
+    tone: 'ground', icon: { ios: 'road.lanes', fallback: '⇥' }, title: 'phase.taxi', detail: 'phase.next.takeoff',
+  });
+  assert.equal(phaseText({ kind: 'taxi', at: at - 60_000, next: 'takeoff' }, more, at, t).detail, null);
+  assert.equal(phaseText({ kind: 'airborne', at: null, next: null }, { ...more, leg: 'descent' }, at, t).title, 'phase.leg.descent');
+  assert.equal(phaseText({ kind: 'airborne', at: null, next: null }, more, at, t).title, 'phase.name.airborne');
+  assert.equal(terminalPlate('1'), 'T1');
+  assert.equal(terminalPlate('2F'), 'T2F');
+  assert.equal(terminalPlate('Main'), 'Main');
 });

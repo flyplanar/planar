@@ -10,6 +10,10 @@ export interface IncomingAircraft {
   altitudeFt: number | null;
   groundSpeedKt: number | null;
   trackDeg: number | null;
+  /** It says itself that it is on the ground. */
+  onGround?: boolean;
+  /** Feet per minute, negative in descent. */
+  verticalRateFpm?: number | null;
   positionAgeSeconds: number | null;
   fetchedAt: number;
 }
@@ -74,6 +78,8 @@ async function fetchPosition(
     altitudeFt: altitude,
     groundSpeedKt: number(item.gs),
     trackDeg: number(item.track),
+    onGround: item.alt_baro === 'ground',
+    verticalRateFpm: number(item.baro_rate) ?? number(item.geom_rate),
     positionAgeSeconds: number(item.seen_pos) ?? number(item.seen),
     fetchedAt: now,
   };

@@ -52,6 +52,8 @@ export interface FlightStatusReport {
   arrivalDelayMinutes: number | null;
   /** The provider says the flight may be cancelled, without confirming it. */
   mayBeCancelled: boolean;
+  /** Departure gate announced before the current one (see `withFormerGate`); never sent by a provider. */
+  formerGate?: string | null;
   /** When the provider last updated this flight (ISO), and when we fetched it (ms). */
   updatedAt: string;
   fetchedAt: number;

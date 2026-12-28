@@ -1,8 +1,9 @@
-import { formatDuration, arrivalInstant, departureInstantOf, isFlightOver, type FlightStatusReport } from '@planar/shared';
+import { departureInstantOf, flightMoment, formatDuration, type FlightLegName, type FlightMoment, type FlightStatusReport } from '@planar/shared';
 import type { TFunction } from 'i18next';
 import type { FlightRow } from '@/db/flights';
 import type { statusColor } from '@/theme/brand';
 import { LATE_AFTER_MIN } from '../flight/look.ts';
+import { inTime, nextStep, phaseName } from '../flight/moment.ts';
 
 export type StatusTone = keyof (typeof statusColor)['light'];
 
@@ -20,19 +21,10 @@ export function daysUntil(date: string, now: Date): number {
 export function countdownLabel(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): string {
   const at = departureInstantOf(flight, report);
   if (at !== null && daysUntil(flight.departure_date, now) <= 1) {
-    const minutes = Math.round((at - now.getTime()) / 60_000);
-    if (minutes <= 0) return t('flights.countdown.departed');
-    if (minutes < 60) return t('flights.countdown.minutes', { minutes });
-    if (minutes < 24 * 60) {
-      const hours = Math.floor(minutes / 60);
-      const rest = minutes % 60;
-      return rest
-        ? t('flights.countdown.hoursMinutes', {
-            hours,
-            minutes: String(rest).padStart(2, '0'),
-          })
-        : t('flights.countdown.hours', { hours });
-    }
+    const left = at - now.getTime();
+    // Past its time without news, a flight is about to leave: only its provider can say it has left.
+    if (left <= 0) return t('flights.countdown.imminent');
+    if (left < 24 * 60 * 60_000) return inTime(at, now.getTime(), t);
   }
   const days = daysUntil(flight.departure_date, now);
   if (days <= 0) return t('flights.countdown.today');
@@ -52,59 +44,56 @@ export function delayTone(delay: number | null | undefined): StatusTone {
 export interface FlightState {
   /** Coloured status, or null when the countdown says it all (a plain scheduled flight). */
   status: { tone: StatusTone; label: string } | null;
-  /** Time left before departure, only while the departure is still ahead. */
+  /** Time left before the next step: the departure, then the take-off or the landing when it is known. */
   countdown: string | null;
 }
 
-/** What the clock alone says of a flight: gone, landed, or null while its departure is still ahead. */
-function passedState(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): FlightState | null {
-  const departure = departureInstantOf(flight, report);
-  // Without any time, a flight is over once its day has ended.
-  if (departure === null ? daysUntil(flight.departure_date, now) >= 0 : departure > now.getTime()) return null;
-  const arrival = arrivalInstant(flight, report);
-  const landed = arrival === null ? daysUntil(flight.departure_date, now) < 0 : arrival <= now.getTime();
-  return { status: { tone: 'air', label: t(landed ? 'flights.countdown.landed' : 'flights.countdown.departed') }, countdown: null };
-}
-
 /**
- * Derives a single state from the stored status and the clock. A stored report can be hours old:
- * once its departure time has passed, a pre-departure status ("scheduled", "delayed"…) is stale,
- * so the card says the flight has left instead of showing both "scheduled" and "departed".
+ * Derives a single state from the stored status, the clock and, when there is one, the live position.
+ * A stored report can be hours old: `flightMoment` says what is still true of it.
  */
-export function flightState(flight: FlightRow, report: FlightStatusReport | null | undefined, now: Date, t: TFunction): FlightState {
-  if (!report) {
-    // No provider status: the times saved with the flight still say whether it has left or landed.
-    return passedState(flight, null, now, t) ?? { status: null, countdown: countdownLabel(flight, report, now, t) };
-  }
-  const label = t(`status.values.${report.status}`);
-  switch (report.status) {
+export function flightState(
+  flight: FlightRow,
+  report: FlightStatusReport | null | undefined,
+  now: Date,
+  t: TFunction,
+  moment: FlightMoment = flightMoment(flight, report, now.getTime()),
+  leg: FlightLegName | null = null,
+): FlightState {
+  const next = nextStep(moment, now.getTime(), t);
+  const label = phaseName(moment, leg, t);
+  switch (moment.kind) {
     case 'cancelled':
     case 'diverted':
       return { status: { tone: 'cancelled', label }, countdown: null };
+    case 'awaiting':
+      return { status: { tone: 'slight', label }, countdown: null };
+    case 'taxi':
+      return { status: { tone: 'slight', label }, countdown: next };
     case 'departed':
     case 'airborne':
-      // A report that was never closed does not keep a flight in the air for days.
-      return { status: { tone: 'air', label: isFlightOver(flight, report, now) ? t('flights.countdown.landed') : label }, countdown: null };
+    case 'assumed':
+    case 'assumedLanded':
+      return { status: { tone: 'air', label }, countdown: next };
     case 'landed':
     case 'arrived':
-      return { status: { tone: delayTone(report.arrivalDelayMinutes), label }, countdown: null };
+      return { status: { tone: delayTone(report?.arrivalDelayMinutes), label }, countdown: null };
     default:
       break;
   }
-  const passed = passedState(flight, report, now, t);
-  if (passed) return passed;
   const countdown = countdownLabel(flight, report, now, t);
+  if (!report) return { status: null, countdown };
   if (report.mayBeCancelled) return { status: { tone: 'late', label: t('status.mayBeCancelled') }, countdown };
   const delay = report.delayMinutes;
   if (delay != null && delay >= 1) return { status: { tone: delayTone(delay), label: t('flights.delayed', { delay: formatDuration(delay) }) }, countdown };
   if (delay != null && delay < 0) return { status: { tone: 'early', label: t('flights.early', { delay: formatDuration(-delay) }) }, countdown };
   switch (report.status) {
     case 'delayed':
-      return { status: { tone: 'late', label }, countdown };
+      return { status: { tone: 'late', label: t('status.values.delayed') }, countdown };
     case 'boarding':
       return { status: { tone: 'air', label }, countdown };
     case 'on_time':
-      return { status: { tone: 'onTime', label }, countdown };
+      return { status: { tone: 'onTime', label: t('status.values.on_time') }, countdown };
     default:
       // "scheduled" or "unknown": the countdown alone reads better than a grey word beside it.
       return { status: null, countdown };

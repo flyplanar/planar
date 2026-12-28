@@ -12,17 +12,12 @@ const flight = (hours: number) => {
   return { departure_date: date, departure_at: at, duration_min: 90 };
 };
 
-test('both keys: FlightAware close to the day, AeroDataBox further away', () => {
-  const keys = ['aerodatabox', 'flightaware'] as const;
-  assert.deepEqual(providersFor('aerodatabox', keys, 0), ['flightaware', 'aerodatabox']);
-  assert.deepEqual(providersFor('flightaware', keys, 1), ['flightaware', 'aerodatabox']);
-  assert.deepEqual(providersFor('flightaware', keys, 2), ['aerodatabox', 'flightaware']);
-});
-
-test('one key, or an instance chosen on purpose, is asked alone', () => {
-  assert.deepEqual(providersFor('aerodatabox', ['aerodatabox'], 0), ['aerodatabox']);
-  assert.deepEqual(providersFor('instance', ['instance', 'aerodatabox', 'flightaware'], 0), ['instance']);
-  assert.deepEqual(providersFor('airlabs', ['aerodatabox'], 0), []);
+test('only the chosen provider is ever asked, whatever other keys there are', () => {
+  const keys = ['aerodatabox', 'flightaware', 'instance'] as const;
+  assert.deepEqual(providersFor('aerodatabox', keys), ['aerodatabox']);
+  assert.deepEqual(providersFor('flightaware', keys), ['flightaware']);
+  assert.deepEqual(providersFor('instance', keys), ['instance']);
+  assert.deepEqual(providersFor('airlabs', keys), []);
 });
 
 test('the closer the flight, the shorter the interval', () => {
@@ -41,6 +36,10 @@ test('a finished flight is not asked about any more, a flying one often', () => 
   assert.equal(refreshInterval('aerodatabox', flight(-10), null, now), Infinity);
   const flying = { status: 'airborne', departure: { gateTime: {} }, arrival: { gateTime: {}, runwayTime: {} } } as unknown as FlightStatusReport;
   assert.equal(refreshInterval('flightaware', flight(-1), flying, now), 10 * 60_000);
+  // Taxiing, which only FlightAware tells apart.
+  const left = (provider: string) => ({ ...flying, provider, status: 'departed' }) as unknown as FlightStatusReport;
+  assert.equal(refreshInterval('flightaware', flight(-1), left('flightaware'), now), 5 * 60_000);
+  assert.equal(refreshInterval('aerodatabox', flight(-1), left('aerodatabox'), now), 20 * 60_000);
 });
 
 test('days ahead count calendar days', () => {

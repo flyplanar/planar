@@ -367,6 +367,8 @@ interface RawPosition {
   latitude?: number;
   longitude?: number;
   altitude?: number | null;
+  /** "C" climbing, "D" descending, "-" level. */
+  altitude_change?: string;
   groundspeed?: number | null;
   heading?: number | null;
   timestamp?: string;
@@ -391,7 +393,10 @@ export async function fetchFlightAwarePosition(key: string, id: string, get: Sta
   const res = await get(`${FLIGHTAWARE_BASE}/flights/${encodeURIComponent(id)}/position`, { headers: keyed(key) });
   if (res.status === 404) return null;
   assertOk(res.status);
-  return positionOf(((await res.json()) as { last_position?: RawPosition } | null)?.last_position);
+  const last = ((await res.json()) as { last_position?: RawPosition } | null)?.last_position;
+  const position = positionOf(last);
+  const leg = last?.altitude_change === 'C' ? 'climb' : last?.altitude_change === 'D' ? 'descent' : last?.altitude_change === '-' && (position?.altitudeFt ?? 0) >= 15_000 ? 'cruise' : null;
+  return position && (leg ? { ...position, leg } : position);
 }
 
 /** The path a flight flew, by FlightAware's id. `history` reaches past ten days, on the paid tiers. */

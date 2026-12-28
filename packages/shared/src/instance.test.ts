@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ProviderError } from './aerodatabox.ts';
 import {
+  fetchPlanarInstancePosition,
+  parseInstanceProvider,
   currentInstanceUsage, fetchPlanarInstanceInbound, fetchPlanarInstanceRoute, fetchPlanarInstanceStatus, fetchPlanarInstanceTrack,
   instanceRequestsLeft, isPrivateHost, normalisePlanarInstanceUrl, parseInstanceUsage, planarInstanceUrls,
 } from './instance.ts';
@@ -134,4 +136,17 @@ test('the limits of the instance are read from its answers and start again with 
   assert.equal(instanceRequestsLeft(currentInstanceUsage(usage, now + 2 * 3_600_000)), 30);
   assert.equal(instanceRequestsLeft(parseInstanceUsage('day=3, month=45', now)!), null);
   for (const header of [null, '', 'day=3/30', 'day=x, month=4']) assert.equal(parseInstanceUsage(header, now), null);
+});
+
+test('the position of a flight and the provider of the instance', async () => {
+  const urls: string[] = [];
+  const answer = (status: number, body: unknown): StatusFetch => async (url) => (urls.push(url), { status, headers: new Headers(), json: async () => body }) as never;
+  const position = { t: 1, lat: 22, lon: 110, altitudeFt: 34000, groundSpeedKt: 420, trackDeg: 260 };
+  assert.deepEqual(await fetchPlanarInstancePosition(af6, answer(200, { position, attribution })), position);
+  assert.match(urls[0]!, /\/v1\/flights\/AF6\/2026-12-21\/position\?from=CDG&to=JFK$/);
+  assert.equal(await fetchPlanarInstancePosition(af6, answer(404, { error: 'position_not_found' })), null);
+  assert.deepEqual(parseInstanceProvider({ current: 'flightaware', available: ['aerodatabox', 'flightaware', 'new'], canChange: true }), {
+    current: 'flightaware', available: ['aerodatabox', 'flightaware'], canChange: true,
+  });
+  assert.equal(parseInstanceProvider({ error: 'not_found' }), null);
 });

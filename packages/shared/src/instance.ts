@@ -2,6 +2,7 @@ import { ProviderError, type FlightStatusReport, type StatusFetch } from './aero
 import { isPlace, type AircraftPosition } from './aircraft-trace.ts';
 import type { InboundFlight } from './inbound.ts';
 import type { RouteFlight } from './route-search.ts';
+import type { StatusProviderId } from './status-provider.ts';
 
 export interface PlanarInstanceStatusQuery {
   instanceUrl?: string;
@@ -140,6 +141,27 @@ export async function fetchPlanarInstanceInbound(query: PlanarInstanceStatusQuer
 export async function fetchPlanarInstanceTrack(query: PlanarInstanceStatusQuery, get: StatusFetch): Promise<AircraftPosition[]> {
   const body = await askInstance(query, flightPath(query, '/track'), get);
   return Array.isArray(body?.positions) ? body.positions.flatMap((p) => positionOf(p) ?? []) : [];
+}
+
+/** Where the aircraft of a flight is, when the instance has it from FlightAware; null otherwise, or on an instance too old to tell. */
+export async function fetchPlanarInstancePosition(query: PlanarInstanceStatusQuery, get: StatusFetch): Promise<AircraftPosition | null> {
+  const body = await askInstance(query, flightPath(query, '/position'), get);
+  return body && positionOf(body.position);
+}
+
+/** The provider an instance asks, and those it has a key for. */
+export interface InstanceProvider {
+  current: Exclude<StatusProviderId, 'instance'>;
+  available: Exclude<StatusProviderId, 'instance'>[];
+  /** This account may change it: it is the same for everyone on the instance. */
+  canChange: boolean;
+}
+
+export function parseInstanceProvider(value: unknown): InstanceProvider | null {
+  const body = value as { current?: unknown; available?: unknown; canChange?: unknown } | null;
+  const known = (id: unknown): id is InstanceProvider['current'] => id === 'aerodatabox' || id === 'flightaware' || id === 'airlabs';
+  if (!body || !known(body.current) || !Array.isArray(body.available)) return null;
+  return { current: body.current, available: body.available.filter(known), canChange: body.canChange === true };
 }
 
 export interface InstanceRoute {

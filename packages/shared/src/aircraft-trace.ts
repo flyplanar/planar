@@ -11,6 +11,8 @@ export interface AircraftPosition extends LatLon {
   altitudeFt: number | null;
   groundSpeedKt: number | null;
   trackDeg: number | null;
+  /** Said by the source itself; most only give the altitude. */
+  leg?: 'climb' | 'cruise' | 'descent';
 }
 
 type TraceGet = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown> }>;

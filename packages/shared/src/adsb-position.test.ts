@@ -21,7 +21,7 @@ test('ADS-B registration is validated and fresh position fields are normalized',
   }, 1234);
   assert.deepEqual(aircraft, {
     registration: 'G-KELS', callsign: 'BAW123', type: 'B738', latitude: 51.47, longitude: -0.45,
-    altitudeFt: 35_000, groundSpeedKt: 452, trackDeg: 83, positionAgeSeconds: 2, fetchedAt: 1234,
+    altitudeFt: 35_000, groundSpeedKt: 452, trackDeg: 83, onGround: false, verticalRateFpm: null, positionAgeSeconds: 2, fetchedAt: 1234,
   });
 });
 

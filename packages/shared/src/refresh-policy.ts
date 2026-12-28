@@ -4,6 +4,7 @@
  */
 import type { FlightStatusReport } from './aerodatabox.ts';
 import { arrivalInstant, departureInstantOf, isFlightOver, type FlightTiming } from './flight-end.ts';
+import { tellsTaxi } from './flight-moment.ts';
 import type { StatusProviderId } from './status-provider.ts';
 
 const MINUTE = 60_000;
@@ -16,15 +17,10 @@ export function daysAhead(date: string, now: Date): number {
 }
 
 /**
- * Providers to ask, best first; the next one is only asked when the one before does not know the
- * flight. With both keys, FlightAware (live, richer) takes the flights within a day and AeroDataBox
- * those further away. Any other choice is the user's own provider alone.
+ * The provider to ask: the one the user chose, alone. Another one never stands in for it, even with a
+ * key: FlightAware forbids its data to be a backfill, or to have one.
  */
-export function providersFor(chosen: StatusProviderId, withKey: readonly StatusProviderId[], days: number): StatusProviderId[] {
-  const both = withKey.includes('flightaware') && withKey.includes('aerodatabox');
-  if (both && (chosen === 'flightaware' || chosen === 'aerodatabox')) {
-    return Math.abs(days) <= 1 ? ['flightaware', 'aerodatabox'] : ['aerodatabox', 'flightaware'];
-  }
+export function providersFor(chosen: StatusProviderId, withKey: readonly StatusProviderId[]): StatusProviderId[] {
   return withKey.includes(chosen) ? [chosen] : [];
 }
 
@@ -32,7 +28,7 @@ export function providersFor(chosen: StatusProviderId, withKey: readonly StatusP
 export const LAUNCH_INTERVAL_MS = 15 * MINUTE;
 
 const FINAL = new Set(['landed', 'arrived', 'diverted']);
-const MOVING = new Set(['boarding', 'departed', 'airborne']);
+const MOVING = new Set(['departed', 'airborne']);
 
 /** The flight looks over, but only by a report older than the landing it expected: it may have been delayed since. */
 export function isReportOutdated(flight: FlightTiming, report: FlightStatusReport | null | undefined, now: Date): boolean {
@@ -50,7 +46,8 @@ export function refreshInterval(provider: StatusProviderId, flight: FlightTiming
   if (report && FINAL.has(report.status)) return LAUNCH_INTERVAL_MS;
   // The free AeroDataBox plan has about 200 answers a month: a single flight must not take half of them.
   const live = provider === 'flightaware' || provider === 'instance' ? 5 * MINUTE : 10 * MINUTE;
-  if (report && MOVING.has(report.status)) return 2 * live;
+  // Taxiing, the take-off follows within minutes; other providers say "departed" for the whole flight.
+  if (report && MOVING.has(report.status)) return report.status === 'departed' && tellsTaxi(report) ? live : 2 * live;
 
   const departure = departureInstantOf(flight, report);
   const until = departure !== null ? departure - now.getTime() : daysAhead(flight.departure_date, now) * DAY;
