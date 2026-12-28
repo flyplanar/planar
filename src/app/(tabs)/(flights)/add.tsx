@@ -21,7 +21,7 @@ import { autoPrepare } from '@/packs/run';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { InstanceRequestError, watchFlightOnInstance } from '@/providers/instance';
 import { findRoute } from '@/providers/route-lookup';
-import { routeSearchers } from '@/providers/route-search';
+import { routeSearcher } from '@/providers/route-search';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -126,16 +126,15 @@ export default function AddFlightScreen() {
   const [step, setStep] = useState<'form' | 'flights'>('form');
   const [found, setFound] = useState<string | null>(null);
   useEffect(() => {
-    if (!isDateString(date)) return;
     let active = true;
-    void routeSearchers(date)
-      .then((providers) => active && setCanSearch(providers.length > 0))
+    void routeSearcher()
+      .then((provider) => active && setCanSearch(provider !== null))
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [date]);
-  const searchNext = canSearch && !number.trim();
+  }, []);
+  const searchNext = canSearch && isDateString(date) && !number.trim();
 
   // Each lookup gets a number; editing the flight number or a newer lookup makes older answers stale.
   const lookupSeq = useRef(0);

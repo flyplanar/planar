@@ -2,7 +2,7 @@
  * Status of friends' flights, looked up with this user's own provider or instance: friends only send
  * the flight. An instance answers like any provider, without a watch and without keeping the flight.
  */
-import { isFlightOver, isReportOutdated, localDateString, type FlightStatusReport } from '@planar/shared';
+import { isFlightOver, isReportOutdated, localDateString, withFormerGate, type FlightStatusReport } from '@planar/shared';
 import { askPastFlight } from '@/flights/history';
 import { tellFriendLanded } from '@/notifications/friend-alerts';
 import { pause } from '@/flights/refresh';
@@ -26,8 +26,9 @@ export async function refreshFriendStatus(flight: FriendFlight): Promise<{ repor
   const stored = (await friendFlightStatuses())[flight.id] ?? null;
   const now = new Date();
   const over = isFlightOver(flight, stored, now) && !isReportOutdated(flight, stored, now);
-  const report = await (over ? askPastFlight(flight) : fetchStatusOf(flight));
-  if (!report) return { problem: over ? 'unknown' : 'notFound' };
+  const answer = await (over ? askPastFlight(flight) : fetchStatusOf(flight));
+  if (!answer) return { problem: over ? 'unknown' : 'notFound' };
+  const report = withFormerGate(stored, answer);
   await saveFriendFlightStatus(flight, report);
   friendsChanged();
   return { report };
@@ -53,7 +54,7 @@ async function refresh(): Promise<void> {
       const report = await fetchStatusOf(flight, { automatic: true });
       if (!report) continue;
       const before = statuses[flight.id]?.status;
-      await saveFriendFlightStatus(flight, report);
+      await saveFriendFlightStatus(flight, withFormerGate(statuses[flight.id], report));
       friendsChanged();
       if (before && !hasLanded(before) && hasLanded(report.status)) await tellFriendLanded(flight.id).catch(() => undefined);
     } catch (error) {

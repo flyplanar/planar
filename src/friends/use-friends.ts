@@ -1,7 +1,7 @@
 import type { FlightStatusReport } from '@planar/shared';
 import { localDateString } from '@planar/shared';
 import { router, useFocusEffect, usePathname } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFriendsActivity } from './activity';
 import { friendFlightStatuses, listFriendFlights, listFriends, pendingClosings, type Friend, type FriendFlight } from './store';
 
@@ -12,17 +12,18 @@ import { friendFlightStatuses, listFriendFlights, listFriends, pendingClosings, 
 function useFriendsData<T>(load: () => Promise<T>): T | null {
   const version = useFriendsActivity((s) => s.version);
   const [data, setData] = useState<{ version: number; value: T } | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      load()
-        .then((value) => active && setData({ version, value }))
-        .catch(() => undefined);
-      return () => {
-        active = false;
-      };
-    }, [load, version]),
-  );
+  const read = useCallback(() => {
+    let active = true;
+    load()
+      .then((value) => active && setData({ version, value }))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [load, version]);
+  // Also under the sheet of a flight opened by a link: the map there needs it before the screen was ever on top.
+  useEffect(read, [read]);
+  useFocusEffect(read);
   return data?.value ?? null;
 }
 

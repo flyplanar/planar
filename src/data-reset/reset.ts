@@ -23,6 +23,7 @@ import { clearAircraftPhotoMemoryCache } from '@/providers/aircraft-photo';
 import { clearInboundMemoryCache } from '@/providers/inbound';
 import { clearApiUsage } from '@/providers/usage';
 import { clearIncomingAircraftMemoryCache } from '@/providers/incoming-aircraft';
+import { clearLiveAircraft } from '@/providers/live-aircraft';
 import { clearCurrentAircraftMemoryCache } from '@/providers/current-aircraft';
 import { resetSettingsToDefaults } from '@/settings/store';
 import { resetTrackingMemory, useTracking } from '@/tracking/store';
@@ -338,6 +339,7 @@ function clearMemoryCaches(): void {
     ['incoming aircraft', clearIncomingAircraftMemoryCache],
     ['aircraft photos', clearAircraftPhotoMemoryCache],
     ['current aircraft', clearCurrentAircraftMemoryCache],
+    ['live aircraft', clearLiveAircraft],
     ['logbook map', clearLogbookMapMemoryCache],
     ['flight preparation', () => usePrepare.setState({ byFlight: {} })],
     ['boarding pass handoff', clearScannedPass],

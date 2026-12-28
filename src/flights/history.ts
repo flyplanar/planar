@@ -179,7 +179,7 @@ async function complete(flight: FlightRow, sources: readonly StatusProviderId[],
     answered ||= report !== undefined;
     const outcome = report ? await saveOutcome(flight, report, now) : null;
     if (outcome) return outcome;
-    // Another provider may have seen it arrive; a recent flight may still be closed.
+    // A recent flight may still be closed.
     if (report && daysAgo(flight, now) > 1 && unclosedRecordOf(report)) unclosed ??= report;
   }
   if (unclosed) return (await saveOutcome(flight, unclosed, now, true)) ?? 'unknown';

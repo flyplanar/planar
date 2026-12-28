@@ -21,6 +21,7 @@ import { useFlightsActivity } from '@/flights/activity';
 import { completePastFlights, countPendingFlights } from '@/flights/history';
 import { clearStatusKey, getStatusKey, leaveStatusProvider, refreshAccountUsage, refreshInstanceUsage, setStatusKey, testStatusKey } from '@/providers/flight-status';
 import { getPlanarInstanceCredentials } from '@/providers/instance';
+import { changeInstanceProvider, refreshInstanceProvider, useInstanceProvider } from '@/providers/instance-provider';
 import { setUsageCap, summarizeUsage, useApiUsage } from '@/providers/usage';
 import { useSettings } from '@/settings/store';
 
@@ -65,6 +66,7 @@ export default function StatusSettingsScreen() {
     useCallback(() => {
       void refreshAccountUsage(true);
       void refreshInstanceUsage();
+      void refreshInstanceProvider();
     }, []),
   );
 
@@ -96,6 +98,21 @@ export default function StatusSettingsScreen() {
     limit === null
       ? t('settings.usage.requests', { count: used, value: used.toLocaleString(i18n.language) })
       : t('settings.usage.of', { used: used.toLocaleString(i18n.language), cap: t('settings.usage.requests', { count: limit, value: limit.toLocaleString(i18n.language) }) });
+
+  // The provider behind the instance: the same limits come with it as with a key of one's own.
+  const known = useInstanceProvider((s) => s.choice);
+  const choice = provider === 'instance' && saved ? known : null;
+  const [changing, setChanging] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const change = async (next: Exclude<StatusProviderId, 'instance'>) => {
+    if (next === choice?.current) return;
+    setChanging(true);
+    setRefusal(null);
+    const outcome = await changeInstanceProvider(next);
+    if (outcome !== 'ok') setRefusal(t(outcome === 'refused' ? 'settings.instanceProvider.refused' : 'settings.instanceProvider.error'));
+    setChanging(false);
+  };
+  const flightAware = provider === 'flightaware' || choice?.current === 'flightaware';
 
   const name = STATUS_PROVIDER_INFO[provider].name;
   const signup = provider === 'aerodatabox' ? SIGNUP[gateway] : STATUS_PROVIDER_INFO[provider].signupUrl;
@@ -188,6 +205,7 @@ export default function StatusSettingsScreen() {
 
       <SettingsSection title={t('settings.statusProvider')} footer={t(`settings.statusProviderHints.${provider}`)}>
         <SettingsChoiceRow label={t('settings.statusProvider')} options={providerOptions} value={provider} onChange={chooseProvider} disabled={busy} />
+        {provider === 'flightaware' ? <SettingsMessageRow tone="warning" text={t('settings.flightAwareLimits')} /> : null}
         {provider !== 'aerodatabox' && provider !== 'instance' ? (
           <SettingsLinkRow title={t('settings.statusSignupAt', { name })} onPress={() => void Linking.openURL(signup)} />
         ) : null}
@@ -229,6 +247,23 @@ export default function StatusSettingsScreen() {
           {removeRow}
         </SettingsSection>
       )}
+      {choice ? (
+        <SettingsSection title={t('settings.instanceProvider.title')} footer={t(choice.canChange ? 'settings.instanceProvider.hint' : 'settings.instanceProvider.readOnly')}>
+          {choice.canChange && choice.available.length > 1 ? (
+            <SettingsChoiceRow
+              label={t('settings.statusProvider')}
+              options={choice.available.map((id) => ({ value: id, label: STATUS_PROVIDER_INFO[id].name }))}
+              value={choice.current}
+              onChange={(next) => void change(next)}
+              disabled={changing}
+            />
+          ) : (
+            <SettingsValueRow label={t('settings.statusProvider')} value={STATUS_PROVIDER_INFO[choice.current].name} />
+          )}
+          {flightAware ? <SettingsMessageRow tone="warning" text={t('settings.flightAwareLimits')} /> : null}
+          {refusal ? <SettingsMessageRow tone="warning" text={refusal} /> : null}
+        </SettingsSection>
+      ) : null}
       {instanceUsage ? (
         <SettingsSection title={t('settings.usage.instanceTitle')} footer={t('settings.usage.how.instance')}>
           <SettingsValueRow

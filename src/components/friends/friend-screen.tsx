@@ -90,7 +90,7 @@ export function FriendScreen() {
           onPress={() => router.push({ pathname: '/friends/settings', params: { id } })}
         />
       </Stack.Toolbar>
-      <FlightsMap flights={mapFlights} focused={focused} cities={cities} visibleBottom={top} onOpen={openFriendFlight} />
+      <FlightsMap flights={mapFlights} focused={focused} reports={data?.statuses} cities={cities} visibleBottom={top} onOpen={openFriendFlight} />
       <View style={[styles.sheet, { top, backgroundColor: colors.background, boxShadow: `0 -4px 20px ${withAlpha('#000000', scheme === 'dark' ? 0.5 : 0.12)}` }]}>
         <SectionList
           sections={years}

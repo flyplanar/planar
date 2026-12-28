@@ -1,4 +1,4 @@
-import { distanceM, estimateBlockMinutes, formatDuration, STATUS_PROVIDER_INFO, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
+import { blockTime, formatDuration, STATUS_PROVIDER_INFO, type FlightSign, type FlightStatusReport, type ProviderEndpoint } from '@planar/shared';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -8,13 +8,15 @@ import type { FlightRow } from '@/db/flights';
 import { statusColor } from '@/theme/brand';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
+import { GateSign } from './flight/gate-sign';
 import { Glyph } from './flight/glyph';
 import { timeTone } from './flight/look';
 import type { FlightStatusState } from './flight/use-flight-status';
+import { placesOf, routeLengthM } from './flight/view';
 import { AppText } from './ui';
 
-/** Today's status: departure and arrival times coloured by punctuality, with the provider's attribution. */
-export function FlightStatusCard({ flight, state }: { flight: FlightRow; state: FlightStatusState }) {
+/** Today's status: departure and arrival times coloured by punctuality, the place to go to now, and the provider's attribution. */
+export function FlightStatusCard({ flight, state, sign }: { flight: FlightRow; state: FlightStatusState; sign: FlightSign | null }) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const { report, hasKey, hasNumber, note } = state;
@@ -76,6 +78,7 @@ export function FlightStatusCard({ flight, state }: { flight: FlightRow; state: 
           <Movement kind="arrival" report={report} m={report.arrival} code={flight.arr_code} delay={report.arrivalDelayMinutes} />
         </View>
       ) : null}
+      {report && sign ? <GateSign key="sign" sign={sign} /> : null}
       {note ? (
         <View key="note" style={[styles.block, styles.note]} accessible accessibilityLiveRegion="polite">
           <Glyph ios="exclamationmark.triangle.fill" fallback="⚠" size={15} color={colors.warning} />
@@ -108,79 +111,67 @@ function Movement({
   const shown = (changed ? m.estimatedLocal : (m.scheduledLocal ?? m.estimatedLocal)) ?? null;
   const tone = shown ? statusColor[scheme][timeTone(report, delay)] : colors.textMuted;
   const cancelled = report.status === 'cancelled';
-  const label = kind === 'departure' ? t('status.departure') : t('status.arrival');
-  const delayText = delay ? t('status.delay', { sign: delay > 0 ? '+' : '−', delay: formatDuration(Math.abs(delay)) }) : null;
-  const summary = [
-    `${label} ${m.iata ?? code}`,
-    shown ?? '—',
-    cancelled ? t('status.values.cancelled') : null,
-    changed ? t('flightSheet.wasTime', { time: m.scheduledLocal }) : null,
-    delay ? t(delay > 0 ? 'flightSheet.late' : 'flightSheet.early', { delay: formatDuration(Math.abs(delay)) }) : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const done = !cancelled && !!(m.gateTime.actual ?? m.runwayTime.actual);
+  const label = kind === 'departure' ? t(done ? 'phase.leftAt' : 'status.departure') : t(done ? 'phase.arrivedTime' : 'status.arrival');
+  const punctuality = cancelled
+    ? t('status.values.cancelled')
+    : delay == null || !shown
+      ? null
+      : delay === 0
+        ? t('phase.onTime')
+        : t(delay > 0 ? 'flightSheet.late' : 'flightSheet.early', { delay: formatDuration(Math.abs(delay)) });
+  const summary = [`${label} ${shown ?? '—'}`, m.iata ?? code, changed ? t('flightSheet.wasTime', { time: m.scheduledLocal }) : null, punctuality].filter(Boolean).join(', ');
+  const end = kind === 'arrival';
 
   return (
-    <View style={[styles.movement, kind === 'arrival' ? styles.alignEnd : null]} accessible accessibilityLabel={summary}>
-      <AppText variant="caption" muted style={styles.kicker}>
-        {label} · {m.iata ?? code}
+    <View style={[styles.movement, end ? styles.alignEnd : null]} accessible accessibilityLabel={summary}>
+      <AppText variant="callout" muted numberOfLines={1}>
+        {label}
       </AppText>
-      <AppText style={[styles.time, { color: tone }, cancelled ? styles.struck : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-        {shown ?? '—'}
-      </AppText>
-      {changed || delayText ? (
-        <View style={[styles.sub, kind === 'arrival' ? styles.subEnd : null]}>
-          {changed ? (
-            <AppText variant="callout" muted style={styles.struck}>
-              {m.scheduledLocal}
-            </AppText>
-          ) : null}
-          {delayText ? (
-            <AppText variant="callout" style={[styles.delay, { color: tone }]}>
-              {delayText}
-            </AppText>
-          ) : null}
-        </View>
+      <View style={[styles.sub, end ? styles.subEnd : null]}>
+        <AppText style={[styles.time, { color: tone }, cancelled ? styles.struck : null]} numberOfLines={1}>
+          {shown ?? '—'}
+        </AppText>
+        {changed ? (
+          <AppText variant="callout" muted style={[styles.struck, styles.tabular]}>
+            {m.scheduledLocal}
+          </AppText>
+        ) : null}
+      </View>
+      {punctuality ? (
+        <AppText variant="callout" style={[styles.delay, end ? styles.right : null, { color: tone }]}>
+          {punctuality}
+        </AppText>
       ) : null}
     </View>
   );
 }
 
-/** Plain label and value rows: terminals, desk, gate, belt, seat, aircraft and route facts. */
-export function FlightDetailsSection({ flight, report }: { flight: FlightRow; report: FlightStatusReport | null | undefined }) {
+/** Plain label and value rows: terminals, desk, gate, belt, seat, aircraft and route facts. What the yellow sign shows is left out. */
+export function FlightDetailsSection({ flight, report, sign }: { flight: FlightRow; report: FlightStatusReport | null | undefined; sign: FlightSign | null }) {
   const { t, i18n } = useTranslation();
-  const dep = report?.departure;
-  const arr = report?.arrival;
-  // Statuses are only kept for a few days: after that, the places are those saved with the flight.
-  const places = {
-    depTerminal: dep?.terminal ?? flight.dep_terminal,
-    depDesk: dep?.checkInDesk ?? flight.dep_desk,
-    depGate: dep?.gate ?? flight.dep_gate,
-    arrTerminal: arr?.terminal ?? flight.arr_terminal,
-    arrGate: arr?.gate ?? flight.arr_gate,
-    arrBelt: arr?.baggageBelt ?? flight.arr_belt,
-  };
-  const depCode = dep?.iata ?? flight.dep_code;
-  const arrCode = arr?.iata ?? flight.arr_code;
-  const dist = distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
-  const planned = flight.duration_min && flight.duration_min > 0 ? flight.duration_min : null;
-  const at = (label: string, code: string) => `${label} · ${code}`;
+  const places = placesOf(flight, report);
+  const depCode = report?.departure.iata ?? flight.dep_code;
+  const arrCode = report?.arrival.iata ?? flight.arr_code;
+  const dist = routeLengthM(flight);
+  const time = blockTime(flight, report, dist);
+  const departing = sign?.kind === 'desk' || sign?.kind === 'gate' || sign?.kind === 'terminal';
+  const arriving = !!sign && !departing;
+  const rows = [
+    { key: 'dep-terminal', icon: { ios: 'building.2', fallback: '▦' }, tag: 'terminal', code: depCode, value: departing ? null : places.depTerminal },
+    { key: 'dep-desk', icon: { ios: 'person.crop.rectangle', fallback: '▤' }, tag: 'desk', code: depCode, value: sign?.kind === 'desk' ? null : places.depDesk },
+    { key: 'dep-gate', icon: { ios: 'arrow.up.forward', fallback: '↗' }, tag: 'gate', code: depCode, value: sign?.kind === 'gate' ? null : places.depGate },
+    { key: 'arr-terminal', icon: { ios: 'building.2', fallback: '▦' }, tag: 'terminal', code: arrCode, value: arriving ? null : places.arrTerminal },
+    { key: 'arr-gate', icon: { ios: 'arrow.down.forward', fallback: '↘' }, tag: 'gate', code: arrCode, value: sign?.kind === 'arrivalGate' ? null : places.arrGate },
+    { key: 'arr-belt', icon: { ios: 'suitcase.rolling', fallback: '◫' }, tag: 'belt', code: arrCode, value: sign?.kind === 'belt' ? null : places.arrBelt },
+  ] as const;
 
   return (
     <SheetSection title={t('flightSheet.details')}>
-      {places.depTerminal ? <SheetRow key="dep-terminal" icon={{ ios: 'building.2', fallback: '▦' }} label={at(t('flightSheet.tag.terminal'), depCode)} value={places.depTerminal} /> : null}
-      {places.depDesk ? (
-        <SheetRow key="dep-desk" icon={{ ios: 'person.crop.rectangle', fallback: '▤' }} label={at(t('flightSheet.tag.desk'), depCode)} value={places.depDesk} />
-      ) : null}
-      {places.depGate ? <SheetRow key="dep-gate" icon={{ ios: 'door.left.hand.open', fallback: '▯' }} label={at(t('flightSheet.tag.gate'), depCode)} value={places.depGate} /> : null}
-      {places.arrTerminal ? <SheetRow key="arr-terminal" icon={{ ios: 'building.2', fallback: '▦' }} label={at(t('flightSheet.tag.terminal'), arrCode)} value={places.arrTerminal} /> : null}
-      {places.arrGate ? <SheetRow key="arr-gate" icon={{ ios: 'door.left.hand.open', fallback: '▯' }} label={at(t('flightSheet.tag.gate'), arrCode)} value={places.arrGate} /> : null}
-      {places.arrBelt ? (
-        <SheetRow key="arr-belt" icon={{ ios: 'suitcase.rolling', fallback: '◫' }} label={at(t('flightSheet.tag.belt'), arrCode)} value={places.arrBelt} />
-      ) : null}
+      {rows.map(({ key, icon, tag, code, value }) => (value ? <SheetRow key={key} icon={icon} label={`${t(`flightSheet.tag.${tag}`)} · ${code}`} value={value} /> : null))}
       {flight.seat ? <SheetRow key="seat" icon={{ ios: 'carseat.right', fallback: '◼' }} label={t('flightSheet.seat')} value={flight.seat} /> : null}
       <SheetRow key="distance" icon={{ ios: 'point.topleft.down.to.point.bottomright.curvepath', fallback: '↔' }} label={t('flights.distance')} value={formatKm(dist, i18n.language)} />
-      <SheetRow key="duration" icon={{ ios: 'clock', fallback: '◷' }} label={t(planned ? 'flights.durationPlanned' : 'flights.duration')} value={formatDuration(planned ?? estimateBlockMinutes(dist))} />
+      <SheetRow key="duration" icon={{ ios: 'clock', fallback: '◷' }} label={t(time.estimated ? 'flights.duration' : 'flights.durationPlanned')} value={formatDuration(time.minutes)} />
     </SheetSection>
   );
 }
@@ -193,8 +184,9 @@ const styles = StyleSheet.create({
   divider: { width: StyleSheet.hairlineWidth },
   movement: { flex: 1, gap: 2 },
   alignEnd: { alignItems: 'flex-end' },
-  kicker: { textTransform: 'uppercase', letterSpacing: 0.4 },
-  time: { fontSize: 34, lineHeight: 41, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  right: { textAlign: 'right' },
+  tabular: { fontVariant: ['tabular-nums'] },
+  time: { fontSize: 31, lineHeight: 38, fontWeight: '600', fontVariant: ['tabular-nums'] },
   struck: { textDecorationLine: 'line-through' },
   sub: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
   subEnd: { justifyContent: 'flex-end' },

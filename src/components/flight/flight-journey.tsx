@@ -1,18 +1,19 @@
-import { distanceM, estimateBlockMinutes, formatDuration, type FlightStatusReport } from '@planar/shared';
+import { blockTime, formatDuration, type FlightStatusReport } from '@planar/shared';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AirlineLogo } from '@/components/flights/airline-logo';
-import { flightState } from '@/components/flights/flight-meta';
+import { RouteTrack } from '@/components/flights/route-track';
 import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
 import { formatFlightDate, formatKm } from '@/components/format';
 import { AppText } from '@/components/ui';
 import { shortCity } from '@/db/cities';
 import type { FlightRow } from '@/db/flights';
-import { routeColor, statusColor } from '@/theme/brand';
-import { radius, spacing } from '@/theme/tokens';
+import { routeColor } from '@/theme/brand';
+import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { Glyph } from './glyph';
-import { withAlpha } from './look';
+import { PhaseBox } from './phase-box';
+import { routeLengthM, type FlightView } from './view';
 
 /** Top bar of the flight sheet, kept in place while it scrolls: airline, number, date and close. */
 export function FlightSheetBar({ flight, onClose }: { flight: FlightRow; onClose: () => void }) {
@@ -45,89 +46,52 @@ export function FlightSheetBar({ flight, onClose }: { flight: FlightRow; onClose
   );
 }
 
-/** The journey at a glance: both cities, the route in its map colour, its length and what comes next. */
+/** The journey at a glance: both cities, the aircraft moving along the route in its map colour, and the phase. */
 export function FlightJourney({
   flight,
   report,
+  view,
   cities,
   now,
 }: {
   flight: FlightRow;
   report: FlightStatusReport | null | undefined;
+  view: FlightView;
   cities: Record<string, string>;
-  now: Date;
+  now: number;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors, scheme } = useTheme();
   const accent = routeColor(flight.dep_code, flight.arr_code);
-  const { status, countdown } = flightState(flight, report, now, t);
-  const tone = status ? statusColor[scheme][status.tone] : null;
   const from = cities[flight.dep_ident] ? shortCity(cities[flight.dep_ident]!) : flight.dep_name;
   const to = cities[flight.arr_ident] ? shortCity(cities[flight.arr_ident]!) : flight.arr_name;
-  const dist = distanceM({ lat: flight.dep_lat, lon: flight.dep_lon }, { lat: flight.arr_lat, lon: flight.arr_lon });
-  const km = formatKm(dist, i18n.language);
-  const duration = formatDuration(estimateBlockMinutes(dist));
+  const dist = routeLengthM(flight);
+  const length = `${formatDuration(blockTime(flight, report, dist).minutes)} · ${formatKm(dist, i18n.language)}`;
 
   return (
     <View style={styles.journey}>
-      <View
-        style={styles.ends}
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={[t('flightSheet.routeLabel', { from, to }), duration, km].join(', ')}
-      >
-        <View style={styles.end}>
-          <AppText variant="display" style={styles.code} numberOfLines={1} adjustsFontSizeToFit>
+      <View accessible accessibilityRole="header" accessibilityLabel={[t('flightSheet.routeLabel', { from, to }), length].join(', ')}>
+        <View style={styles.codes}>
+          <AppText variant="display" style={styles.code} numberOfLines={1}>
             {flight.dep_code}
           </AppText>
-          <AppText variant="callout" muted numberOfLines={1}>
-            {from}
-          </AppText>
-        </View>
-        <View style={styles.path}>
-          <AppText variant="caption" muted numberOfLines={1} style={styles.tabular}>
-            {duration}
-          </AppText>
-          <View style={styles.track}>
-            <View style={[styles.dot, { borderColor: accent }]} />
-            <View style={[styles.rule, { backgroundColor: accent }]} />
-            <Glyph ios="airplane" fallback="✈" size={19} color={accent} />
-            <View style={[styles.rule, { backgroundColor: accent }]} />
-            <View style={[styles.dot, { borderColor: accent }]} />
-          </View>
-          <AppText variant="caption" muted numberOfLines={1} style={styles.tabular}>
-            {km}
-          </AppText>
-        </View>
-        <View style={[styles.end, styles.alignEnd]}>
-          <AppText variant="display" style={styles.code} numberOfLines={1} adjustsFontSizeToFit>
+          <RouteTrack progress={view.progress} color={accent} size={21} />
+          <AppText variant="display" style={styles.code} numberOfLines={1}>
             {flight.arr_code}
           </AppText>
-          <AppText variant="callout" muted numberOfLines={1}>
+        </View>
+        <View style={styles.under}>
+          <AppText variant="callout" muted numberOfLines={1} style={styles.city}>
+            {from}
+          </AppText>
+          <AppText variant="caption" muted numberOfLines={1} style={styles.tabular}>
+            {length}
+          </AppText>
+          <AppText variant="callout" muted numberOfLines={1} style={[styles.city, styles.right]}>
             {to}
           </AppText>
         </View>
       </View>
-
-      {countdown || status ? (
-        <View style={styles.next}>
-          {countdown ? (
-            <View style={[styles.pill, { backgroundColor: withAlpha(accent, scheme === 'dark' ? 0.24 : 0.2) }]}>
-              <Glyph ios="clock.fill" fallback="◷" size={13} color={colors.text} />
-              <AppText variant="callout" style={[styles.pillText, styles.tabular]}>
-                {t('flightSheet.takeoff', { when: countdown })}
-              </AppText>
-            </View>
-          ) : null}
-          {status && tone ? (
-            <View style={[styles.pill, { backgroundColor: withAlpha(tone, scheme === 'dark' ? 0.2 : 0.12) }]} accessibilityLiveRegion="polite">
-              <AppText variant="callout" style={[styles.pillText, { color: tone }]}>
-                {status.label}
-              </AppText>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
+      {report === undefined ? null : <PhaseBox flight={flight} report={report} view={view} city={to} now={now} />}
     </View>
   );
 }
@@ -138,15 +102,9 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   journey: { gap: spacing.lg },
-  ends: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  end: { flex: 1, minWidth: 0 },
-  alignEnd: { alignItems: 'flex-end' },
+  codes: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   code: { fontSize: 38, lineHeight: 44, letterSpacing: 0.3 },
-  path: { flex: 1.25, alignItems: 'center', gap: 2 },
-  track: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'stretch' },
-  rule: { flex: 1, height: 2.5, borderRadius: 2 },
-  dot: { width: 9, height: 9, borderRadius: 5, borderWidth: 2.5 },
-  next: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },
-  pillText: { fontWeight: '600' },
+  under: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  city: { flex: 1, minWidth: 0 },
+  right: { textAlign: 'right' },
 });

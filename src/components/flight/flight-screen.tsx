@@ -1,4 +1,4 @@
-import { isFlightOver, PACK_LIMIT_BYTES } from '@planar/shared';
+import { flightSign, isFlightOver, PACK_LIMIT_BYTES } from '@planar/shared';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +15,9 @@ import { FlightJourney, FlightSheetBar } from '@/components/flight/flight-journe
 import { useDisplayFlightNumber } from '@/components/flights/use-display-flight-number';
 import { daysFromToday, useFlightStatus, type FlightStatusState } from '@/components/flight/use-flight-status';
 import { AirportWeather } from '@/components/flight/weather-card';
+import { useNow } from '@/components/flight/use-now';
+import { flightView, placesOf } from '@/components/flight/view';
+import { useFollowAircraft, useLiveAircraft } from '@/providers/live-aircraft';
 import { FlightDetailsSection, FlightStatusCard } from '@/components/flight-status-card';
 import { formatMegabytes } from '@/components/format';
 import { InboundSection } from '@/components/flight/inbound-section';
@@ -206,15 +209,21 @@ export function FlightFacts({ flight, status, over, children }: {
 }) {
   const { t } = useTranslation();
   // Current reports say nothing about a flight that is over: weather is shown from the day before on.
+  const now = useNow();
+  const live = useLiveAircraft(flight.id);
+  const { report } = status;
+  const { moment } = flightView(flight, report, live?.position ?? null, now);
+  const statusShown = !(over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null)) && !!report;
+  const sign = statusShown ? flightSign(placesOf(flight, report), moment, now, report.formerGate) : null;
   const showWeather = daysFromToday(flight.departure_date) >= -1;
   return (
     <>
       {/* Once the real times are saved, they replace the status, which is only kept a few days. */}
-      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} />}
+      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} sign={sign} />}
       {over ? <FlownSection flight={flight} /> : null}
       {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
       {children}
-      <FlightDetailsSection flight={flight} report={status.report} />
+      <FlightDetailsSection flight={flight} report={status.report} sign={sign} />
       <AircraftSection flight={flight} report={status.report} />
       {showWeather ? (
         <SheetSection title={t('weather.title')} footer={t('weather.disclaimer')}>
@@ -255,7 +264,7 @@ function FlightSections({ flight, status }: { flight: FlightRow; status: FlightS
   return (
     <>
       <FlightFacts flight={flight} status={status} over={over}>
-        {over || flight.cancelled_at !== null ? <CompensationSection flight={flight} /> : null}
+        {over || flight.cancelled_at !== null ? <CompensationSection flight={flight} report={status.report} /> : null}
         {over || flight.cancelled_at !== null ? null : <LeaveSection flight={flight} report={status.report} now={openedAt} />}
         {flight.cancelled_at === null ? <EncountersSection flight={flight} over={over} /> : null}
       </FlightFacts>
@@ -328,14 +337,15 @@ export function FlightSheetLayout({ flight, status, onClose, children }: { fligh
   const { bottom } = useSafeAreaInsets();
   const { colors } = useTheme();
   const [cities, setCities] = useState<Record<string, string>>({});
-  const [now, setNow] = useState(() => new Date());
+  const now = useNow();
+  useFollowAircraft(flight, status.report);
+  const live = useLiveAircraft(flight.id);
+  const view = flightView(flight, status.report, live?.position ?? null, now);
   useEffect(() => {
     let active = true;
     void loadCities([flight]).then((c) => active && setCities(c));
-    const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => {
       active = false;
-      clearInterval(timer);
     };
   }, [flight]);
 
@@ -350,7 +360,7 @@ export function FlightSheetLayout({ flight, status, onClose, children }: { fligh
     >
       <FlightSheetBar flight={flight} onClose={onClose} />
       <View style={styles.content}>
-        <FlightJourney flight={flight} report={status.report} cities={cities} now={now} />
+        <FlightJourney flight={flight} report={status.report} view={view} cities={cities} now={now} />
         {children}
       </View>
     </ScrollView>

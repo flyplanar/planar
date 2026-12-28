@@ -10,6 +10,8 @@ export function friendColor(friendId: string): string {
   return COLORS[hash % COLORS.length]!;
 }
 
+export const initialOf = (name: string): string => [...name.trim()][0]?.toLocaleUpperCase() ?? '?';
+
 export function FriendAvatar({ id, name, size = 36 }: { id: string; name: string; size?: number }) {
   return (
     <View
@@ -18,7 +20,7 @@ export function FriendAvatar({ id, name, size = 36 }: { id: string; name: string
       style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: friendColor(id) }]}
     >
       <Text allowFontScaling={false} style={[styles.initial, { fontSize: size * 0.44, lineHeight: size * 0.56 }]}>
-        {[...name.trim()][0]?.toLocaleUpperCase() ?? '?'}
+        {initialOf(name)}
       </Text>
     </View>
   );

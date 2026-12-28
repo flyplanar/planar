@@ -7,7 +7,7 @@ import { getFlightStatus } from '@/db/flight-status';
 import { useFlightsActivity } from '@/flights/activity';
 import { completeFlight } from '@/flights/history';
 import { useFriendsActivity } from '@/friends/activity';
-import { isRefreshDue, NoKeyError, refreshFlightStatus, statusSources } from '@/providers/flight-status';
+import { isRefreshDue, NoKeyError, refreshFlightStatus, statusSource } from '@/providers/flight-status';
 import { useSettings } from '@/settings/store';
 
 export { daysFromToday } from './date.ts';
@@ -88,11 +88,11 @@ export function useStatusFrom<F extends FlightRow>(source: StatusSource<F>, flig
     useCallback(() => {
       let active = version >= 0;
       void (async () => {
-        const [stored, sources] = await Promise.all([source.read(flight), statusSources(flight).catch(() => [])]);
+        const [stored, asked] = await Promise.all([source.read(flight), statusSource().catch(() => null)]);
         if (!active) return;
         setReport(stored);
-        setProvider(sources[0] ?? null);
-        if (!sources.length) setNote(null);
+        setProvider(asked);
+        if (!asked) setNote(null);
         else if (await isRefreshDue(flight, stored).catch(() => false)) if (active) void refresh();
       })();
       return () => {

@@ -3,16 +3,18 @@ import { Link } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatFlightDate, formatKm } from '@/components/format';
+import { flightView } from '@/components/flight/view';
 import { FriendAvatar } from '@/components/friends/avatar';
 import { AppText } from '@/components/ui';
 import { shortCity } from '@/db/cities';
 import type { FlightRow } from '@/db/flights';
+import { useLiveAircraft } from '@/providers/live-aircraft';
 import { routeColor, statusColor } from '@/theme/brand';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { AirlineLogo } from './airline-logo';
 import { flightState, withAlpha } from './flight-meta';
-import { Glyph } from './glyph';
+import { RouteTrack } from './route-track';
 import { useDisplayFlightNumber } from './use-display-flight-number';
 
 const tabular = { fontVariant: ['tabular-nums' as const] };
@@ -42,7 +44,9 @@ export function FlightCard({
   const { colors, scheme } = useTheme();
   const accent = routeColor(flight.dep_code, flight.arr_code);
   const number = useDisplayFlightNumber(flight);
-  const { status, countdown } = flightState(flight, report, now, t);
+  const live = useLiveAircraft(flight.id);
+  const view = flightView(flight, report, live?.position ?? null, now.getTime());
+  const { status, countdown } = flightState(flight, report, now, t, view.moment, view.position?.leg);
   const tone = status ? statusColor[scheme][status.tone] : null;
   const cancelled = status?.tone === 'cancelled';
   const date = formatFlightDate(flight.departure_date, i18n.language);
@@ -86,9 +90,7 @@ export function FlightCard({
       <View style={styles.route}>
         <Endpoint code={flight.dep_code} city={depCity} time={depTime} timeColor={depMoved ? movedColor : colors.text} muted={cancelled} />
         <View style={styles.path}>
-          <View style={[styles.pathLine, { backgroundColor: withAlpha(accent, 0.55) }]} />
-          <Glyph ios="airplane" fallback="✈" size={14} color={accent} />
-          <View style={[styles.pathLine, { backgroundColor: withAlpha(accent, 0.55) }]} />
+          <RouteTrack progress={view.progress} color={accent} size={15} />
         </View>
         <Endpoint code={flight.arr_code} city={arrCity} time={arrTime} timeColor={arrMoved ? movedColor : colors.text} muted={cancelled} end />
       </View>
@@ -188,11 +190,9 @@ const styles = StyleSheet.create({
   path: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
     height: 36,
-    width: 72,
+    width: 104,
   },
-  pathLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, borderRadius: 1 },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',

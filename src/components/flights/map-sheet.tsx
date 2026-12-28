@@ -8,11 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FLIGHT_SHEET_REST } from '@/components/flight/sheet-detents';
 import { useTabBarClearance } from '@/components/tab-clearance';
 import { AppText } from '@/components/ui';
+import type { FlightStatusReport } from '@planar/shared';
 import type { FlightRow } from '@/db/flights';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import { withAlpha } from './flight-meta';
-import { FlightsMap } from './flights-map';
+import { FlightsMap, type MapBadge } from './flights-map';
 import { Glyph } from './glyph';
 import { setCollapsed, useMapSheetState, type MapTab } from './map-sheet-state';
 
@@ -33,6 +34,8 @@ export function MapSheet({
   flights,
   focused = null,
   open = false,
+  reports,
+  badges,
   cities,
   onOpen,
   children,
@@ -47,6 +50,9 @@ export function MapSheet({
   focused?: FlightRow | null;
   /** A flight sheet covers this screen (its flight may still be loading). */
   open?: boolean;
+  /** Statuses and owners of the flights, for the aircraft on the map. */
+  reports?: Record<string, FlightStatusReport | null>;
+  badges?: Record<string, MapBadge>;
   cities: Record<string, string>;
   /** A route of the map was tapped. */
   onOpen: (flightId: string) => void;
@@ -59,6 +65,12 @@ export function MapSheet({
   const collapsed = useMapSheetState((s) => s.collapsed);
   const shown = useMapSheetState((s) => s.shown);
   useFocusEffect(useCallback(() => useMapSheetState.setState({ shown: tab }), [tab]));
+  // A link opens a flight straight over this screen, which then never was on top.
+  useEffect(() => {
+    if (!open) return;
+    useMapSheetState.setState({ shown: tab, sheet: tab });
+    return () => useMapSheetState.setState({ sheet: null });
+  }, [open, tab]);
   // The tab not on screen waits with an empty sheet, and its content fades in once it is.
   const waiting = shown !== null && shown !== tab;
   const contentOpacity = useSharedValue(1);
@@ -98,6 +110,8 @@ export function MapSheet({
       <FlightsMap
         flights={flights}
         focused={focused}
+        reports={reports}
+        badges={badges}
         waiting={shown !== tab}
         cities={cities}
         visibleBottom={open ? Math.round(insets.top + (height - insets.top) * (1 - FLIGHT_SHEET_REST)) : listTop}

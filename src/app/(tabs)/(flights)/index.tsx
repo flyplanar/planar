@@ -203,6 +203,7 @@ export default function FlightsScreen() {
         flights={mapFlights}
         focused={open.flight}
         open={open.id !== null}
+        reports={data?.reports}
         cities={data?.cities ?? {}}
         onOpen={openFlight}
       >

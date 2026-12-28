@@ -1,4 +1,4 @@
-import { allowsOtherLiveSources, createFlightCallsignTracker, flightIcaoCallsigns, type IncomingAircraft, type JsonFetch } from '@planar/shared';
+import { allowsOtherLiveSources, createFlightCallsignTracker, flightIcaoCallsigns, type FlightStatusReport, type IncomingAircraft, type JsonFetch } from '@planar/shared';
 import { useNetworkState } from 'expo-network';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -71,6 +71,17 @@ function lookupByFlightNumber(key: string | null): Promise<IncomingAircraft | nu
   return callsignTracker.lookup(key, () => callsignsForFlight(key));
 }
 
+/** The aircraft making a flight, from public ADS-B. Its provider must allow it (`allowsOtherLiveSources`). */
+export async function findAircraft(flight: Pick<FlightRow, 'carrier' | 'number'>, report: FlightStatusReport | null): Promise<IncomingAircraft | null> {
+  const recent = report && Date.now() - report.fetchedAt <= STATUS_MAX_AGE_MS ? report : null;
+  const registration = recent?.aircraft?.registration ?? null;
+  if (registration) return loadTrackedAircraft({ registration });
+  // Some providers' `report.number` already contains an IATA prefix (e.g. U26806).
+  // Pair their ICAO operator with the local leg number instead.
+  const callsign = recent?.carrierIcao ? operatorCallsign(recent.carrierIcao, flight.number) : null;
+  return callsign ? loadTrackedAircraft({ callsign }) : lookupByFlightNumber(flightKey(flight.carrier, flight.number));
+}
+
 export interface CurrentAircraftState {
   aircraft: IncomingAircraft | null;
   online: boolean;
@@ -84,7 +95,7 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
   const online = network.isInternetReachable === true;
   const flightId = flight?.id ?? null;
   const flightNumber = flight?.number ?? null;
-  const key = flightKey(flight?.carrier, flightNumber);
+  const carrier = flight?.carrier ?? null;
   const [state, setState] = useState<CurrentAircraftState & { flightId: string | null }>({
     aircraft: null,
     online: false,
@@ -127,20 +138,7 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
             setState({ aircraft: null, online, refreshing: false, error: false, flightId });
             return;
           }
-          const recent = report && Date.now() - report.fetchedAt <= STATUS_MAX_AGE_MS ? report : null;
-
-          let aircraft: IncomingAircraft | null = null;
-          const registration = recent?.aircraft?.registration ?? null;
-          // Some providers' `report.number` already contains an IATA prefix (e.g. U26806).
-          // Pair their ICAO operator with the local leg number instead.
-          const reportCallsign = recent?.carrierIcao ? operatorCallsign(recent.carrierIcao, flightNumber) : null;
-          if (registration) {
-            aircraft = await loadTrackedAircraft({ registration });
-          } else if (reportCallsign) {
-            aircraft = await loadTrackedAircraft({ callsign: reportCallsign });
-          } else {
-            aircraft = await lookupByFlightNumber(key);
-          }
+          const aircraft = await findAircraft({ carrier, number: flightNumber }, report);
           if (active) setState({ aircraft, online, refreshing: false, error: false, flightId });
         } catch {
           if (active) setState((previous) => ({
@@ -159,7 +157,7 @@ export function useCurrentAircraft(flight: FlightRow | null, enabled: boolean): 
         active = false;
         clearInterval(timer);
       };
-    }, [enabled, flightId, flightNumber, key, online]),
+    }, [carrier, enabled, flightId, flightNumber, online]),
   );
 
   return { ...state, aircraft: state.flightId === flightId ? state.aircraft : null, online };

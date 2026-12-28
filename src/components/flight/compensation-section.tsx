@@ -1,4 +1,4 @@
-import { distanceM, formatDuration, possibleCompensation, type Compensation } from '@planar/shared';
+import { allowsOtherLiveSources, distanceM, formatDuration, possibleCompensation, type Compensation, type FlightStatusReport } from '@planar/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking } from 'react-native';
@@ -28,14 +28,16 @@ async function compensationFor(flight: FlightRow, arrivalDelay: number | null): 
 }
 
 /** What the passenger may claim for a long delay or a cancellation, with the official page that explains it. */
-export function CompensationSection({ flight }: { flight: FlightRow }) {
+export function CompensationSection({ flight, report }: { flight: FlightRow; report: FlightStatusReport | null | undefined }) {
   const { t, i18n } = useTranslation();
   const [found, setFound] = useState<{ flight: FlightRow; compensation: Compensation | null } | null>(null);
   const cancelled = flight.cancelled_at !== null;
   // Only the arrival counts, never the departure.
   const delay = flight.arr_actual_at !== null && flight.arr_scheduled_at !== null ? Math.floor((flight.arr_actual_at - flight.arr_scheduled_at) / 60_000) : null;
   const announcedEarly = cancelled && Date.parse(`${flight.departure_date}T12:00:00Z`) - flight.cancelled_at! >= NOTICE_MS;
-  const eligible = !announcedEarly && (cancelled || (delay !== null && delay >= 180 && delay <= 2 * 24 * 60));
+  // FlightAware does not let its data support a claim.
+  const allowed = flight.record_source !== 'flightaware' && allowsOtherLiveSources(report);
+  const eligible = allowed && !announcedEarly && (cancelled || (delay !== null && delay >= 180 && delay <= 2 * 24 * 60));
   useEffect(() => {
     if (!eligible) return;
     let active = true;

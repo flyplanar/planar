@@ -3,10 +3,11 @@
  * AirLabs. Each key is kept in the OS keychain / keystore (not in the settings file) and only sent
  * to its provider (for AeroDataBox, to the gateway the user chose: RapidAPI, API.Market or
  * AeroDataBox itself).
+ *
+ * One source at a time: only the provider chosen in Settings is asked, never another one in its place.
  */
 import {
   BudgetError,
-  daysAhead,
   fetchFlightStatus,
   FLIGHTAWARE_BASE,
   LAUNCH_INTERVAL_MS,
@@ -128,9 +129,9 @@ export async function providersWithKey(): Promise<StatusProviderId[]> {
   return found.flat();
 }
 
-/** Who is asked about a flight, best first. */
-export async function statusSources(flight: Pick<FlightRow, 'departure_date'>, now = new Date()): Promise<StatusProviderId[]> {
-  return providersFor(current(), await providersWithKey(), daysAhead(flight.departure_date, now));
+/** Who is asked: the chosen provider, or nobody without its key. */
+export async function statusSource(): Promise<StatusProviderId | null> {
+  return providersFor(current(), await providersWithKey())[0] ?? null;
 }
 
 /** Not to be asked for now: it refused its key, has no quota left, or the user's monthly limit is reached. */
@@ -140,8 +141,8 @@ export const isResting = (provider: StatusProviderId): boolean => Date.now() < (
 export async function isRefreshDue(flight: FlightRow, report: FlightStatusReport | null): Promise<boolean> {
   if (!flight.carrier || !flight.number) return false;
   const now = new Date();
-  const source = (await statusSources(flight, now)).find((provider) => !isResting(provider));
-  if (!source) return false;
+  const source = await statusSource();
+  if (!source || isResting(source)) return false;
   const interval = refreshInterval(source, flight, report, now);
   const last = Math.max(report?.fetchedAt ?? 0, await lastStatusAttempt(flight.id));
   // A flight nobody knows is not asked about every few minutes.
@@ -157,6 +158,8 @@ export async function refreshFlightStatus(flight: FlightRow, options: { automati
 
 /** Refreshes a watched flight through its configured instance after a push notification. */
 export async function refreshInstanceFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
+  // The instance only told that something changed: the source stays the chosen one.
+  if (current() !== 'instance') return refreshFlightStatus(flight, { automatic: true });
   const report = await askProvider(flight, 'instance');
   if (report) await storeReport(flight, report);
   return report;
@@ -176,29 +179,14 @@ export async function storeReport(flight: FlightRow, report: FlightStatusReport)
   void import('@/widgets/departure-activity').then(({ syncDepartureActivity }) => syncDepartureActivity()).catch(() => undefined);
 }
 
-/**
- * Status of any flight, a friend's included, without storing it. The first provider that knows the
- * flight answers alone: reports are never merged.
- */
+/** Status of any flight, a friend's included, without storing it. */
 export async function fetchStatusOf(flight: FlightRow, { automatic = false }: { automatic?: boolean } = {}): Promise<FlightStatusReport | null> {
   if (!flight.carrier || !flight.number) throw new ProviderError('format', 'flight without a flight number');
-  const sources = await statusSources(flight);
-  if (!sources.length) throw new NoKeyError(`no ${current()} key`);
+  const source = await statusSource();
+  if (!source) throw new NoKeyError(`no ${current()} key`);
+  if (automatic && isResting(source)) return null;
   await noteStatusAttempt(flight.id);
-  let failure: unknown = null;
-  let answered = false;
-  for (const provider of sources) {
-    if (automatic && isResting(provider)) continue;
-    try {
-      const report = await askProvider(flight, provider);
-      if (report) return report;
-      answered = true;
-    } catch (error) {
-      failure ??= error;
-    }
-  }
-  if (failure && !answered) throw failure;
-  return null;
+  return askProvider(flight, source);
 }
 
 /**

@@ -7,7 +7,7 @@ import { FlightCard } from '@/components/flights/flight-card';
 import { Glyph } from '@/components/flights/glyph';
 import { GroupRow, InsetGroup, SectionHeader } from '@/components/flights/inset-group';
 import { HeaderButton, MapSheet } from '@/components/flights/map-sheet';
-import { FriendAvatar } from '@/components/friends/avatar';
+import { FriendAvatar, friendColor, initialOf } from '@/components/friends/avatar';
 import { AppText } from '@/components/ui';
 import { loadCities } from '@/db/cities';
 import { useFriendsActivity } from '@/friends/activity';
@@ -15,6 +15,7 @@ import { refreshFriendStatuses } from '@/friends/status';
 import type { Friend, FriendFlight } from '@/friends/store';
 import { refreshFriends } from '@/friends/sync';
 import { openFriendFlight, useOpenFriendFlight, useUpcomingFriendFlights } from '@/friends/use-friends';
+import { useFollowFleet } from '@/providers/live-aircraft';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -56,6 +57,12 @@ export default function FriendsScreen() {
       active = false;
     };
   }, [flights]);
+
+  useFollowFleet(current, data?.statuses);
+  const badges = useMemo(() => {
+    const names = new Map(data?.friends.map(({ id, name }) => [id, name]));
+    return Object.fromEntries(flights.map(({ id, friendId }) => [id, { initial: initialOf(names.get(friendId) ?? ''), color: friendColor(friendId) }]));
+  }, [data, flights]);
 
   const { open, focused } = useOpenFriendFlight(flights);
   const friends = data?.friends ?? [];
@@ -103,6 +110,8 @@ export default function FriendsScreen() {
       cities={cities}
       focused={focused}
       open={open}
+      reports={data?.statuses}
+      badges={badges}
       onOpen={openFriendFlight}
     >
       {data && !friends.length ? <NoFriends /> : null}

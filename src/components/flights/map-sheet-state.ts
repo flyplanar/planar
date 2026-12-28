@@ -13,7 +13,9 @@ export const useMapSheetState = create<{
   /** The list is pulled down. */
   collapsed: boolean;
   camera: MapFrame | null;
-}>()(() => ({ shown: null, collapsed: false, camera: null }));
+  /** The tab whose flight sheet is open. */
+  sheet: MapTab | null;
+}>()(() => ({ shown: null, collapsed: false, camera: null, sheet: null }));
 
 export const setCollapsed = (collapsed: boolean): void => useMapSheetState.setState({ collapsed });
 export const setSharedCamera = (camera: MapFrame): void => useMapSheetState.setState({ camera });
