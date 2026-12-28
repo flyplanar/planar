@@ -54,6 +54,8 @@ export interface FlightStatusReport {
   mayBeCancelled: boolean;
   /** Departure gate announced before the current one (see `withFormerGate`); never sent by a provider. */
   formerGate?: string | null;
+  /** Who saw it land when its provider did not say so (see `withSeenLanding`); never sent by a provider. */
+  landingSeenBy?: string;
   /** When the provider last updated this flight (ISO), and when we fetched it (ms). */
   updatedAt: string;
   fetchedAt: number;

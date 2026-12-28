@@ -27,6 +27,7 @@ import { saveFlightStatus } from '@/db/flight-status';
 import { lastStatusAttempt, noteStatusAttempt, retryUnknownHistory } from '@/db/refresh-state';
 import { flightsChanged } from '@/flights/activity';
 import { getPlanarInstanceCredentials } from './instance';
+import { lookForLanding } from './landing';
 import { correctUsage, forgetUsage, isOverBudget, readInstanceUsage, refund, spend, syncFlightAwareUsage } from './usage';
 import { useSettings } from '@/settings/store';
 import { syncNextFlightWidget } from '@/widgets/sync';
@@ -152,22 +153,23 @@ export async function isRefreshDue(flight: FlightRow, report: FlightStatusReport
 /** Fetch and store the status of a flight; null when no provider knows it that day. */
 export async function refreshFlightStatus(flight: FlightRow, options: { automatic?: boolean } = {}): Promise<FlightStatusReport | null> {
   const report = await fetchStatusOf(flight, options);
-  if (report) await storeReport(flight, report);
-  return report;
+  return report && storeReport(flight, report);
 }
 
 /** Refreshes a watched flight through its configured instance after a push notification. */
 export async function refreshInstanceFlightStatus(flight: FlightRow): Promise<FlightStatusReport | null> {
   // The instance only told that something changed: the source stays the chosen one.
   if (current() !== 'instance') return refreshFlightStatus(flight, { automatic: true });
-  const report = await askProvider(flight, 'instance');
-  if (report) await storeReport(flight, report);
-  return report;
+  const answer = await askProvider(flight, 'instance');
+  const report = answer && (await lookForLanding(flight, answer));
+  return report && storeReport(flight, report);
 }
 
-export async function storeReport(flight: FlightRow, report: FlightStatusReport): Promise<void> {
+/** Stores an answer with what was already known of the flight, and returns it so. */
+export async function storeReport(flight: FlightRow, answer: FlightStatusReport): Promise<FlightStatusReport> {
   const { compareWithStored, tellChanges } = await import('@/flights/change-alerts');
-  const { stored, changes, moved } = await compareWithStored(flight, report);
+  const { stored, changes, moved } = await compareWithStored(flight, answer);
+  const report = stored;
   await saveFlightStatus(flight.id, stored);
   await saveFlightPlaces(flight.id, flightPlacesOf(report));
   await tellChanges(flight, report, changes).catch(() => undefined);
@@ -177,6 +179,7 @@ export async function storeReport(flight: FlightRow, report: FlightStatusReport)
   if (moved) void import('@/notifications/reminders').then(({ syncReminders }) => syncReminders()).catch(() => undefined);
   void syncNextFlightWidget();
   void import('@/widgets/departure-activity').then(({ syncDepartureActivity }) => syncDepartureActivity()).catch(() => undefined);
+  return stored;
 }
 
 /** Status of any flight, a friend's included, without storing it. */
@@ -186,7 +189,8 @@ export async function fetchStatusOf(flight: FlightRow, { automatic = false }: { 
   if (!source) throw new NoKeyError(`no ${current()} key`);
   if (automatic && isResting(source)) return null;
   await noteStatusAttempt(flight.id);
-  return askProvider(flight, source);
+  const report = await askProvider(flight, source);
+  return report && lookForLanding(flight, report);
 }
 
 /**

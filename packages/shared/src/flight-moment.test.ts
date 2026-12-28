@@ -42,8 +42,9 @@ test('in the air, then on the runway, then at the gate', () => {
   const down = report({ status: 'landed', fetchedAt: ARR, arrival: end({ scheduled: ARR }, { actual: landing }) });
   assert.equal(flightMoment(flight, down, ARR).kind, 'landed');
   assert.equal(flightMoment(flight, down, ARR + 60 * MIN).kind, 'arrived');
-  // Still flying well past a stale estimate, by an answer of a minute ago; not by one of yesterday.
-  assert.equal(flightMoment(flight, { ...air, fetchedAt: ARR + 89 * MIN }, ARR + 90 * MIN).kind, 'airborne');
+  // Still flying well past a stale estimate when the provider had news since; not because it was just asked.
+  assert.equal(flightMoment(flight, { ...air, updatedAt: iso(ARR + 60 * MIN)! }, ARR + 90 * MIN).kind, 'airborne');
+  assert.equal(flightMoment(flight, { ...air, fetchedAt: ARR + 89 * MIN }, ARR + 90 * MIN).kind, 'assumedLanded');
   assert.equal(flightMoment(flight, air, ARR + 24 * 60 * MIN).kind, 'assumedLanded');
 });
 

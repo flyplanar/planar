@@ -2,7 +2,7 @@
  * Status of friends' flights, looked up with this user's own provider or instance: friends only send
  * the flight. An instance answers like any provider, without a watch and without keeping the flight.
  */
-import { isFlightOver, isReportOutdated, localDateString, withFormerGate, type FlightStatusReport } from '@planar/shared';
+import { hasLanded, isFlightOver, isReportOutdated, localDateString, withFormerGate, withKnownLanding, type FlightStatusReport } from '@planar/shared';
 import { askPastFlight } from '@/flights/history';
 import { tellFriendLanded } from '@/notifications/friend-alerts';
 import { pause } from '@/flights/refresh';
@@ -12,8 +12,6 @@ import { friendFlightStatuses, listFriendFlights, saveFriendFlightStatus, type F
 
 /** The lookups count against the user's quota: soonest first, a few at a time. */
 const MAX_PER_REFRESH = 6;
-
-const hasLanded = (status: FlightStatusReport['status']) => status === 'landed' || status === 'arrived';
 
 const dayFromNow = (days: number) => {
   const day = new Date();
@@ -28,7 +26,7 @@ export async function refreshFriendStatus(flight: FriendFlight): Promise<{ repor
   const over = isFlightOver(flight, stored, now) && !isReportOutdated(flight, stored, now);
   const answer = await (over ? askPastFlight(flight) : fetchStatusOf(flight));
   if (!answer) return { problem: over ? 'unknown' : 'notFound' };
-  const report = withFormerGate(stored, answer);
+  const report = withKnownLanding(stored, withFormerGate(stored, answer));
   await saveFriendFlightStatus(flight, report);
   friendsChanged();
   return { report };
@@ -53,10 +51,10 @@ async function refresh(): Promise<void> {
     try {
       const report = await fetchStatusOf(flight, { automatic: true });
       if (!report) continue;
-      const before = statuses[flight.id]?.status;
-      await saveFriendFlightStatus(flight, withFormerGate(statuses[flight.id], report));
+      const before = statuses[flight.id];
+      await saveFriendFlightStatus(flight, withKnownLanding(before, withFormerGate(before, report)));
       friendsChanged();
-      if (before && !hasLanded(before) && hasLanded(report.status)) await tellFriendLanded(flight.id).catch(() => undefined);
+      if (before && !hasLanded(before) && hasLanded(report)) await tellFriendLanded(flight.id).catch(() => undefined);
     } catch (error) {
       // A provider that refused its key or has no quota left is resting: the next flights are not due.
       if (error instanceof NoKeyError) return;

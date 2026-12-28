@@ -219,7 +219,7 @@ export function FlightFacts({ flight, status, over, children }: {
   return (
     <>
       {/* Once the real times are saved, they replace the status, which is only kept a few days. */}
-      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} sign={sign} />}
+      {over && (flight.dep_actual_at !== null || flight.arr_actual_at !== null) ? null : <FlightStatusCard flight={flight} state={status} sign={sign} unconfirmed={moment.kind === 'assumedLanded'} />}
       {over ? <FlownSection flight={flight} /> : null}
       {over || flight.cancelled_at !== null ? null : <InboundSection flight={flight} report={status.report} />}
       {children}

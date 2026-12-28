@@ -43,6 +43,9 @@ const ms = (iso: string | null | undefined): number | null => {
 
 /** An unconfirmed departure stays "about to leave" this long; the report is then too old to say so. */
 const AWAITING_MS = 20 * 60_000;
+/** An arrival nobody confirmed is waited for this long, or longer when its provider has had news since. */
+const OVERDUE_MS = 20 * 60_000;
+const OVERDUE_WITH_NEWS_MS = 2 * 60 * 60_000;
 /** Longest taxi to a gate; past it, a gate time that never came is not waited for. */
 const TAXI_IN_MS = 45 * 60_000;
 
@@ -70,9 +73,11 @@ export function flightMoment(flight: FlightTiming, report: FlightStatusReport | 
     }
     case 'airborne':
     case 'departed': {
-      // Never closed by its provider: it does not stay in the air for days.
-      const heardSince = arrival !== null && report.fetchedAt >= arrival && now - report.fetchedAt < 60 * 60_000;
-      if (!heardSince && isFlightOver(flight, report, new Date(now))) return { kind: 'assumedLanded', at: null, next: null };
+      // Never closed by its provider: it does not stay in the air. What counts is when the provider last had
+      // news of the flight, not when it was asked: it repeats the same old answer for hours.
+      const news = ms(report.updatedAt);
+      const wait = arrival !== null && news !== null && news >= arrival ? OVERDUE_WITH_NEWS_MS : OVERDUE_MS;
+      if (arrival !== null ? now > arrival + wait : isFlightOver(flight, report, new Date(now))) return { kind: 'assumedLanded', at: null, next: null };
       const inTheAir = report.status === 'airborne' || ms(report.departure.runwayTime.actual) !== null;
       if (inTheAir) return { kind: 'airborne', ...landing };
       if (!tellsTaxi(report)) return { kind: 'departed', ...landing };
@@ -233,6 +238,14 @@ export function isOnItsWay(position: LivePosition, from: LatLon, to: LatLon): bo
 
 /** What the position adds to what the provider said: some do not tell the taxiway from the sky. */
 export function refineMoment(moment: FlightMoment, position: LivePosition | null, from: LatLon, to: LatLon): FlightMoment {
+  if (position && moment.kind === 'assumedLanded') {
+    // Overdue, but still coming. On the ground there, it may as well be waiting to fly the leg before:
+    // only its trace tells. Close to it, a climb is its next flight.
+    if (position.onGround) return moment;
+    const left = distanceM(position, to);
+    const coming = position.trackDeg !== null && (left >= NEAR_AIRPORT_M ? distanceM(from, position) >= NEAR_AIRPORT_M : position.leg === 'descent');
+    return coming ? { kind: 'airborne', at: null, next: null } : moment;
+  }
   if (!position || (moment.kind !== 'departed' && moment.kind !== 'airborne' && moment.kind !== 'assumed')) return moment;
   if (!position.onGround) return position.altitudeFt !== null && position.altitudeFt > 500 ? { ...moment, kind: 'airborne' } : moment;
   if (distanceM(position, to) < AT_AIRPORT_M) return { kind: 'landed', at: null, next: null };

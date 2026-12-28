@@ -6,7 +6,6 @@
 import {
   allowsOtherLiveSources,
   daysAhead,
-  fetchAdsbTrace,
   fetchFlightAwareHistory,
   fetchFlightAwareTrack,
   fetchFlightStatus,
@@ -20,9 +19,9 @@ import {
   ProviderError,
   traceTrackPoints,
   unclosedRecordOf,
+  withKnownLanding,
   type AircraftPosition,
   type FlightStatusReport,
-  type StatusFetch,
   type StatusProviderId,
 } from '@planar/shared';
 import { getAppDb } from '@/db/app-db';
@@ -31,7 +30,7 @@ import { flightPlacesOf, saveFlightPlaces, saveFlightRecord, type FlightRow } fr
 import { historyState, setHistoryState } from '@/db/refresh-state';
 import { hasTrack, saveFlownTrack } from '@/db/tracks';
 import { flownSummary, type FlownSource } from '@/logbook/summaries';
-import { requestWithTimeout } from '@/network/request';
+import { loadTrace, lookForLanding, TRACE_MAX_AGE_MS } from '@/providers/landing';
 import { hasRoom } from '@/providers/usage';
 import { isResting, providersWithKey, statusQueryOf, storeReport, withProvider } from '@/providers/flight-status';
 import { useSettings } from '@/settings/store';
@@ -48,8 +47,6 @@ const MAX_TRIES = 3;
 /** Share of the monthly limit past flights may use up to: on their own, then when the user asks for all of them. */
 const AUTOMATIC_SHARE = 0.5;
 const ALL_SHARE = 0.8;
-/** adsb.lol serves the current day only. */
-const TRACE_MAX_AGE_MS = 20 * HOUR;
 
 /** Requests a minute allowed on the smallest plan of each provider, as a pause between two flights. An instance takes 60, and a flight can need two. */
 const PAUSES: Record<StatusProviderId, number> = { aerodatabox: 1_200, airlabs: 1_200, instance: 2_500, flightaware: 13_000 };
@@ -65,7 +62,7 @@ async function askHistory(provider: StatusProviderId, flight: FlightRow, now: Da
   const old = provider === 'flightaware' && daysAgo(flight, now) > FLIGHTAWARE_RECENT_DAYS;
   if (old && noFlightAwareHistory) return undefined;
   const query = statusQueryOf(flight);
-  return withProvider(provider, async ({ get, ...access }) => {
+  const report = await withProvider(provider, async ({ get, ...access }) => {
     if (!old) return fetchFlightStatus(provider, { ...access, ...query }, get);
     try {
       return await fetchFlightAwareHistory({ key: access.key, ...query }, get);
@@ -75,13 +72,8 @@ async function askHistory(provider: StatusProviderId, flight: FlightRow, now: Da
       return undefined;
     }
   });
+  return report && lookForLanding(flight, report);
 }
-
-const getTrace: StatusFetch = (url, init) =>
-  requestWithTimeout(url, init, 30_000, async (response) => {
-    const body: unknown = response.ok && response.status !== 204 ? await response.json() : null;
-    return { status: response.status, json: async () => body };
-  });
 
 /** The path flown, from the provider of the report, or from adsb.lol when that provider allows it. */
 async function flownPath(flight: FlightRow, report: FlightStatusReport, now: Date): Promise<{ positions: AircraftPosition[]; source: FlownSource } | null> {
@@ -99,7 +91,7 @@ async function flownPath(flight: FlightRow, report: FlightStatusReport, now: Dat
   const hex = report.aircraft?.icao24;
   const landed = flightRecordOf(report)?.arr_actual_at;
   if (!hex || !landed || !allowsOtherLiveSources(report) || now.getTime() - landed > TRACE_MAX_AGE_MS) return null;
-  return { positions: await fetchAdsbTrace(hex, getTrace), source: 'adsb.lol' };
+  return { positions: await loadTrace(hex), source: 'adsb.lol' };
 }
 
 async function saveFlownPath(flight: FlightRow, report: FlightStatusReport, now: Date): Promise<void> {
@@ -159,7 +151,8 @@ async function saveOutcome(flight: FlightRow, report: FlightStatusReport, now: D
 
 /** Asks about one flight that is over. Throws when no provider could answer. */
 async function complete(flight: FlightRow, sources: readonly StatusProviderId[], now: Date, share = 1): Promise<Outcome> {
-  const known = finalReport(await getFlightStatus(flight.id));
+  const stored = await getFlightStatus(flight.id);
+  const known = finalReport(stored);
   if (known) return (await saveOutcome(flight, known, now)) ?? 'unknown';
   let failure: unknown = null;
   let answered = false;
@@ -171,7 +164,8 @@ async function complete(flight: FlightRow, sources: readonly StatusProviderId[],
     }
     let report: FlightStatusReport | null | undefined;
     try {
-      report = await askHistory(provider, flight, now);
+      const answer = await askHistory(provider, flight, now);
+      report = answer && withKnownLanding(stored, answer);
     } catch (error) {
       failure ??= error;
       continue;

@@ -41,13 +41,26 @@ export function departureInstantOf(flight: FlightTiming, report: FlightStatusRep
   return flight.departure_at;
 }
 
+/** A smaller delay at the departure is often made up on the way. */
+const DELAY_KEPT_MS = 30 * 60_000;
+
 /** Best known arrival instant (ms): the provider's times first, else departure + block time. */
 export function arrivalInstant(flight: FlightTiming, report: FlightStatusReport | null | undefined): number | null {
   if (report) {
     const gate = report.arrival.gateTime;
     const runway = report.arrival.runwayTime;
-    const at = parse(gate.actual) ?? parse(runway.actual) ?? parse(gate.estimated) ?? parse(runway.estimated) ?? parse(gate.scheduled);
-    if (at !== null) return at;
+    const scheduled = parse(gate.scheduled);
+    const announced = parse(gate.estimated) ?? parse(runway.estimated);
+    const actual = parse(gate.actual) ?? parse(runway.actual);
+    if (actual !== null) return actual;
+    // An arrival still announced on time after a late departure was never brought up to date.
+    if (scheduled !== null && (announced === null || announced === scheduled)) {
+      const left = report.departure.gateTime;
+      const planned = parse(left.scheduled);
+      const delay = planned === null ? 0 : (parse(left.actual) ?? parse(report.departure.runwayTime.actual) ?? parse(left.estimated) ?? planned) - planned;
+      return delay > DELAY_KEPT_MS ? scheduled + delay : scheduled;
+    }
+    if (announced !== null) return announced;
   }
   if (flight.departure_at !== null && flight.duration_min !== null) return flight.departure_at + flight.duration_min * 60_000;
   return null;

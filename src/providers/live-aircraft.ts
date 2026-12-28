@@ -5,9 +5,11 @@
  */
 import {
   allowsOtherLiveSources,
+  arrivalInstant,
   fetchFlightAwarePosition,
   fetchPlanarInstancePosition,
   flightMoment,
+  hasLanded,
   isOnItsWay,
   legOf,
   type AircraftPosition,
@@ -29,6 +31,8 @@ const SHEET_MS = { adsb: 90_000, flightaware: 2 * 60_000 };
 const FLEET_MS = 5 * 60_000;
 /** Aircraft looked up for a list, at most: adsb.lol is a free service. */
 const FLEET_SIZE = 4;
+/** A flight that should have landed is looked for this long. */
+const OVERDUE_LOOKUP_MS = 3 * 60 * 60_000;
 
 interface Live {
   position: LivePosition;
@@ -75,7 +79,12 @@ async function locate(flight: FlightRow, report: FlightStatusReport): Promise<Li
 function isLocatable(flight: FlightRow, report: FlightStatusReport | null | undefined, now: number): report is FlightStatusReport {
   if (!report || !flight.carrier || !flight.number || flight.cancelled_at !== null) return false;
   const { kind } = flightMoment(flight, report, now);
-  return kind === 'airborne' || (allowsOtherLiveSources(report) && (kind === 'departed' || kind === 'assumed'));
+  if (kind === 'airborne') return true;
+  if (!allowsOtherLiveSources(report)) return false;
+  if (kind !== 'assumedLanded') return kind === 'departed' || kind === 'assumed';
+  // Overdue without news: it may still be on its way.
+  const arrival = arrivalInstant(flight, report);
+  return !hasLanded(report) && arrival !== null && now - arrival < OVERDUE_LOOKUP_MS;
 }
 
 async function refresh(flight: FlightRow, report: FlightStatusReport, interval: number): Promise<void> {

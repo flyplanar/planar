@@ -16,7 +16,13 @@ import { placesOf, routeLengthM } from './flight/view';
 import { AppText } from './ui';
 
 /** Today's status: departure and arrival times coloured by punctuality, the place to go to now, and the provider's attribution. */
-export function FlightStatusCard({ flight, state, sign }: { flight: FlightRow; state: FlightStatusState; sign: FlightSign | null }) {
+export function FlightStatusCard({ flight, state, sign, unconfirmed = false }: {
+  flight: FlightRow;
+  state: FlightStatusState;
+  sign: FlightSign | null;
+  /** It should have landed, but nobody said so: its arrival time is only what was expected. */
+  unconfirmed?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const { report, hasKey, hasNumber, note } = state;
@@ -39,6 +45,11 @@ export function FlightStatusCard({ flight, state, sign }: { flight: FlightRow; s
         {updated ? (
           <AppText variant="caption" muted>
             {t(fetchedToday ? 'status.updated' : 'status.updatedOn', { time: updated })}
+          </AppText>
+        ) : null}
+        {report?.landingSeenBy ? (
+          <AppText variant="caption" muted>
+            {t('phase.landingSource')}
           </AppText>
         ) : null}
         {provider ? (
@@ -75,7 +86,7 @@ export function FlightStatusCard({ flight, state, sign }: { flight: FlightRow; s
         <View key="times" style={styles.times}>
           <Movement kind="departure" report={report} m={report.departure} code={flight.dep_code} delay={report.delayMinutes} />
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
-          <Movement kind="arrival" report={report} m={report.arrival} code={flight.arr_code} delay={report.arrivalDelayMinutes} />
+          <Movement kind="arrival" report={report} m={report.arrival} code={flight.arr_code} delay={unconfirmed ? null : report.arrivalDelayMinutes} unconfirmed={unconfirmed} />
         </View>
       ) : null}
       {report && sign ? <GateSign key="sign" sign={sign} /> : null}
@@ -98,21 +109,23 @@ function Movement({
   m,
   code,
   delay,
+  unconfirmed = false,
 }: {
   kind: 'departure' | 'arrival';
   report: FlightStatusReport;
   m: ProviderEndpoint;
   code: string;
   delay?: number | null;
+  unconfirmed?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
   const changed = !!m.estimatedLocal && !!m.scheduledLocal && m.estimatedLocal !== m.scheduledLocal;
   const shown = (changed ? m.estimatedLocal : (m.scheduledLocal ?? m.estimatedLocal)) ?? null;
-  const tone = shown ? statusColor[scheme][timeTone(report, delay)] : colors.textMuted;
+  const tone = shown && !unconfirmed ? statusColor[scheme][timeTone(report, delay)] : colors.textMuted;
   const cancelled = report.status === 'cancelled';
   const done = !cancelled && !!(m.gateTime.actual ?? m.runwayTime.actual);
-  const label = kind === 'departure' ? t(done ? 'phase.leftAt' : 'status.departure') : t(done ? 'phase.arrivedTime' : 'status.arrival');
+  const label = kind === 'departure' ? t(done ? 'phase.leftAt' : 'status.departure') : t(done ? (m.gateTime.actual ? 'phase.arrivedTime' : 'phase.landedTime') : unconfirmed ? 'phase.expectedArrival' : 'status.arrival');
   const punctuality = cancelled
     ? t('status.values.cancelled')
     : delay == null || !shown
