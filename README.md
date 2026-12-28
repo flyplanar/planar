@@ -1,63 +1,72 @@
 # Planar
 
-Suivi de vol pour passagers : vols à venir (en ligne), suivi en vol **100 % hors ligne** grâce aux
-capteurs du téléphone, et carnet de vols avec statistiques.
+A flight companion for passengers, on iOS and Android. Follow your upcoming flights online, watch your position **fully offline** in the air with your phone's own sensors, and keep every flight in a logbook.
 
-> Outil de divertissement et d'information, pas un instrument de navigation.
+> Planar is made for fun and information. It is not a navigation instrument.
 
-## Fonctionnalités
+## Features
 
-- Prépare des vols manuellement ou depuis une carte d’embarquement, puis consulte leur statut auprès d’un fournisseur configurable ou d’une instance Planar auto-hébergée.
-- Télécharge les cartes, plans d’aéroport, relief et points d’intérêt de la route pour une consultation hors ligne. Le suivi en vol conserve la position sur l’appareil et affiche la route, les instruments, l’AGL quand les référentiels verticaux sont compatibles et une simulation.
-- Garde les traces et vols importés dans un Carnet hors ligne : globe, statistiques par année, import/export GPX et KML, imports CSV pris en charge et récapitulatif partageable.
-- Consulte la météo d’aéroport et l’avion entrant lorsque les services en ligne correspondants sont configurés.
+- **Upcoming flights.** Status, gate, terminal, baggage belt, delays, airport weather and the aircraft's previous flight. Add a flight by number, by route, or from a boarding pass.
+- **In flight, without a network.** Maps, airport plans, terrain and points of interest are downloaded before departure. In the air, Planar shows your route, altitude, speed and what you are flying over. Your position stays on the phone.
+- **Logbook.** An offline globe, yearly statistics, badges, and imports from Flighty, AirTrail, myFlightradar24, OpenFlights and App in the Air. Tracks can be imported and exported as GPX, KML or CSV.
+- **Friends.** Share flights through a single-use link, without an account. They are encrypted on the phone, and the relay cannot read them.
+- **Widgets, notifications and Live Activities.** The next flight, delays and gate changes, at a glance.
 
-Les champs transmis aux services externes et leurs limites sont décrits dans l’écran **Réglages → Données et confidentialité** et dans la [politique de confidentialité](docs/privacy-policy.md).
+Flight status needs a data source of your own: an AeroDataBox, FlightAware or AirLabs key, or a Planar instance.
 
-## Instance auto-hébergée
+The [privacy policy](docs/privacy-policy.md) (in French) lists what is sent to each outside service.
 
-Le serveur optionnel fournit un proxy de statut et des notifications de surveillance de vol. Le guide de déploiement, les variables de configuration et les règles de licence sont dans [apps/backend/README.md](apps/backend/README.md). Il faut publier l’instance derrière HTTPS et la configurer dans **Réglages → Instance Planar**.
+## Self-hosted instance
 
-## Captures
+An instance is optional. It backs up your flights, looks up their status, sends notifications while the app is closed, and has a web logbook. To install one, see [flyplanar/backend](https://github.com/flyplanar/backend), then connect it in **Settings → Planar instance**.
 
-Les captures de store doivent venir de l’interface installée en français et en anglais, avec des données de démonstration et sans identité de compagnie. Le [scénario de captures et les fiches de store](docs/store-listings.md) décrivent les écrans attendus ; les images finales restent à produire sur appareil.
+The `apps/backend` folder of this repository is an early version, kept for reference.
 
-## Monorepo
+## Repository
 
-| Dossier            | Rôle                                                                  |
-| ------------------ | --------------------------------------------------------------------- |
-| `apps/mobile`      | App Expo (SDK 58, Expo Router, TypeScript), iOS + Android             |
-| `apps/backend`     | Proxy des fournisseurs de vol + service de surveillance push (J3–J4)  |
-| `packages/shared`  | Modèle de données (`Flight`, `TrackPoint`…) et géodésie, TS pur       |
-| `packages/stats`   | Statistiques (classiques et ludiques), fonctions pures testées        |
-| `packages/tiles`   | Lecture/écriture PMTiles v3 (carte hors ligne), TS pur                |
-| `packages/flight-engine` | Moteur de position (atmosphère standard, filtrage), TS pur      |
-| `tools/data`       | Génération des données embarquées (aéroports, carte monde, polices)   |
-| `docs/`            | Cadrage (`J0-cadrage.md`) et notes de conception                      |
+| Folder                   | Contents                                                             |
+| ------------------------ | -------------------------------------------------------------------- |
+| `apps/mobile`            | The app: Expo SDK 58, Expo Router, TypeScript                        |
+| `packages/shared`        | Data model, geodesy, flight data providers and import formats        |
+| `packages/stats`         | Logbook statistics                                                   |
+| `packages/tiles`         | PMTiles v3 reading and writing, for offline maps                     |
+| `packages/flight-engine` | Position engine: standard atmosphere, filtering, flight phases       |
+| `modules`                | Native modules                                                       |
+| `tools`                  | Bundled data (airports, world map, fonts) and maintenance scripts    |
+| `docs`                   | Design notes, in French                                              |
 
-Les paquets `packages/*` sont du TypeScript « effaçable » (pas d'`enum`) : Metro les compile pour
-l'app, et Node ≥ 22.18 les exécute directement pour les tests (`node --test`), sans étape de build.
+The packages are plain TypeScript that Node runs directly, so their tests need no build step.
 
-## Commandes (depuis la racine)
+## Development
+
+You need Node 22.18 or later. Run these from the root of the repository:
 
 ```bash
-npm install          # installe tous les workspaces
-npm run data         # génère les données hors ligne (aéroports, carte, polices)
-npm run mobile       # expo start dans apps/mobile
-npm test             # tests unitaires de tous les paquets
-npm run typecheck    # tsc sur tous les workspaces
-npm run lint         # expo lint (apps/mobile)
+npm install          # install every workspace
+npm run data         # build the offline data (airports, map, fonts)
+npm run mobile       # start Expo
+npm test             # unit tests
+npm run typecheck    # TypeScript
+npm run lint         # lint the app
+npm run i18n:check   # compare the French and English texts
 ```
 
-Ajouter une dépendance à l'app : `cd apps/mobile && npx expo install <paquet>`.
+Planar uses native modules, so it runs in a development build and not in Expo Go:
 
-L'app utilise des modules natifs : il faut un **development build** (`npx expo run:ios`,
-`npx expo run:android` ou `eas build --profile development`), pas Expo Go.
+```bash
+cd apps/mobile
+npx expo run:ios     # or: npx expo run:android
+```
+
+Add a dependency to the app with `npx expo install <package>` from `apps/mobile`.
 
 ## Documentation
 
-- [Cadrage et licences](docs/J0-cadrage.md)
-- [Toutes les fonctionnalités : faites, en cours, prévues](docs/fonctionnalites.md)
-- [Avancement des jalons](docs/avancement.md)
-- [Politique de confidentialité](docs/privacy-policy.md)
-- [Fiches de store et captures](docs/store-listings.md)
+- [Every feature: done, in progress, planned](docs/fonctionnalites.md) (French)
+- [Scope and licences](docs/J0-cadrage.md) (French)
+- [Privacy policy](docs/privacy-policy.md) (French)
+- [Support](docs/support.md) (French)
+
+## License
+
+See [LICENSE](LICENSE).
