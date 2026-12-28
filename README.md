@@ -14,13 +14,11 @@ A flight companion for passengers, on iOS and Android. Follow your upcoming flig
 
 Flight status needs a data source of your own: an AeroDataBox, FlightAware or AirLabs key, or a Planar instance.
 
-The [privacy policy](docs/privacy-policy.md) (in French) lists what is sent to each outside service.
+The [privacy policy](https://flyplanar.app/en/privacy/) lists what is sent to each outside service.
 
 ## Self-hosted instance
 
 An instance is optional. It backs up your flights, looks up their status, sends notifications while the app is closed, and has a web logbook. To install one, see [flyplanar/backend](https://github.com/flyplanar/backend), then connect it in **Settings → Planar instance**.
-
-The `apps/backend` folder of this repository is an early version, kept for reference.
 
 ## Repository
 
@@ -33,7 +31,6 @@ The `apps/backend` folder of this repository is an early version, kept for refer
 | `packages/flight-engine` | Position engine: standard atmosphere, filtering, flight phases       |
 | `modules`                | Native modules                                                       |
 | `tools`                  | Bundled data (airports, world map, fonts) and maintenance scripts    |
-| `docs`                   | Design notes, in French                                              |
 
 The packages are plain TypeScript that Node runs directly, so their tests need no build step.
 
@@ -60,12 +57,9 @@ npx expo run:ios     # or: npx expo run:android
 
 Add a dependency to the app with `npx expo install <package>` from `apps/mobile`.
 
-## Documentation
+## Help
 
-- [Every feature: done, in progress, planned](docs/fonctionnalites.md) (French)
-- [Scope and licences](docs/J0-cadrage.md) (French)
-- [Privacy policy](docs/privacy-policy.md) (French)
-- [Support](docs/support.md) (French)
+See the [support page](https://flyplanar.app/en/support/).
 
 ## License
 

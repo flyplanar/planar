@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
-      docker: ${{ steps.filter.outputs.docker }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -27,11 +26,6 @@ jobs:
               - 'modules/**'
               - 'packages/**'
               - 'tools/**'
-              - 'package.json'
-              - 'package-lock.json'
-            docker:
-              - 'apps/backend/**'
-              - 'packages/shared/**'
               - 'package.json'
               - 'package-lock.json'
 
@@ -50,16 +44,7 @@ jobs:
         run: npm run i18n:check
       - name: Typecheck every workspace
         run: npm run typecheck
-      - name: Test backend and workspaces
+      - name: Test every workspace
         run: npm test
       - name: Lint mobile app
         run: npm run lint
-
-  docker:
-    needs: changes
-    if: needs.changes.outputs.docker == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build backend image without publishing
-        run: docker build --tag planar-backend:ci --file apps/backend/Dockerfile .

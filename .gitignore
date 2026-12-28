@@ -33,10 +33,6 @@ yarn-error.*
 # local env files
 .env*.local
 
-# self-hosted backend secrets and local SQLite data
-/apps/backend/.env
-/apps/backend/data/
-
 # typescript
 *.tsbuildinfo
 
@@ -50,3 +46,6 @@ yarn-error.*
 /apps/mobile/assets/data/airlines.db
 /apps/mobile/assets/map/world.pmtiles
 /apps/mobile/assets/map/fonts/
+
+# engineering notes, kept out of the public repository
+/docs/

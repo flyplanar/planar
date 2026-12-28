@@ -2,7 +2,6 @@
  * AWS Terrain Tiles Terrarium PNGs (z8) are public, no-key S3 objects at
  * https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png.
  * Source datasets have different licenses and required credits; there is no blanket data license.
- * The pixel encoding and source-specific attribution rules are documented in docs/relief.md.
  */
 import type { TrackPoint } from '@planar/shared';
 import {
