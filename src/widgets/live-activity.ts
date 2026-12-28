@@ -36,7 +36,7 @@ const TRACK_MARGINS = 198;
 export const trackWidth = () => Math.max(80, Math.min(Dimensions.get('window').width, 440) - TRACK_MARGINS);
 
 /** What only the activity shown before the departure says. */
-const AFTER_DEPARTURE = {
+export const AFTER_DEPARTURE = {
   before: false,
   departsAt: 0,
   departLocal: '',
@@ -227,6 +227,6 @@ export async function endAllFlightActivities(): Promise<void> {
   current = null;
   failedFor = null;
   if (Platform.OS !== 'ios') return;
-  const Factory = await factory();
-  await Promise.all(Factory.getInstances().map((activity) => activity.end('immediate')));
+  const { default: Own, FriendFlightActivity } = await import('./flight-activity');
+  await Promise.all([...Own.getInstances(), ...FriendFlightActivity.getInstances()].map((activity) => activity.end('immediate')));
 }

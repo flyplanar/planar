@@ -43,10 +43,11 @@ TaskManager.defineTask(PREPARE_TASK, async () => {
     }
     const { syncFriends } = await import('@/friends/sync');
     await syncFriends();
-    if (useSettings.getState().notifyFriends) {
-      const [{ refreshFriendStatuses }, { syncFriendAlerts }] = await Promise.all([import('@/friends/status'), import('@/notifications/friend-alerts')]);
+    if (useSettings.getState().notifyFriends || useSettings.getState().friendActivity) {
+      const [{ refreshFriendStatuses }, { syncFriendAlerts }, { syncFriendActivity }] = await Promise.all([import('@/friends/status'), import('@/notifications/friend-alerts'), import('@/widgets/friend-activity')]);
       await refreshFriendStatuses();
       await syncFriendAlerts();
+      await syncFriendActivity();
     }
     const { tellEncounters } = await import('@/notifications/encounter-alerts');
     await tellEncounters();

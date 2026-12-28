@@ -2,18 +2,19 @@ import * as Notifications from 'expo-notifications';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { SettingsButtonRow, SettingsList, SettingsMessageRow, SettingsSection, SettingsToggleRow } from '@/components/kit/settings-list';
 import { syncFriendAlerts } from '@/notifications/friend-alerts';
 import { requestReminderPermission, syncReminders } from '@/notifications/reminders';
 import { syncFlightWatches } from '@/notifications/watches';
 import { getPlanarInstanceCredentials } from '@/providers/instance';
 import { useSettings } from '@/settings/store';
+import { syncFriendActivity } from '@/widgets/friend-activity';
 
 /** What Planar may tell the user about, and whether the system lets it. */
 export default function NotificationsScreen() {
   const { t } = useTranslation();
-  const { notifyReminders, setNotifyReminders, notifyChanges, setNotifyChanges, notifyFriends, setNotifyFriends, notifyEncounters, setNotifyEncounters } = useSettings();
+  const { notifyReminders, setNotifyReminders, notifyChanges, setNotifyChanges, notifyFriends, setNotifyFriends, friendActivity, setFriendActivity, notifyEncounters, setNotifyEncounters } = useSettings();
   const [permission, setPermission] = useState<{ granted: boolean; canAskAgain: boolean } | null>(null);
   const [hasInstance, setHasInstance] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
@@ -73,7 +74,7 @@ export default function NotificationsScreen() {
         />
         {unreachable ? <SettingsMessageRow tone="warning" text={t('notifications.instanceUnreachable')} /> : null}
       </SettingsSection>
-      <SettingsSection title={t('tabs.friends')} footer={t('notifications.friendsFooter')}>
+      <SettingsSection title={t('notifications.myFriends')} footer={t('notifications.friendsFooter')}>
         <SettingsToggleRow
           label={t('notifications.friends')}
           value={notifyFriends}
@@ -83,6 +84,18 @@ export default function NotificationsScreen() {
           }}
         />
       </SettingsSection>
+      {Platform.OS === 'ios' ? (
+        <SettingsSection footer={t('notifications.friendActivityFooter')}>
+          <SettingsToggleRow
+            label={t('notifications.friendActivity')}
+            value={friendActivity}
+            onChange={(on) => {
+              setFriendActivity(on);
+              void syncFriendActivity();
+            }}
+          />
+        </SettingsSection>
+      ) : null}
       <SettingsSection footer={t('notifications.encountersFooter')}>
         <SettingsToggleRow label={t('notifications.encounters')} value={notifyEncounters} onChange={setNotifyEncounters} />
       </SettingsSection>

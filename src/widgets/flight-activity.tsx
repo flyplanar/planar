@@ -66,7 +66,7 @@ export type FlightActivityProps = {
   /** The aircraft on its way here, or else terminal and seat. */
   note: string;
   /** SF Symbol of the note. */
-  noteIcon: 'airplane.arrival' | 'figure.walk';
+  noteIcon: 'airplane.arrival' | 'figure.walk' | 'person.fill';
 };
 
 const FlightActivity = (props: FlightActivityProps, environment: LiveActivityEnvironment) => {
@@ -311,3 +311,6 @@ const FlightActivity = (props: FlightActivityProps, environment: LiveActivityEnv
 };
 
 export default createLiveActivity<FlightActivityProps>('FlightActivity', FlightActivity);
+
+/** A friend's flight looks the same, under its own name: following one never ends the other. */
+export const FriendFlightActivity = createLiveActivity<FlightActivityProps>('FriendFlightActivity', FlightActivity);

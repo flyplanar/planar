@@ -14,6 +14,8 @@ async function update(): Promise<void> {
   const [{ refreshFriends }, { refreshFriendStatuses }] = await Promise.all([import('@/friends/sync'), import('@/friends/status')]);
   await refreshFriends().catch(() => undefined);
   await refreshFriendStatuses();
+  const { syncFriendActivity } = await import('@/widgets/friend-activity');
+  await syncFriendActivity();
   const { tellEncounters } = await import('@/notifications/encounter-alerts');
   await tellEncounters();
   const { completePastFlights } = await import('./history');
@@ -44,10 +46,13 @@ AppState.addEventListener('change', (state) => {
   else if (state === 'background') void import('./background').then((m) => m.scheduleNextRefresh()).catch(() => undefined);
 });
 
-// Friends' flights came, changed or left: their landings are planned again, once things settle.
+// Friends' flights came, changed or left: their landings and Live Activity follow, once things settle.
 let planning: ReturnType<typeof setTimeout> | null = null;
 useFriendsActivity.subscribe((state, previous) => {
   if (state.version === previous.version) return;
   if (planning) clearTimeout(planning);
-  planning = setTimeout(() => void import('@/notifications/friend-alerts').then((m) => m.syncFriendAlerts()).catch(() => undefined), 1_500);
+  planning = setTimeout(() => {
+    void import('@/notifications/friend-alerts').then((m) => m.syncFriendAlerts()).catch(() => undefined);
+    void import('@/widgets/friend-activity').then((m) => m.syncFriendActivity()).catch(() => undefined);
+  }, 1_500);
 });
