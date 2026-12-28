@@ -2,7 +2,7 @@
  * Label fonts bundled with the app (Noto Sans, SIL OFL 1.1, from protomaps/basemaps-assets).
  * `id` is the folder name and the fontstack name used in our style: no spaces, so MapLibre's
  * percent-encoding of `{fontstack}` cannot break local file:// URLs.
- * Keep in sync with apps/mobile/src/map/fonts.ts (which `require`s each file).
+ * Keep in sync with src/map/fonts.ts (which `require`s each file).
  */
 export const FONT_STACKS = [
   { id: 'noto-sans-regular', name: 'Noto Sans Regular' },

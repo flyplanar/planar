@@ -1,5 +1,5 @@
 /**
- * Builds apps/mobile/assets/data/airports.db from OurAirports (public domain):
+ * Builds assets/data/airports.db from OurAirports (public domain):
  * airports with scheduled service or large/medium size, plus their runway thresholds.
  *
  *   node tools/data/build-airports.ts
@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { parseCsv } from './csv.ts';
 
 const BASE = 'https://davidmegginson.github.io/ourairports-data';
-const OUT = resolve(import.meta.dirname, '../../apps/mobile/assets/data/airports.db');
+const OUT = resolve(import.meta.dirname, '../../assets/data/airports.db');
 export const AIRPORTS_SCHEMA_VERSION = 1;
 
 async function fetchCsv(name: string): Promise<Record<string, string>[]> {

@@ -4,8 +4,8 @@ import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const locales = [
-  { name: 'en', path: `${root}apps/mobile/src/i18n/en.ts`, binding: 'en' },
-  { name: 'fr', path: `${root}apps/mobile/src/i18n/fr.ts`, binding: 'fr' },
+  { name: 'en', path: `${root}src/i18n/en.ts`, binding: 'en' },
+  { name: 'fr', path: `${root}src/i18n/fr.ts`, binding: 'fr' },
 ];
 
 function unwrap(expression) {

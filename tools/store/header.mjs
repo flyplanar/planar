@@ -18,7 +18,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
-const mobile = resolve(here, '../../apps/mobile');
+const mobile = resolve(here, '../..');
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const guides = process.argv.includes('--guides');
 

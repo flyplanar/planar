@@ -1,6 +1,6 @@
 /**
  * Extracts the world basemap (zooms 0–5, ≈15 MB) from a Protomaps daily planet build into
- * apps/mobile/assets/map/world.pmtiles, and downloads the label fonts (Noto, OFL) it needs.
+ * assets/map/world.pmtiles, and downloads the label fonts (Noto, OFL) it needs.
  * Reads the planet with HTTP Range requests: only the needed directories and tiles are fetched.
  *
  *   node tools/data/build-world-map.ts [YYYYMMDD]
@@ -12,7 +12,7 @@ import { FONT_RANGES, FONT_STACKS } from './fonts.ts';
 import { findBuild, gzip, USER_AGENT as UA } from './protomaps.ts';
 
 const MAX_ZOOM = 5;
-const MAP_DIR = resolve(import.meta.dirname, '../../apps/mobile/assets/map');
+const MAP_DIR = resolve(import.meta.dirname, '../../assets/map');
 
 function rangeReader(url: string) {
   return async (offset: number, length: number): Promise<Uint8Array> => {

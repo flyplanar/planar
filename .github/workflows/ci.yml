@@ -22,12 +22,16 @@ jobs:
           filters: |
             code:
               - '.github/workflows/ci.yml'
-              - 'apps/**'
+              - 'src/**'
+              - 'assets/**'
+              - 'locales/**'
+              - 'plugins/**'
+              - '*.json'
+              - '*.js'
+              - '*.ts'
               - 'modules/**'
               - 'packages/**'
               - 'tools/**'
-              - 'package.json'
-              - 'package-lock.json'
 
   checks:
     needs: changes

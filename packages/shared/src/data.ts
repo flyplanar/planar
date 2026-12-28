@@ -43,7 +43,7 @@ export function publicHttpsEndpointOrNull(value: string | null | undefined): str
 export const PACK_LIMIT_BYTES = 64 * 1024 * 1024;
 
 /**
- * - `app`: bundled into the app at build time; `path` is relative to apps/mobile.
+ * - `app`: bundled into the app at build time; `path` is relative to the app folder.
  * - `pack`: downloaded whole by the app (≤ PACK_LIMIT_BYTES).
  * - `source`: large archive the app only reads by HTTP Range to extract its own packs.
  */
@@ -53,7 +53,7 @@ export interface DataFile {
   /** File name within its release (flat, unique). */
   name: string;
   role: DataFileRole;
-  /** Install path relative to apps/mobile, for `app` files. */
+  /** Install path relative to the app folder, for `app` files. */
   path?: string;
   bytes: number;
   sha256: string;

@@ -24,7 +24,9 @@ An instance is optional. It backs up your flights, looks up their status, sends 
 
 | Folder                   | Contents                                                             |
 | ------------------------ | -------------------------------------------------------------------- |
-| `apps/mobile`            | The app: Expo SDK 58, Expo Router, TypeScript                        |
+| `src`                    | The app: Expo SDK 58, Expo Router, TypeScript (`src/app` holds the screens) |
+| `assets`, `locales`      | Icons, fonts, bundled maps and system texts                          |
+| `plugins`                | Expo config plugins                                                  |
 | `packages/shared`        | Data model, geodesy, flight data providers and import formats        |
 | `packages/stats`         | Logbook statistics                                                   |
 | `packages/tiles`         | PMTiles v3 reading and writing, for offline maps                     |
@@ -41,7 +43,7 @@ You need Node 22.18 or later. Run these from the root of the repository:
 ```bash
 npm install          # install every workspace
 npm run data         # build the offline data (airports, map, fonts)
-npm run mobile       # start Expo
+npm start            # start Expo
 npm test             # unit tests
 npm run typecheck    # TypeScript
 npm run lint         # lint the app
@@ -51,11 +53,10 @@ npm run i18n:check   # compare the French and English texts
 Planar uses native modules, so it runs in a development build and not in Expo Go:
 
 ```bash
-cd apps/mobile
 npx expo run:ios     # or: npx expo run:android
 ```
 
-Add a dependency to the app with `npx expo install <package>` from `apps/mobile`.
+Add a dependency to the app with `npx expo install <package>`.
 
 ## Help
 

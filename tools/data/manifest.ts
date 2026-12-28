@@ -44,17 +44,17 @@ export function parseFileArg(arg: string): FileInput {
   return { role: m[1] as DataFileRole, target: m[2]!, file: m[3]! };
 }
 
-const MOBILE_DIR = resolve(import.meta.dirname, '../../apps/mobile');
+const APP_DIR = resolve(import.meta.dirname, '../..');
 
 /** Files bundled into the app, as produced by the offline database and world-map builders. */
-export function appFileInputs(mobileDir = MOBILE_DIR): FileInput[] {
+export function appFileInputs(appDir = APP_DIR): FileInput[] {
   const targets = [
     'assets/data/airports.db',
     'assets/data/airlines.db',
     'assets/map/world.pmtiles',
     ...FONT_STACKS.flatMap((s) => FONT_RANGES.map((r) => `assets/map/fonts/${s.id}/${r}.pbf`)),
   ];
-  return targets.map((target) => ({ role: 'app', target, file: resolve(mobileDir, target) }));
+  return targets.map((target) => ({ role: 'app', target, file: resolve(appDir, target) }));
 }
 
 /** Flat, unique release asset name for an app file (`assets/map/fonts/x/0-255.pbf` → `app-assets-map-fonts-x-0-255.pbf`). */

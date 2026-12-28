@@ -19,7 +19,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
-const out = resolve(here, '../../apps/mobile/assets/store/app-store');
+const out = resolve(here, '../../assets/store/app-store');
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const source = process.argv[2] && resolve(process.argv[2]);
 if (!source) throw new Error('Usage: node tools/store/screenshots.mjs <folder with fr/ and en/>');

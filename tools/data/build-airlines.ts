@@ -1,5 +1,5 @@
 /**
- * Builds apps/mobile/assets/data/airlines.db from Soaring Symbols v0.6.6 and active Wikidata airlines.
+ * Builds assets/data/airlines.db from Soaring Symbols v0.6.6 and active Wikidata airlines.
  * Soaring Symbols is an exact dev dependency; logos are rasterized from its local package SVGs.
  * Wikidata is queried only during this build. The mobile app uses only the generated SQLite file.
  *
@@ -26,7 +26,7 @@ const SOARING_PACKAGE = resolve(dirname(fileURLToPath(import.meta.resolve('soari
 const SOARING_DIST = resolve(SOARING_PACKAGE, 'dist');
 const SOARING_URL = `https://github.com/soaring-symbols/soaring-symbols/tree/v${SOARING_VERSION}`;
 const WIKIDATA_ENDPOINT = 'https://query.wikidata.org/sparql';
-const OUT = resolve(import.meta.dirname, '../../apps/mobile/assets/data/airlines.db');
+const OUT = resolve(import.meta.dirname, '../../assets/data/airlines.db');
 const EXCLUDE_FILE = resolve(import.meta.dirname, 'airline-logos-exclude.json');
 const BRANDS_FILE = resolve(import.meta.dirname, 'airline-brands.json');
 const LOGO_SIZE = 96;

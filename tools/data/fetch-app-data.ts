@@ -60,6 +60,6 @@ if (import.meta.main) {
   const res = await get(manifestUrl(base));
   if (!res.ok) throw new Error(`${manifestUrl(base)}: HTTP ${res.status}`);
   const manifest = parseDataManifest(new TextDecoder().decode(await res.arrayBuffer()));
-  const bytes = await installAppFiles(manifest, resolve(import.meta.dirname, '../../apps/mobile'), get, base);
+  const bytes = await installAppFiles(manifest, resolve(import.meta.dirname, '../..'), get, base);
   console.log(`installed app data from ${manifest.tag} (${(bytes / 1e6).toFixed(1)} MB, source ${manifest.source})`);
 }

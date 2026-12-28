@@ -1,9 +1,8 @@
 // Gives the iOS MapLibre view an empty inline style at creation, so it does not load the
 // default demo style from the network before Planar sets the offline style.
 //
-// Run from apps/mobile (postinstall and eas-build-post-install). Installs that do not include
-// the mobile app, such as the backend Docker image, skip it with a warning. A version or source
-// layout the patch does not know only fails the install on CI or EAS Build.
+// Run by postinstall and eas-build-post-install. A version or source layout the patch does not
+// know only fails the install on CI or EAS Build.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -25,8 +24,7 @@ function refuse(message) {
 }
 
 async function main() {
-  // Resolve from the mobile workspace so hoisted and nested installs both work.
-  const require = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
+  const require = createRequire(new URL('../package.json', import.meta.url));
   let packageJsonPath;
   try {
     packageJsonPath = require.resolve('@maplibre/maplibre-react-native/package.json');

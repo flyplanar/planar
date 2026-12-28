@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { performance } from 'node:perf_hooks';
-import { MIGRATIONS, migrateAppDatabase, type MigrationDatabase } from '../../apps/mobile/src/db/migrations.ts';
+import { MIGRATIONS, migrateAppDatabase, type MigrationDatabase } from '../../src/db/migrations.ts';
 
 function adapter(database: DatabaseSync): MigrationDatabase {
   return {
