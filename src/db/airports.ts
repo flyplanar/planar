@@ -147,3 +147,15 @@ export async function getPavedRunways(): Promise<RunwayRow[]> {
        FROM runways WHERE paved = 1`,
   );
 }
+
+/** Large and medium airports around a point, closest first. `reach` is in degrees of latitude. */
+export async function getAirportsAround(at: { lat: number; lon: number }, reach: number, limit: number): Promise<{ ident: string; lat: number; lon: number }[]> {
+  const db = await getAirportsDb();
+  const shrink = Math.max(0.1, Math.cos((at.lat * Math.PI) / 180));
+  return db.getAllAsync(
+    `SELECT ident, lat, lon FROM airports
+      WHERE type IN ('large_airport', 'medium_airport') AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?
+      ORDER BY (lat - ?) * (lat - ?) + (lon - ?) * (lon - ?) * ? LIMIT ?`,
+    [at.lat - reach, at.lat + reach, at.lon - reach / shrink, at.lon + reach / shrink, at.lat, at.lat, at.lon, at.lon, shrink * shrink, limit],
+  );
+}

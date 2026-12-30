@@ -4,11 +4,13 @@
  * same flight join the running one.
  */
 import * as Network from 'expo-network';
+import type { AirportPlan } from '@planar/shared';
 import { type FlightRow } from '@/db/flights';
 import { t } from '@/i18n';
 import { NetworkRequestError } from '@/network/request';
 import { syncReminders } from '@/notifications/reminders';
 import { useSettings } from '@/settings/store';
+import { ensureAirportPlan, loadAirportPlan, type AirportRef } from './airport-plan';
 import { fetchAirportPlans, FlightDeletedError, prepareFlight, type PackStatus } from './manager';
 import { HttpError } from './remote';
 import { setPrepare } from './store';
@@ -80,6 +82,37 @@ export function runAirportPlans(flight: FlightRow): Promise<void> {
   });
   runningPlans.set(flight.id, job);
   return job;
+}
+
+const PLAN_RETRY_MS = 5 * 60_000;
+const planFailedAt = new Map<string, number>();
+let planQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Plan of an airport the user zooms on, fetched when missing or old: one request at a time, as the
+ * public server asks. Null when the stored plan is still right, or none could be had. Never throws.
+ */
+export function refreshAirportPlan(airport: AirportRef): Promise<AirportPlan | null> {
+  const fetchPlan = async () => {
+    if (resetLocked || Date.now() - (planFailedAt.get(airport.ident) ?? -Infinity) < PLAN_RETRY_MS) return null;
+    const startedAt = Date.now();
+    const key = `airport:${airport.ident}`;
+    const job = ensureAirportPlan(airport);
+    runningPlans.set(key, job.then(() => undefined, () => undefined));
+    try {
+      const { created_at } = await job;
+      planFailedAt.delete(airport.ident);
+      return created_at < startedAt ? null : await loadAirportPlan(airport.ident);
+    } catch {
+      planFailedAt.set(airport.ident, Date.now());
+      return null;
+    } finally {
+      runningPlans.delete(key);
+    }
+  };
+  const result = planQueue.then(fetchPlan);
+  planQueue = result;
+  return result;
 }
 
 /** Whether automatic downloads may run now (setting on, connected, unmetered if required). */

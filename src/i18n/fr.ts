@@ -990,7 +990,7 @@ export const fr: Translations = {
     projectTitle: 'Planar',
     projectBody: 'Code source publié sous licence MIT (© 2026 hugofnm).',
     mapTitle: 'Cartes et données OpenStreetMap',
-    mapBody: 'Données © contributeurs OpenStreetMap, sous licence ODbL 1.0. Fonds de carte issus des builds Protomaps des données OpenStreetMap et téléchargés depuis la source de données de Planar ; plans d’aéroport issus d’OpenStreetMap.',
+    mapBody: 'Données © contributeurs OpenStreetMap, sous licence ODbL 1.0. Fonds de carte issus des builds Protomaps des données OpenStreetMap et téléchargés depuis la source de données de Planar ; en ligne, carte détaillée d’OpenFreeMap, © OpenMapTiles ; plans d’aéroport issus d’OpenStreetMap.',
     airportsTitle: 'Aéroports et pistes',
     airportsBody: 'Données OurAirports, dans le domaine public.',
     airlinesTitle: 'Compagnies aériennes et logos',

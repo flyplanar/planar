@@ -10,8 +10,10 @@ import { TabBarAnchor } from '@/components/tab-bar-anchor';
 import { AppText } from '@/components/ui';
 import { loadJournal } from '@/logbook/journal';
 import { logbookMapOf, type LogbookMap } from '@/logbook/map-data';
+import { AirportPlanLayers } from '@/map/airport-plan-layers';
 import { frameBounds } from '@/map/frame';
 import { useBasemap } from '@/map/use-basemap';
+import { useDetailedMap } from '@/map/use-detailed-map';
 import { radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
@@ -48,7 +50,8 @@ export default function LogbookMapScreen() {
   const { width, height } = useWindowDimensions();
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
-  const { style, error } = useBasemap();
+  const { online, maxZoom, plans, onRegion } = useDetailedMap();
+  const { style, error } = useBasemap({ detail: online });
   const [data, setData] = useState<LogbookMap | null>(null);
 
   // Reloaded on every focus: a flight or track opened from this map can be deleted before coming
@@ -100,8 +103,9 @@ export default function LogbookMapScreen() {
     <View style={styles.fill}>
       <TabBarAnchor />
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution attributionPosition={{ bottom: CAPTION + CAPTION_GAP, right: spacing.lg }} compass={false}>
-          <Camera initialViewState={frame} maxZoom={8} />
+        <Map style={StyleSheet.absoluteFill} mapStyle={style} logo={false} attribution attributionPosition={{ bottom: CAPTION + CAPTION_GAP, right: spacing.lg }} compass={false} onRegionDidChange={({ nativeEvent }) => onRegion(nativeEvent)}>
+          <Camera initialViewState={frame} maxZoom={maxZoom} />
+          <AirportPlanLayers plans={plans} />
           <GeoJSONSource id="flights" data={data.lines} tolerance={0.05} onPress={(e) => open(e.nativeEvent.features[0]?.properties)}>
             <Layer
               id="flights-casing"

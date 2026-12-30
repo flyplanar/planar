@@ -11,9 +11,11 @@ import { MapButton } from '@/components/inflight/map-chrome';
 import { shortCity } from '@/db/cities';
 import type { FlightRow } from '@/db/flights';
 import { splitRoute } from '@/map/aircraft-route';
+import { AirportPlanLayers } from '@/map/airport-plan-layers';
 import { boundsTogether, frameBounds, type Bounds, type MapFrame } from '@/map/frame';
 import { pathBounds, routeGeoJSON } from '@/map/route';
 import { useBasemap } from '@/map/use-basemap';
+import { useDetailedMap } from '@/map/use-detailed-map';
 import { routeOf } from '@/packs/manager';
 import { useLiveFleet } from '@/providers/live-aircraft';
 import { routeColor } from '@/theme/brand';
@@ -29,7 +31,6 @@ const MAX_ROUTES = 12;
  */
 const MAP_SHARE = 0.78;
 const FADE = 72;
-const PACKS = { world: null, corridor: null } as const;
 const MAP_IMAGES = { aircraft: { source: require('@/assets/map/aircraft.png'), sdf: true } };
 /** Around the aircraft of the open flight. */
 const AIRCRAFT_ZOOM = 5.5;
@@ -104,7 +105,7 @@ function routesData(
  * until another flight is opened or closed, or the other tab was shown. An open flight whose aircraft
  * has a recent position is shown around it, and followed until the map is moved. A flat backdrop shows while the offline basemap loads,
  * or if it cannot. Labels never overlap: when two collide, one tries another side of its dot, then
- * gives way to the one of an earlier flight.
+ * gives way to the one of an earlier flight. Online it can be zoomed down to the gates of an airport.
  */
 export function FlightsMap({
   flights,
@@ -136,7 +137,8 @@ export function FlightsMap({
   const { width, height: screenHeight } = useWindowDimensions();
   const height = Math.round(screenHeight * MAP_SHARE);
   const reduceMotion = useReducedMotion();
-  const { style: mapStyle } = useBasemap(PACKS);
+  const { online, maxZoom, plans, onRegion } = useDetailedMap();
+  const { style: mapStyle } = useBasemap({ detail: online });
   const cameraRef = useRef<CameraRef>(null);
 
   const { t } = useTranslation();
@@ -227,16 +229,20 @@ export function FlightsMap({
           style={[styles.map, { height }]}
           mapStyle={mapStyle}
           logo={false}
-          attribution={false}
+          attribution
+          attributionPosition={{ top: 4, left: 12 }}
+          tintColor={colors.textMuted}
           compass={false}
           onDidFinishLoadingMap={() => setLoaded(true)}
           onRegionDidChange={({ nativeEvent: { center, zoom, userInteraction } }) => {
+            onRegion({ center, zoom });
             if (userInteraction && focused) setMoved(true);
             if (userInteraction && waiting === false) setSharedCamera({ center: [center[0], center[1]], zoom });
           }}
         >
-          <Camera ref={cameraRef} initialViewState={frame} maxZoom={8} />
+          <Camera ref={cameraRef} initialViewState={frame} maxZoom={maxZoom} />
           <Images images={MAP_IMAGES} />
+          <AirportPlanLayers plans={plans} />
           <GeoJSONSource
             id="flights-routes"
             data={data.lines}

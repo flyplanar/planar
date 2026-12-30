@@ -3,6 +3,7 @@ import { layers } from '@protomaps/basemaps';
 import type { Scheme } from '@/theme/tokens';
 import { basemapFlavor } from './flavor';
 import { FONT_STACK_BY_NAME } from './fonts';
+import { DETAIL_MIN_ZOOM, DETAIL_SOURCE, DETAIL_TILES_URL, detailLayers, WORLD_MAX_ZOOM } from './detail-style';
 import type { OfflineMap } from './offline-assets';
 
 export const BASEMAP_SOURCE = 'protomaps';
@@ -28,6 +29,8 @@ export interface StylePacks {
   world?: string | null;
   /** pmtiles:// URL of a flight's corridor pack (z7–10). */
   corridor?: string | null;
+  /** Online: read the detailed map over the network once zoomed in. */
+  detail?: boolean;
 }
 
 /** Corridor tiles only exist from this zoom: below it the world map is enough. */
@@ -71,7 +74,8 @@ function basemapLayers(source: string, scheme: Scheme, lang: string): LayerSpeci
 /**
  * Offline style with up to three Protomaps sources: the world (bundled z0–5, or the downloaded
  * z0–6 pack, overzoomed beyond) and a flight corridor (z7–10) drawn over it. Outside the corridor
- * the world map stays visible; symbol collisions hide labels duplicated by both sources.
+ * the world map stays visible; symbol collisions hide labels duplicated by both sources. Online,
+ * the detailed map takes over once zoomed in.
  */
 export function buildBasemapStyle(map: OfflineMap, scheme: Scheme, lang: string, packs: StylePacks = {}): StyleSpecification {
   const world = basemapLayers(BASEMAP_SOURCE, scheme, lang);
@@ -90,6 +94,25 @@ export function buildBasemapStyle(map: OfflineMap, scheme: Scheme, lang: string,
       ...corridor.filter((l) => !isSymbol(l)),
       ...world.filter(isSymbol),
       ...corridor.filter(isSymbol),
+    ];
+  }
+  if (packs.detail) {
+    sources[DETAIL_SOURCE] = { type: 'vector', url: DETAIL_TILES_URL };
+    const { background, earth } = basemapFlavor(scheme);
+    const detail = detailLayers(basemapFlavor(scheme), lang);
+    const until = (l: LayerSpecification, zoom: number) => ({ ...l, maxzoom: Math.min(l.maxzoom ?? 24, zoom) }) as LayerSpecification;
+    ordered = [
+      // Land everywhere under the detailed map, which only draws the water.
+      ...ordered
+        .filter((l) => !isSymbol(l) && (l.minzoom ?? 0) < WORLD_MAX_ZOOM)
+        .map((l) =>
+          l.type === 'background'
+            ? ({ ...l, paint: { ...l.paint, 'background-color': ['step', ['zoom'], background, WORLD_MAX_ZOOM, earth] } } as LayerSpecification)
+            : until(l, WORLD_MAX_ZOOM),
+        ),
+      ...detail.filter((l) => !isSymbol(l)),
+      ...ordered.filter(isSymbol).filter((l) => (l.minzoom ?? 0) < DETAIL_MIN_ZOOM).map((l) => until(l, DETAIL_MIN_ZOOM)),
+      ...detail.filter(isSymbol),
     ];
   }
   return { version: 8, glyphs: map.glyphsUrl, sources, layers: ordered };

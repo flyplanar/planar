@@ -988,7 +988,7 @@ export const en = {
     projectTitle: 'Planar',
     projectBody: 'Source code is released under the MIT license (© 2026 hugofnm).',
     mapTitle: 'Maps and OpenStreetMap data',
-    mapBody: '© OpenStreetMap contributors, licensed under ODbL 1.0. Basemap tiles are derived from Protomaps builds of OpenStreetMap data and downloaded from Planar’s data source; airport plans come from OpenStreetMap.',
+    mapBody: '© OpenStreetMap contributors, licensed under ODbL 1.0. Basemap tiles are derived from Protomaps builds of OpenStreetMap data and downloaded from Planar’s data source; online, detailed map by OpenFreeMap, © OpenMapTiles; airport plans come from OpenStreetMap.',
     airportsTitle: 'Airports and runways',
     airportsBody: 'OurAirports data, released into the public domain.',
     airlinesTitle: 'Airlines and logos',
